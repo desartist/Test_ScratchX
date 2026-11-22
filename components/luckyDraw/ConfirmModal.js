@@ -3,7 +3,7 @@ import Sheet from "@/components/luckyDraw/Sheet";
 import styles from "@/app/(dashboard)/lucky-draws/luckyDraws.module.css";
 
 /** Yes/no dialog: a centred popup on wider screens, a bottom sheet on phones (see Sheet). */
-export default function ConfirmModal({ isOpen, title, children, confirmLabel, busyLabel = "Working…", busy = false, error = "", danger = false, onConfirm, onClose }) {
+export default function ConfirmModal({ isOpen, title, children, confirmLabel, cancelLabel = "Cancel", busyLabel = "Working…", busy = false, error = "", danger = false, onConfirm, onClose }) {
   const close = () => {
     if (!busy) onClose();
   };
@@ -14,7 +14,7 @@ export default function ConfirmModal({ isOpen, title, children, confirmLabel, bu
       onClose={close}
       footer={
         <div className={styles.actions}>
-          <button type="button" className={styles.secondaryButton} onClick={close} disabled={busy}>Cancel</button>
+          <button type="button" className={styles.secondaryButton} onClick={close} disabled={busy}>{cancelLabel}</button>
           <button type="button" className={danger ? `${styles.dangerButton} ldSheetDanger` : styles.primaryButton} onClick={onConfirm} disabled={busy}>
             {busy ? busyLabel : confirmLabel}
           </button>

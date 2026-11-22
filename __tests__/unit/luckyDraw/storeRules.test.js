@@ -20,12 +20,13 @@ describe('storeProblem', () => {
     }
   });
 
-  it('needs a store with a location for a digital draw only', () => {
-    expect(storeProblem('digital', [unlocated])).toBe(
-      'Customers can only scan in at a store with a location. Add a location to one of your stores first.',
-    );
-    expect(storeProblem('digital', [unlocated, located])).toBeNull();
-    expect(storeProblem('live_online', [unlocated])).toBeNull();
-    expect(storeProblem('physical', [unlocated])).toBeNull();
+  it('needs a store with a location only for the optional GPS check on QR draws', () => {
+    // The store QR (staff code or live QR) proves presence, so no location is needed by default.
+    expect(storeProblem('digital', [unlocated])).toBeNull();
+    const gps = { requireLocation: true };
+    expect(storeProblem('digital', [unlocated], gps)).toBe('The GPS check needs a store with a map location. Add a location to one of these stores, or turn the GPS check off.');
+    expect(storeProblem('live_online', [unlocated], gps)).toBe('The GPS check needs a store with a map location. Add a location to one of these stores, or turn the GPS check off.');
+    expect(storeProblem('digital', [unlocated, located], gps)).toBeNull();
+    expect(storeProblem('physical', [unlocated], gps)).toBeNull();
   });
 });

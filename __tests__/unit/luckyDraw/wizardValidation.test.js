@@ -1,4 +1,15 @@
-import { MAX_SMALLER_PRIZES, blankWizardForm, blankLevel, buildCampaignBody, errorFieldId, smallerIndex, smallerKey, stepErrors } from '@/lib/luckyDraw/wizardValidation';
+import {
+  MAX_SMALLER_PRIZES,
+  blankLevel,
+  blankWizardForm,
+  buildCampaignBody,
+  errorFieldId,
+  formFromCampaign,
+  selectedStores,
+  smallerIndex,
+  smallerKey,
+  stepErrors,
+} from '@/lib/luckyDraw/wizardValidation';
 
 const NOW = new Date('2026-10-13T06:30:00.000Z'); // 12:00 IST
 const located = { _id: 's1', store_name: 'Andheri', latitude: 19.13, longitude: 72.83 };
@@ -73,8 +84,9 @@ describe('step 1: details and entry', () => {
 
   it('checks the stores for the chosen draw type', () => {
     expect(stepErrors(1, filled(), { stores: [], now: NOW })).toEqual({ stores: 'You have no active stores. Add a store first.' });
-    expect(stepErrors(1, { ...filled(), drawType: 'digital' }, { stores: [unlocated], now: NOW })).toEqual({
-      stores: 'Customers can only scan in at a store with a location. Add a location to one of your stores first.',
+    expect(stepErrors(1, { ...filled(), drawType: 'digital' }, { stores: [unlocated], now: NOW })).toEqual({});
+    expect(stepErrors(1, { ...filled(), drawType: 'digital', requireLocation: true }, { stores: [unlocated], now: NOW })).toEqual({
+      stores: 'The GPS check needs a store with a map location. Add a location to one of these stores, or turn the GPS check off.',
     });
     expect(stepErrors(1, filled(), { stores: [unlocated], now: NOW })).toEqual({});
   });
@@ -183,6 +195,11 @@ describe('buildCampaignBody', () => {
       endDate: '2026-11-12T15:30:00.000Z',
       revealDate: '2026-11-14T13:30:00.000Z',
       minBillAmount: 1000,
+      bannerUrl: null,
+      allStores: true,
+      entryRule: 'one_per_customer',
+      requireLocation: false,
+      customerFields: { gender: 'off', dateOfBirth: 'off' },
       prizes: [
         { rank: 1, prizeDescription: 'Smart TV', prizeValue: 20000, quantity: 1, imageUrl: null },
         { rank: 2, prizeDescription: 'Gold coin', prizeValue: 5000, quantity: 2, imageUrl: null },
@@ -191,5 +208,59 @@ describe('buildCampaignBody', () => {
         { rank: 5, prizeDescription: 'Pen', prizeValue: 50, quantity: 20, imageUrl: null },
       ],
     });
+  });
+});
+
+describe('stores, published edits and loading a saved draw', () => {
+  const stores = [{ _id: 's1', store_name: 'A', latitude: 19, longitude: 72 }, { _id: 's2', store_name: 'B' }];
+
+  it('sends the chosen stores, and needs at least one', () => {
+    const form = { ...filled(), allStores: false, storeIds: ['s2'] };
+    expect(selectedStores(form, stores).map((s) => s._id)).toEqual(['s2']);
+    expect(buildCampaignBody(form)).toMatchObject({ allStores: false, storeIds: ['s2'] });
+    expect(stepErrors(1, { ...form, storeIds: [] }, { stores, now: NOW })).toEqual({ stores: 'Choose at least one store.' });
+  });
+
+  it('checks only the name for a published draw, and sends only what can still change', () => {
+    const form = { ...filled(), name: 'X', endDate: '2020-01-01T10:00' };
+    expect(stepErrors(1, form, { stores: [], now: NOW, published: true })).toEqual({ name: 'Use at least 3 characters.' });
+    expect(stepErrors(3, form, { published: true })).toEqual({});
+    expect(Object.keys(buildCampaignBody(filled(), { published: true })).sort()).toEqual(['bannerUrl', 'customerFields', 'description', 'name', 'prizes', 'requireLocation']);
+  });
+
+  it('turns a saved draw back into the form', () => {
+    const form = formFromCampaign({
+      drawType: 'digital',
+      name: 'Diwali',
+      description: 'Win',
+      startDate: '2026-10-13T04:30:00.000Z',
+      endDate: '2026-11-12T15:30:00.000Z',
+      revealDate: null,
+      minBillAmount: 1500,
+      allStores: false,
+      assignedStores: [{ storeId: 's2' }],
+      entryRule: 'one_per_bill',
+      customerFields: { gender: 'optional' },
+      prizeTiers: [
+        { rank: 2, prizeDescription: 'Coin', prizeValue: 5000, quantity: 2 },
+        { rank: 1, prizeDescription: 'TV', prizeValue: 20000, quantity: 1, imageUrl: 'data:x' },
+        { rank: 4, prizeDescription: 'Mug', prizeValue: 200, quantity: 10 },
+        { rank: 3, prizeDescription: 'Voucher', prizeValue: 500, quantity: 5 },
+      ],
+    });
+    expect(form).toMatchObject({
+      startDate: '2026-10-13T10:00',
+      revealDate: '2026-11-12T21:00',
+      minBillAmount: '1,500',
+      allStores: false,
+      storeIds: ['s2'],
+      entryRule: 'one_per_bill',
+      customerFields: { gender: 'optional', dateOfBirth: 'off' },
+      grand: { prizeDescription: 'TV', prizeValue: '20,000', imageUrl: 'data:x' },
+      second: { prizeDescription: 'Coin', quantity: '2' },
+      smaller: [{ prizeDescription: 'Mug', prizeValue: '200', quantity: '10', imageUrl: '' }],
+    });
+    // Round trip: the form builds the same prizes back.
+    expect(buildCampaignBody(form).prizes.map((p) => p.rank)).toEqual([1, 2, 3, 4]);
   });
 });

@@ -112,7 +112,7 @@ export default function AddEntryModal({ isOpen, draw, onClose, onSaved }) {
           <FieldError message={errors.customerMobile} />
         </div>
         <div className={styles.field}>
-          <label className={styles.label} htmlFor={entryFieldId("customerEmail")}>Email<Req /></label>
+          <label className={styles.label} htmlFor={entryFieldId("customerEmail")}>Email <span className={styles.optional}>(optional)</span></label>
           <input id={entryFieldId("customerEmail")} className={fieldClass("customerEmail")} type="email" inputMode="email" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={254} placeholder="name@example.com" value={form.customerEmail} onChange={(e) => set("customerEmail", e.target.value)} aria-invalid={!!errors.customerEmail} />
           <FieldError message={errors.customerEmail} />
         </div>

@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import React, { useCallback, useEffect, useState } from "react";
+import { LUCKY_DRAW_COUNTER_ENTRIES_ENABLED } from "@/lib/featureFlags";
 import { AlertCircle, Plus } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
 import AddEntryModal from "@/components/luckyDraw/AddEntryModal";
@@ -73,10 +75,18 @@ function StaffEntries() {
   );
 }
 
-export default function StaffEntriesPage() {
+function CounterEntriesOff() {
   return (
-    <FlagGate>
-      <StaffEntries />
-    </FlagGate>
+    <div className={`${styles.container} ${styles.containerCentered}`}>
+      <div className={styles.column}>
+        <PageHead title="Lucky Draw entries" back={{ href: "/lucky-draws", label: "Lucky draws" }} />
+        <p className={styles.notice} role="note">Customers enter the lucky draw themselves by scanning the store&rsquo;s QR code.</p>
+        <Link className={styles.primaryButton} href="/lucky-draws/qr">Customer QR &amp; codes</Link>
+      </div>
+    </div>
   );
+}
+
+export default function StaffEntriesPage() {
+  return <FlagGate>{LUCKY_DRAW_COUNTER_ENTRIES_ENABLED ? <StaffEntries /> : <CounterEntriesOff />}</FlagGate>;
 }

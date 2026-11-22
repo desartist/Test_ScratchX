@@ -27,6 +27,7 @@ async function seedPlans() {
         limits: {
           maxStores: 1,
           maxCampaigns: 5,
+          maxLuckyDrawCampaigns: 0,
           maxCampaignsPerStore: 5,
           maxScratchCardsPerMonth: 5000,
           maxScratchCardsPerCampaign: 5000,
@@ -88,6 +89,7 @@ async function seedPlans() {
         limits: {
           maxStores: 10,
           maxCampaigns: 50,
+          maxLuckyDrawCampaigns: 3,
           maxCampaignsPerStore: -1,
           maxScratchCardsPerMonth: 50000,
           maxScratchCardsPerCampaign: 50000,

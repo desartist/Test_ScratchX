@@ -98,7 +98,8 @@ describe('createCampaign', () => {
 describe('setCampaignStatus', () => {
   async function draftCampaign(merchantId, overrides = {}) {
     await seedStore(merchantId);
-    return LuckyDrawCampaign.create(campaignData({ merchantId, status: 'draft', ...overrides }));
+    // An all-stores draft: publishing takes the merchant's active stores.
+    return LuckyDrawCampaign.create(campaignData({ merchantId, status: 'draft', allStores: true, ...overrides }));
   }
 
   it('activates a draft and creates its open draw', async () => {
@@ -139,15 +140,44 @@ describe('setCampaignStatus', () => {
     await expect(setCampaignStatus(String(merchantId), String(past._id), 'active')).rejects.toThrow(/end date/i);
   });
 
-  it('counts active Scratch Card campaigns against the plan limit', async () => {
-    allow(2);
+  it('caps active Lucky Draws with their own plan limit, ignoring scratch campaigns', async () => {
+    checkPlanAccess.mockResolvedValue({ allowed: true, plan: { name: 'Smart', limits: { maxCampaigns: 1, maxLuckyDrawCampaigns: 2 } } });
     const merchantId = newId();
-    await Campaign.collection.insertOne({ merchantId, status: 'active' });
-    await LuckyDrawCampaign.create(campaignData({ merchantId, status: 'active' }));
-    const draft = await draftCampaign(merchantId);
+    // Scratch campaigns are over their own cap, which must not block a Lucky Draw.
+    await Campaign.collection.insertMany([{ merchantId, status: 'active' }, { merchantId, status: 'active' }]);
+    const first = await draftCampaign(merchantId);
+    await expect(setCampaignStatus(String(merchantId), String(first._id), 'active')).resolves.toMatchObject({ status: 'active' });
 
-    await expect(setCampaignStatus(String(merchantId), String(draft._id), 'active')).rejects.toThrow(ConflictError);
-    await expect(setCampaignStatus(String(merchantId), String(draft._id), 'active')).rejects.toThrow(/allows 2 active campaigns/);
+    await LuckyDrawCampaign.create(campaignData({ merchantId, status: 'active' }));
+    const third = await draftCampaign(merchantId);
+    await expect(setCampaignStatus(String(merchantId), String(third._id), 'active')).rejects.toThrow(ConflictError);
+    await expect(setCampaignStatus(String(merchantId), String(third._id), 'active')).rejects.toThrow(/allows 2 active Lucky Draws/);
+    // Scratch campaigns were not touched.
+    expect(await Campaign.collection.countDocuments({ merchantId, status: 'active' })).toBe(2);
+  });
+
+  it('says so when the plan includes no active Lucky Draws', async () => {
+    checkPlanAccess.mockResolvedValue({ allowed: true, plan: { limits: { maxLuckyDrawCampaigns: 0 } } });
+    const merchantId = newId();
+    const draft = await draftCampaign(merchantId);
+    await expect(setCampaignStatus(String(merchantId), String(draft._id), 'active')).rejects.toThrow(/does not include active Lucky Draws/);
+  });
+
+  it('takes the entry rule, the GPS check and optional customer fields on create', async () => {
+    allow();
+    const merchantId = newId();
+    await seedStore(merchantId);
+    const created = await createCampaign(String(merchantId), {
+      ...baseInput(),
+      entryRule: 'one_per_bill',
+      requireLocation: true,
+      customerFields: { gender: 'optional' },
+    });
+    expect(created).toMatchObject({ entryRule: 'one_per_bill', requireLocation: true, customerFields: { gender: 'optional', dateOfBirth: 'off' } });
+    await expect(createCampaign(String(merchantId), { ...baseInput(), entryRule: 'lots' })).rejects.toThrow(/entry per customer/);
+    await expect(createCampaign(String(merchantId), { ...baseInput(), customerFields: { gender: 'always' } })).rejects.toThrow(/off, optional or required/);
+    const plain = await createCampaign(String(merchantId), baseInput());
+    expect(plain).toMatchObject({ entryRule: 'one_per_customer', requireLocation: false });
   });
 
   it('does not limit an unlimited plan', async () => {
@@ -218,27 +248,58 @@ describe('getOwnedCampaign', () => {
 });
 
 describe('createCampaign: client flow rules', () => {
-  it('takes every active store of the merchant and nothing else', async () => {
+  it('takes every active store of the merchant when no stores are chosen', async () => {
     const merchantId = newId();
     const a = await seedStore(merchantId, { store_name: 'Andheri' });
     const b = await seedStore(merchantId, { store_name: 'Bandra' });
     await seedStore(merchantId, { store_name: 'Closed', status: 'inactive' });
     await seedStore(newId(), { store_name: 'Someone else' });
 
-    const campaign = await createCampaign(String(merchantId), baseInput({ storeIds: [String(newId())] }));
+    const campaign = await createCampaign(String(merchantId), baseInput());
 
+    expect(campaign.allStores).toBe(true);
     expect(campaign.assignedStores.map((s) => String(s.storeId)).sort()).toEqual([String(a._id), String(b._id)].sort());
+  });
+
+  it('takes only the chosen stores, and refuses inactive, unknown or other merchants\' stores', async () => {
+    const merchantId = newId();
+    const a = await seedStore(merchantId, { store_name: 'Andheri' });
+    await seedStore(merchantId, { store_name: 'Bandra' });
+    const closed = await seedStore(merchantId, { store_name: 'Closed', status: 'inactive' });
+    const other = await seedStore(newId(), { store_name: 'Someone else' });
+
+    const campaign = await createCampaign(String(merchantId), baseInput({ storeIds: [String(a._id)] }));
+    expect(campaign.allStores).toBe(false);
+    expect(campaign.assignedStores.map((s) => s.storeName)).toEqual(['Andheri']);
+
+    for (const storeIds of [[String(newId())], [String(closed._id)], [String(other._id)]]) {
+      await expect(createCampaign(String(merchantId), baseInput({ storeIds }))).rejects.toThrow('One of the chosen stores is not an active store of yours');
+    }
+    await expect(createCampaign(String(merchantId), baseInput({ storeIds: [] }))).rejects.toThrow('Choose at least one participating store');
+  });
+
+  it('keeps a chosen-stores draft to its stores when published, dropping a closed one', async () => {
+    const merchantId = newId();
+    const a = await seedStore(merchantId, { store_name: 'Andheri' });
+    const b = await seedStore(merchantId, { store_name: 'Bandra' });
+    await seedStore(merchantId, { store_name: 'Powai' });
+    const campaign = await createCampaign(String(merchantId), baseInput({ storeIds: [String(a._id), String(b._id)] }));
+    await Store.collection.updateOne({ _id: b._id }, { $set: { status: 'inactive' } });
+
+    const published = await setCampaignStatus(String(merchantId), String(campaign._id), 'active');
+    expect(published.assignedStores.map((s) => s.storeName)).toEqual(['Andheri']);
   });
 
   it('refuses a merchant with no active store', async () => {
     await expect(createCampaign(String(newId()), baseInput())).rejects.toThrow('You have no active stores. Add a store first.');
   });
 
-  it('runs a physical draw at a store without a location, but not a digital one', async () => {
+  it('runs any draw at a store without a location, unless the GPS check is on', async () => {
     const merchantId = newId();
     await seedStore(merchantId, { latitude: null, longitude: null });
-    await expect(createCampaign(String(merchantId), baseInput({ drawType: 'physical' }))).resolves.toMatchObject({ drawType: 'physical' });
-    await expect(createCampaign(String(merchantId), baseInput({ drawType: 'digital' }))).rejects.toThrow(/scan in at a store with a location/);
+    await expect(createCampaign(String(merchantId), baseInput({ drawType: 'physical', requireLocation: true }))).resolves.toMatchObject({ drawType: 'physical' });
+    await expect(createCampaign(String(merchantId), baseInput({ drawType: 'digital' }))).resolves.toMatchObject({ drawType: 'digital' });
+    await expect(createCampaign(String(merchantId), baseInput({ drawType: 'digital', requireLocation: true }))).rejects.toThrow(/GPS check needs a store with a map location/);
   });
 
   it('needs a known draw type and a whole-rupee minimum bill', async () => {

@@ -161,6 +161,7 @@ export default function DashboardLayout({ children, role }) {
               href: "/admin-redemptions",
               iconKey: "sales",
             },
+            ...(LUCKY_DRAW_ENABLED ? [{ label: "Lucky Draws", href: "/admin-lucky-draws", iconKey: "campaigns" }] : []),
             {
               label: "Support & Operations",
               href: "/admin-support",
@@ -281,7 +282,18 @@ export default function DashboardLayout({ children, role }) {
             ...baseItems,
             { label: "Campaigns", href: "/campaign", iconKey: "campaigns" },
             ...(LUCKY_DRAW_ENABLED
-              ? [{ label: "Lucky Draw", href: "/lucky-draws", iconKey: "campaigns" }]
+              ? [
+                  {
+                    label: "Lucky Draw",
+                    href: "/lucky-draws",
+                    iconKey: "campaigns",
+                    // The retailer runs the store side too: customer QR codes and prize redemption.
+                    children: [
+                      { label: "Customer QR & codes", href: "/lucky-draws/qr" },
+                      { label: "Redeem prizes", href: "/lucky-draws/redeem" },
+                    ],
+                  },
+                ]
               : []),
             { label: "Customers", href: "/customers", iconKey: "customers" },
             { label: "Analytics", href: "/analytics", iconKey: "analytics" },
@@ -317,12 +329,7 @@ export default function DashboardLayout({ children, role }) {
           primary: [
             ...baseItems,
             { label: "Campaigns", href: "/campaign", iconKey: "campaigns" },
-            ...(LUCKY_DRAW_ENABLED
-              ? [
-                  { label: "Lucky Draw Entries", href: "/lucky-draws/entries", iconKey: "campaigns" },
-                  { label: "Lucky Draw Prizes", href: "/lucky-draws/redeem", iconKey: "operations" },
-                ]
-              : []),
+            // Lucky Draw lives in the retailer panel only (customer QR & codes, redeem prizes there).
             { label: "Customers", href: "/customers", iconKey: "customers" },
             {
               label: "Stores Analytics",
@@ -369,12 +376,7 @@ export default function DashboardLayout({ children, role }) {
           primary: [
             ...baseItems,
             { label: "Campaigns", href: "/store-campaigns", iconKey: "campaigns" },
-            ...(LUCKY_DRAW_ENABLED
-              ? [
-                  { label: "Lucky Draw Entries", href: "/lucky-draws/entries", iconKey: "campaigns" },
-                  { label: "Lucky Draw Prizes", href: "/lucky-draws/redeem", iconKey: "operations" },
-                ]
-              : []),
+            // Lucky Draw lives in the retailer panel only (customer QR & codes, redeem prizes there).
             // { label: "Redemptions", href: "/redemptions", iconKey: "operations" },
             // { label: "Inventory", href: "/store-inventory", iconKey: "commission" },
             { label: "Analytics", href: "/store-analytics", iconKey: "analytics" },

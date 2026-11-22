@@ -19,6 +19,7 @@ import { GET as publicCampaign } from '@/app/api/customer/lucky-draw/campaigns/[
 import { POST as participate } from '@/app/api/customer/lucky-draw/participate/route';
 import LuckyDrawWinner from '@/models/luckyDrawWinnerModel';
 import { createCampaign, createOpenDraw, createEntry, nextPhone, newId, DAY } from '../../helpers/luckyDrawFixtures';
+import { postAs, verifiedAccess } from '../../helpers/luckyDrawQr';
 
 beforeAll(() => LuckyDraw.init());
 beforeEach(() => {
@@ -137,8 +138,10 @@ describe('public pages', () => {
     expect(info.prizes[0]).toMatchObject({ prizeDescription: 'Grand prize', prizeValue: 8000, quantity: 1 });
     expect(info.prizes[0].imageUrl).toMatch(/^data:image/);
 
+    const { accessToken, cookie } = await verifiedAccess(campaign);
     const entry = await participate(
-      req('POST', '/x', {
+      postAs('/x', {
+        accessToken,
         campaignId: String(campaign._id),
         customerName: 'Asha',
         customerMobile: '9876543210',
@@ -147,7 +150,7 @@ describe('public pages', () => {
         consent: true,
         latitude: 19.0772,
         longitude: 72.8785,
-      }),
+      }, { cookie }),
     );
     expect(entry.status).toBe(201);
   });

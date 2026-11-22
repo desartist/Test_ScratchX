@@ -1,5 +1,15 @@
 import mongoose from 'mongoose';
-import { ENTRY_SOURCES } from '../lib/luckyDraw/constants.js';
+import { ENTRY_SOURCES, ENTRY_STATUSES, GENDERS, VERIFICATION_MODES } from '../lib/luckyDraw/constants.js';
+
+const consentSchema = new mongoose.Schema(
+  {
+    accepted: { type: Boolean, default: false },
+    at: { type: Date, default: null },
+    // Which version of the terms text was accepted (lib/luckyDraw/constants.js TERMS_VERSION).
+    version: { type: String, default: null },
+  },
+  { _id: false },
+);
 
 const luckyDrawEntrySchema = new mongoose.Schema(
   {
@@ -9,21 +19,45 @@ const luckyDrawEntrySchema = new mongoose.Schema(
     storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', required: true },
     customerName: { type: String, required: true, trim: true, maxlength: 80 },
     customerPhone: { type: String, required: true, match: /^[0-9]{10}$/ },
-    // Required for new entries (checked by entryService); null on entries made before email was asked for.
+    // Optional; null when the customer left it out (and on entries made before it was asked for).
     customerEmail: { type: String, trim: true, lowercase: true, maxlength: 254, default: null },
+    // Only collected when the owner switched the field on for the campaign.
+    gender: { type: String, enum: [...GENDERS, null], default: null },
+    dateOfBirth: { type: Date, default: null },
+    // Participation consent (required). Kept as a plain boolean for older code; the dated record is in consents.
     consent: {
       type: Boolean,
       required: true,
       validate: { validator: (value) => value === true, message: 'Consent is required' },
+    },
+    consents: {
+      participation: { type: consentSchema, default: () => ({}) },
+      // Separate, optional: may the store send offers later. Never bundled with participation.
+      marketing: { type: consentSchema, default: () => ({}) },
     },
     // Staff type the bill in at the counter; QR entries don't ask for it, so theirs is null.
     billAmount: { type: Number, min: 0, default: null },
     entriesGranted: { type: Number, required: true, min: 1 },
     // Shown to the customer and written on the paper slip; unique within the campaign.
     entryNumber: { type: Number, required: true, min: 1 },
+    // Platform-wide entry id shown to the customer, e.g. LD-2026-000123. Null on entries made before it existed.
+    entryCode: { type: String, default: null, trim: true, uppercase: true },
     // qr: the customer scanned the store's QR code. staff: a staff member typed it in at the counter.
     source: { type: String, enum: ENTRY_SOURCES, default: 'qr' },
+    // Older entries have no status; they read as eligible (the default).
+    status: { type: String, enum: ENTRY_STATUSES, default: 'eligible', index: true },
+    statusReason: { type: String, trim: true, maxlength: 300, default: null },
+    statusChangedAt: { type: Date, default: null },
+    statusChangedByAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account', default: null },
+    verificationMode: { type: String, enum: [...VERIFICATION_MODES, null], default: null },
+    mobileVerified: { type: Boolean, default: false },
+    mobileVerifiedAt: { type: Date, default: null },
+    // Set to the phone number on campaigns with one entry per customer, so the unique index below
+    // stops a second entry from the same number even when two arrive at the same moment.
+    customerKey: { type: String, default: undefined },
     addedByAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account', default: null },
+    // Keyed hash of the client IP (never the IP itself), so an admin can spot many entries from one device/network.
+    clientIpHash: { type: String, default: null, index: true },
     distanceMeters: { type: Number, default: null },
     customerLatitude: { type: Number, default: null },
     customerLongitude: { type: Number, default: null },
@@ -32,7 +66,14 @@ const luckyDrawEntrySchema = new mongoose.Schema(
 );
 
 luckyDrawEntrySchema.index({ drawId: 1, customerPhone: 1, createdAt: -1 });
+luckyDrawEntrySchema.index({ campaignId: 1, customerPhone: 1 });
 // Partial so older entries with no entryNumber (all null) don't collide on the unique index.
 luckyDrawEntrySchema.index({ campaignId: 1, entryNumber: 1 }, { unique: true, partialFilterExpression: { entryNumber: { $type: 'number' } } });
+// One entry per customer per campaign (only entries that carry a customerKey).
+luckyDrawEntrySchema.index(
+  { campaignId: 1, customerKey: 1 },
+  { unique: true, name: 'one_entry_per_customer', partialFilterExpression: { customerKey: { $type: 'string' } } },
+);
+luckyDrawEntrySchema.index({ entryCode: 1 }, { unique: true, partialFilterExpression: { entryCode: { $type: 'string' } } });
 
 export default mongoose.models.LuckyDrawEntry || mongoose.model('LuckyDrawEntry', luckyDrawEntrySchema);

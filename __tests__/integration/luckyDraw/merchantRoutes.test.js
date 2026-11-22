@@ -20,6 +20,7 @@ import { GET as getQr } from '@/app/api/lucky-draws/campaigns/[id]/qr/route';
 import { POST as runDrawRoute } from '@/app/api/lucky-draws/draws/[drawId]/run/route';
 import { PATCH as patchDate } from '@/app/api/lucky-draws/draws/[drawId]/date/route';
 import { POST as redeem } from '@/app/api/lucky-draws/redeem/route';
+import { readQrToken } from '@/lib/luckyDraw/tokens';
 import { createCampaign as makeCampaign, createOpenDraw, createEntry, newId, DAY } from '../../helpers/luckyDrawFixtures';
 
 beforeAll(() => LuckyDraw.init());
@@ -145,25 +146,31 @@ describe('campaigns', () => {
     expect(paused.status).toBe(200);
   });
 
-  it('returns a QR code pointing at the public entry page', async () => {
+  it('returns the printed QR for the only store, with a signed store token', async () => {
     const campaign = await makeCampaign();
     as('Merchant', campaign.merchantId);
     const res = await getQr(req('GET', `/api/lucky-draws/campaigns/${campaign._id}/qr`), params({ id: String(campaign._id) }));
     const { data } = await res.json();
     expect(res.status).toBe(200);
-    expect(data.url).toBe(`http://localhost/lucky-draw/${campaign._id}`);
+    const storeId = String(campaign.assignedStores[0].storeId);
+    expect(data).toMatchObject({ storeId, storeName: 'Main Store', mode: 'staff_otp' });
     expect(data.dataUrl).toMatch(/^data:image\/png;base64,/);
-    expect(data.storeId).toBeNull();
+    const url = new URL(data.url);
+    expect(url.pathname).toBe(`/lucky-draw/${campaign._id}`);
+    expect(readQrToken(url.searchParams.get('token'))).toEqual({ kind: 'printed', campaignId: String(campaign._id), storeId });
   });
 
-  it('returns a store\'s own QR with ?store=, and 404 for a store outside the draw', async () => {
-    const campaign = await makeCampaign();
+  it('needs ?store= when the draw has several stores, and 404s a store outside the draw', async () => {
+    const extra = { storeId: newId(), storeName: 'Second', city: 'Pune', latitude: 18.5, longitude: 73.8, status: 'active' };
+    const base = await makeCampaign();
+    const campaign = await makeCampaign({ merchantId: base.merchantId, assignedStores: [...base.assignedStores.map((s) => s.toObject()), extra] });
     as('Merchant', campaign.merchantId);
-    const storeId = String(campaign.assignedStores[0].storeId);
-    const res = await getQr(req('GET', `/api/lucky-draws/campaigns/${campaign._id}/qr?store=${storeId}`), params({ id: String(campaign._id) }));
-    const { data } = await res.json();
+    const none = await getQr(req('GET', `/api/lucky-draws/campaigns/${campaign._id}/qr`), params({ id: String(campaign._id) }));
+    expect(none.status).toBe(400);
+
+    const res = await getQr(req('GET', `/api/lucky-draws/campaigns/${campaign._id}/qr?store=${extra.storeId}`), params({ id: String(campaign._id) }));
     expect(res.status).toBe(200);
-    expect(data).toMatchObject({ url: `http://localhost/lucky-draw/${campaign._id}?store=${storeId}`, storeId });
+    expect((await res.json()).data.storeName).toBe('Second');
 
     const other = await getQr(req('GET', `/api/lucky-draws/campaigns/${campaign._id}/qr?store=${newId()}`), params({ id: String(campaign._id) }));
     expect(other.status).toBe(404);
@@ -173,7 +180,7 @@ describe('campaigns', () => {
 
 describe('running a draw', () => {
   it('lets the owner run it once; a second run is a 409', async () => {
-    const campaign = await makeCampaign();
+    const campaign = await makeCampaign({ startDate: new Date(Date.now() - 10 * DAY), endDate: new Date(Date.now() - DAY), revealDate: new Date(Date.now() - DAY) });
     const draw = await createOpenDraw(campaign);
     await createEntry(campaign, draw);
     as('Merchant', campaign.merchantId);

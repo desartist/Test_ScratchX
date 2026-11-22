@@ -14,7 +14,9 @@ import { DATE_CHANGE_NOTICE } from '@/lib/luckyDraw/constants';
 import { GET as getCampaignInfo } from '@/app/api/customer/lucky-draw/campaigns/[id]/route';
 import { POST as participate } from '@/app/api/customer/lucky-draw/participate/route';
 import { POST as entryStatus } from '@/app/api/customer/lucky-draw/status/route';
-import { createCampaign, createOpenDraw, newId, DAY } from '../../helpers/luckyDrawFixtures';
+import LuckyDrawCampaign from '@/models/luckyDrawCampaignModel';
+import { campaignData, createCampaign, createOpenDraw, newId, DAY } from '../../helpers/luckyDrawFixtures';
+import { postAs, verifiedAccess } from '../../helpers/luckyDrawQr';
 
 beforeAll(() => LuckyDraw.init());
 beforeEach(() => sendSms.mockClear());
@@ -46,7 +48,8 @@ describe('GET /api/customer/lucky-draw/campaigns/:id', () => {
     expect(data).toMatchObject({
       name: campaign.name,
       isOpen: true,
-      requiresLocation: true,
+      requiresLocation: false,
+      entryRule: 'one_per_customer',
       notice: DATE_CHANGE_NOTICE,
       prizes: [
         { rank: 1, prizeDescription: 'Smart TV' },
@@ -72,10 +75,10 @@ describe('GET /api/customer/lucky-draw/campaigns/:id', () => {
     for (const key of ['entryTiers', 'prizeMode', 'revealMode', 'maxEntriesPerCustomerPerPeriod']) expect(data).not.toHaveProperty(key);
   });
 
-  it('says a physical draw takes no QR entries', async () => {
+  it('says every draw type, physical included, takes QR entries', async () => {
     const campaign = await createCampaign({ drawType: 'physical' });
     const res = await getCampaignInfo(new Request('http://localhost/x'), { params: Promise.resolve({ id: String(campaign._id) }) });
-    expect((await res.json()).data.takesQrEntries).toBe(false);
+    expect((await res.json()).data.takesQrEntries).toBe(true);
   });
 
   it('marks paused or ended campaigns as not open', async () => {
@@ -100,92 +103,120 @@ describe('GET /api/customer/lucky-draw/campaigns/:id', () => {
 });
 
 describe('POST /api/customer/lucky-draw/participate', () => {
-  it('records the entry, texts a confirmation with the notice, and returns the totals', async () => {
+  // A QR entry needs the access token from /verify, in the same browser session (cookie).
+  async function enter(campaign, overrides = {}, { index = 0 } = {}) {
+    const { accessToken, cookie } = await verifiedAccess(campaign, { index });
+    return participate(postAs('/api/customer/lucky-draw/participate', { ...entryBody(campaign), accessToken, ...overrides }, { cookie }));
+  }
+
+  it('records the entry, texts a confirmation with the notice, and returns the entry id and store', async () => {
     const campaign = await createCampaign();
 
-    const res = await participate(post('/api/customer/lucky-draw/participate', entryBody(campaign)));
+    const res = await enter(campaign);
     const { data } = await res.json();
 
     expect(res.status).toBe(201);
-    expect(data).toMatchObject({ entryNumber: 1, entriesGranted: 1, totalEntries: 1, campaignName: campaign.name, confirmationSent: true });
+    expect(data).toMatchObject({ entryNumber: 1, totalEntries: 1, campaignName: campaign.name, customerName: 'Asha Verma', storeName: 'Main Store', confirmationSent: true });
+    expect(data.entryCode).toMatch(/^LD-\d{4}-\d{6}$/);
+    expect(data.registeredAt).toBeTruthy();
     expect(data.notice).toBe(DATE_CHANGE_NOTICE);
     expect(data.entry).toBeUndefined();
     expect(sendSms).toHaveBeenCalledTimes(1);
     expect(sendSms.mock.calls[0][0]).toBe('9876543210');
     expect(sendSms.mock.calls[0][1]).toContain(DATE_CHANGE_NOTICE);
+    const saved = await LuckyDrawEntry.findOne({ campaignId: campaign._id }).lean();
+    expect(saved).toMatchObject({ verificationMode: 'dynamic_qr', status: 'eligible' });
   });
 
-  it('does not text again for a second entry within ten minutes', async () => {
-    const campaign = await createCampaign();
-    await participate(post('/x', entryBody(campaign, { billAmount: 1200 })));
-    const second = await participate(post('/x', entryBody(campaign, { billAmount: 1300 })));
-    expect((await second.json()).data).toMatchObject({ totalEntries: 2, confirmationSent: false });
-    expect(sendSms).toHaveBeenCalledTimes(1);
+  it('answers ALREADY_REGISTERED for a second entry from the same number, at any store', async () => {
+    const pune = { storeId: newId(), storeName: 'Pune', city: 'Pune', latitude: 18.52, longitude: 73.85, status: 'active' };
+    const campaign = await createCampaign({ assignedStores: [...campaignData().assignedStores, pune] });
+    expect((await enter(campaign)).status).toBe(201);
+
+    const again = await enter(campaign, {}, { index: 1 });
+    const body = await again.json();
+    expect(again.status).toBe(409);
+    expect(body).toMatchObject({ code: 'ALREADY_REGISTERED', error: 'You have already registered for this Lucky Draw. Your entry is already confirmed.' });
+    expect(await LuckyDrawEntry.countDocuments({ campaignId: campaign._id })).toBe(1);
   });
 
   it('still records the entry when the SMS provider fails', async () => {
     sendSms.mockRejectedValueOnce(new Error('Twilio error: down'));
     const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
     const campaign = await createCampaign();
-    const res = await participate(post('/x', entryBody(campaign)));
+    const res = await enter(campaign);
     expect(res.status).toBe(201);
     expect((await res.json()).data.confirmationSent).toBe(false);
     errors.mockRestore();
   });
 
-  it('skips the GPS check for wholesale merchants', async () => {
-    const campaign = await createCampaign();
-    await Account.collection.insertOne({ _id: campaign.merchantId, role: 'Merchant', profile: { businessModel: 'Wholesale' } });
-    const res = await participate(post('/x', entryBody(campaign, { latitude: undefined, longitude: undefined })));
+  it('takes the store from the signed access token, never from the body', async () => {
+    const pune = { storeId: newId(), storeName: 'Pune', city: 'Pune', latitude: 18.52, longitude: 73.85, status: 'active' };
+    const campaign = await createCampaign({ assignedStores: [...campaignData().assignedStores, pune] });
+    const res = await enter(campaign, { storeId: String(pune.storeId) }, { index: 0 });
     expect(res.status).toBe(201);
+    expect((await res.json()).data.storeName).toBe('Main Store');
   });
 
   it.each([
-    ['too far away', { latitude: 28.6139, longitude: 77.209 }, 400],
-    ['a negative bill', { billAmount: -1 }, 400],
     ['no consent', { consent: false }, 400],
+    ['a short name', { customerName: 'A' }, 400],
     ['a bad mobile', { customerMobile: '123' }, 400],
-    ['a bill below the minimum', { billAmount: 10 }, 400],
+    ['a bad email', { customerEmail: 'asha@' }, 400],
   ])('rejects %s with %i', async (_label, patch, status) => {
     const campaign = await createCampaign({ minBillAmount: 100 });
-    const res = await participate(post('/x', entryBody(campaign, patch)));
+    const res = await enter(campaign, patch);
     expect(res.status).toBe(status);
     expect(sendSms).not.toHaveBeenCalled();
   });
 
-  it('answers 409 for a duplicate submission and a closed campaign, 404 for an unknown one', async () => {
+  it('answers 409 once the campaign closes after the QR check', async () => {
     const campaign = await createCampaign();
-    await participate(post('/x', entryBody(campaign)));
-    expect((await participate(post('/x', entryBody(campaign)))).status).toBe(409);
-
-    const paused = await createCampaign({ status: 'paused' });
-    expect((await participate(post('/x', entryBody(paused)))).status).toBe(409);
-
-    expect((await participate(post('/x', entryBody({ _id: newId() })))).status).toBe(404);
+    const { accessToken, cookie } = await verifiedAccess(campaign);
+    await LuckyDrawCampaign.updateOne({ _id: campaign._id }, { $set: { status: 'paused' } });
+    const res = await participate(postAs('/x', { ...entryBody(campaign), accessToken }, { cookie }));
+    expect(res.status).toBe(409);
   });
 
-  it('passes the store QR and the GPS accuracy through to the geofence', async () => {
-    const pune = { storeId: newId(), storeName: 'Pune', city: 'Pune', latitude: 18.5204, longitude: 73.8567, status: 'active' };
-    const campaign = await createCampaign({ assignedStores: [{ storeId: newId(), storeName: 'Mumbai', city: 'Mumbai', latitude: 19.076, longitude: 72.8777, status: 'active' }, pune] });
-    const at350m = { latitude: 18.5204 + 350 / 111320, longitude: 73.8567 };
+  it('answers 401 SCAN_AGAIN without a QR check, from another browser, or for another campaign', async () => {
+    const campaign = await createCampaign();
+    const noToken = await participate(postAs('/x', entryBody(campaign)));
+    expect(noToken.status).toBe(401);
+    expect((await noToken.json()).code).toBe('SCAN_AGAIN');
 
-    const tooFar = await participate(post('/x', entryBody(campaign, { ...at350m, storeId: String(pune.storeId) })));
-    expect(tooFar.status).toBe(400);
-    expect((await tooFar.json()).error).toMatch(/about 350m away .* within 250m/);
+    const { accessToken } = await verifiedAccess(campaign);
+    const otherBrowser = await participate(postAs('/x', { ...entryBody(campaign), accessToken }, { cookie: `ld_sid=${'a'.repeat(48)}` }));
+    expect(otherBrowser.status).toBe(401);
 
-    const widened = await participate(post('/x', entryBody(campaign, { ...at350m, accuracy: 120, storeId: String(pune.storeId), customerMobile: '9876511111' })));
-    expect(widened.status).toBe(201);
-    const entry = await LuckyDrawEntry.findOne({ customerPhone: '9876511111' }).lean();
-    expect(String(entry.storeId)).toBe(String(pune.storeId));
-
-    const wrongStore = await participate(post('/x', entryBody(campaign, { storeId: String(newId()), customerMobile: '9876522222' })));
-    expect(wrongStore.status).toBe(400);
-    expect((await wrongStore.json()).error).toBe('This QR code is not for a store in this draw.');
+    const other = await createCampaign();
+    const { accessToken: tokenA, cookie } = await verifiedAccess(campaign);
+    const wrongCampaign = await participate(postAs('/x', { ...entryBody(other), accessToken: tokenA }, { cookie }));
+    expect(wrongCampaign.status).toBe(401);
+    expect(await LuckyDrawEntry.countDocuments()).toBe(0);
   });
 
-  it('answers 409 for a QR entry into a physical draw', async () => {
-    const campaign = await createCampaign({ drawType: 'physical' });
-    expect((await participate(post('/x', entryBody(campaign)))).status).toBe(409);
+  it('uses each QR check for one entry only', async () => {
+    const campaign = await createCampaign();
+    const { accessToken, cookie } = await verifiedAccess(campaign);
+    expect((await participate(postAs('/x', { ...entryBody(campaign), accessToken }, { cookie }))).status).toBe(201);
+    const reuse = await participate(postAs('/x', { ...entryBody(campaign, { customerMobile: '9876500000' }), accessToken }, { cookie }));
+    expect(reuse.status).toBe(401);
+    expect((await reuse.json()).error).toMatch(/already been used/);
+  });
+
+  it('runs the GPS check only when the owner switched it on (and never for wholesale)', async () => {
+    const campaign = await createCampaign({ requireLocation: true });
+    const far = await enter(campaign, { latitude: 28.6139, longitude: 77.209 });
+    expect(far.status).toBe(400);
+    expect((await far.json()).error).toMatch(/away from the store/);
+
+    const near = await enter(campaign, { accuracy: 20 });
+    expect(near.status).toBe(201);
+
+    const wholesale = await createCampaign({ requireLocation: true });
+    await Account.collection.insertOne({ _id: wholesale.merchantId, role: 'Merchant', profile: { businessModel: 'Wholesale' } });
+    const info = await getCampaignInfo(new Request('http://localhost/x'), { params: Promise.resolve({ id: String(wholesale._id) }) });
+    expect((await info.json()).data.requiresLocation).toBe(false);
   });
 
   it('rejects a body that is not JSON', async () => {
@@ -197,7 +228,8 @@ describe('POST /api/customer/lucky-draw/participate', () => {
 describe('POST /api/customer/lucky-draw/status', () => {
   it('shows the current draw date, the previous one and the customer\'s entries', async () => {
     const campaign = await createCampaign();
-    await participate(post('/x', entryBody(campaign)));
+    const { accessToken, cookie } = await verifiedAccess(campaign);
+    await participate(postAs('/x', { ...entryBody(campaign), accessToken }, { cookie }));
 
     const res = await entryStatus(post('/api/customer/lucky-draw/status', { campaignId: String(campaign._id), customerMobile: '9876543210' }));
     const { data } = await res.json();

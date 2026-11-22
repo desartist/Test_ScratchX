@@ -41,8 +41,22 @@ const luckyDrawSchema = new mongoose.Schema(
       accountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account', default: null },
     },
     executedAt: { type: Date },
-    // Stored so the draw can be replayed: same entries (sorted by _id) + seed = same winners.
-    randomSeed: { type: String },
+    // Older draws only (seeded generator). Never returned by any API: select: false.
+    randomSeed: { type: String, select: false },
+    // How the winners were chosen, kept for audits. No secret or seed is stored.
+    audit: {
+      algorithmVersion: { type: String, default: null },
+      eligibleEntryCount: { type: Number, default: 0 },
+      selectedWinnerCount: { type: Number, default: 0 },
+      // SHA-256 of the sorted ids of every entry that could win, so the input set can be checked later.
+      entriesDigest: { type: String, default: null },
+      prizeAllocation: {
+        type: [new mongoose.Schema({ rank: Number, prizeDescription: String, quantity: Number, awarded: Number }, { _id: false })],
+        default: [],
+      },
+      initiatedByAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account', default: null },
+      completedAt: { type: Date, default: null },
+    },
     prizeTiersSnapshot: { type: [prizeSnapshotSchema], default: [] },
     entryCount: { type: Number, default: 0 },
     winnerCount: { type: Number, default: 0 },

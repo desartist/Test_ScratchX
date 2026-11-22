@@ -83,10 +83,11 @@ describe('redeemClaimCode', () => {
     const { campaign } = await seedWinner();
     const manager = await insertAccount({ _id: newId(), role: 'Manager', parentId: campaign.merchantId });
     await insertAccount({ _id: campaign.merchantId, role: 'Merchant' });
-    const staff = { _id: newId(), role: 'Store_Staff', parentId: manager._id };
     const storeId = campaign.assignedStores[0].storeId;
+    const staff = { _id: newId(), role: 'Store_Staff', parentId: manager._id, storeId };
 
-    const result = await redeemClaimCode({ claimCode: 'ABCD2345', account: staff, storeId });
+    // Store staff always redeem at their own store; a store in the request is ignored.
+    const result = await redeemClaimCode({ claimCode: 'ABCD2345', account: staff, storeId: newId() });
 
     expect(String(result.redeemedAtStoreId)).toBe(String(storeId));
     expect(String(result.redeemedByAccountId)).toBe(String(staff._id));

@@ -9,9 +9,9 @@ import {
   shouldSendConfirmation,
   getEntryStatus,
 } from '@/lib/services/luckyDraw/entryService';
-import { DATE_CHANGE_NOTICE } from '@/lib/luckyDraw/constants';
+import { ALREADY_REGISTERED_MESSAGE, DATE_CHANGE_NOTICE } from '@/lib/luckyDraw/constants';
 import { ValidationError, ConflictError, NotFoundError } from '@/lib/errors';
-import { createCampaign, createOpenDraw, newId, DAY } from '../../helpers/luckyDrawFixtures';
+import { createCampaign, createOpenDraw, createStoresFor, newId, DAY } from '../../helpers/luckyDrawFixtures';
 
 beforeAll(() => LuckyDraw.init());
 
@@ -20,8 +20,11 @@ const NEAR = { latitude: 19.0772, longitude: 72.8785 };
 // Delhi, ~1150 km away.
 const FAR = { latitude: 28.6139, longitude: 77.209 };
 
+
+// QR entries reach createEntry with the store the server verified (store QR + OTP / live QR).
 const submit = (campaign, overrides = {}) => ({
   campaignId: String(campaign._id),
+  storeId: String(campaign.assignedStores?.[0]?.storeId ?? newId()),
   customerName: 'Asha Verma',
   customerMobile: '9876543210',
   customerEmail: 'asha@example.com',
@@ -30,6 +33,7 @@ const submit = (campaign, overrides = {}) => ({
   ...NEAR,
   ...overrides,
 });
+const perBill = { entryRule: 'one_per_bill' };
 
 describe('findNearestStore', () => {
   const stores = [
@@ -48,50 +52,101 @@ describe('findNearestStore', () => {
 });
 
 describe('createEntry', () => {
-  it('grants one numbered entry and attaches it to the open draw', async () => {
+  it('grants one numbered entry with an LD entry id and attaches it to the open draw', async () => {
     const campaign = await createCampaign();
 
-    const result = await createEntry(submit(campaign));
+    const result = await createEntry(submit(campaign, { verificationMode: 'dynamic_qr', mobileVerified: true }));
 
     expect(result).toMatchObject({ entriesGranted: 1, totalEntries: 1, entryNumber: 1, campaignName: campaign.name, storeName: 'Main Store' });
-    expect(result.entry).toMatchObject({ source: 'qr', entryNumber: 1, entriesGranted: 1 });
+    expect(result.entryCode).toMatch(/^LD-\d{4}-000001$/);
+    expect(result.entry).toMatchObject({
+      source: 'qr',
+      entryNumber: 1,
+      entriesGranted: 1,
+      status: 'eligible',
+      verificationMode: 'dynamic_qr',
+      mobileVerified: true,
+      customerKey: '9876543210',
+    });
+    expect(result.entry.consents.participation).toMatchObject({ accepted: true, version: expect.any(String) });
+    expect(result.entry.consents.marketing.accepted).toBe(false);
     const draw = await LuckyDraw.findOne({ campaignId: campaign._id, status: 'scheduled' });
     expect(String(result.entry.drawId)).toBe(String(draw._id));
     expect(new Date(result.drawDate)).toEqual(draw.drawDate);
-    expect(result.entry.distanceMeters).toBeLessThan(2000);
     expect((await LuckyDrawCampaign.findById(campaign._id)).entryCounter).toBe(1);
   });
 
-  it('accumulates entries across bills from the same customer', async () => {
-    const campaign = await createCampaign();
-    await createEntry(submit(campaign, { billAmount: 1200 }));
-    const second = await createEntry(submit(campaign, { billAmount: 300 }));
-    expect(second.entriesGranted).toBe(1);
-    expect(second.totalEntries).toBe(2);
-    expect(await LuckyDrawEntry.countDocuments({ campaignId: campaign._id })).toBe(2);
+  it('gives entry ids that keep counting across campaigns', async () => {
+    const a = await createCampaign();
+    const b = await createCampaign();
+    const first = await createEntry(submit(a));
+    const second = await createEntry(submit(b));
+    expect(Number(second.entryCode.slice(-6))).toBe(Number(first.entryCode.slice(-6)) + 1);
   });
 
-  it('rejects a customer who is not near a participating store, saying how far they are', async () => {
+  it('records marketing consent separately, only when given', async () => {
     const campaign = await createCampaign();
-    await expect(createEntry(submit(campaign, FAR))).rejects.toThrow(/^It looks like you're about \d+m away from the store\. Head a little closer — you need to be within 250m to enter\.$/);
-    expect(await LuckyDrawEntry.countDocuments()).toBe(0);
+    const result = await createEntry(submit(campaign, { marketingConsent: true }));
+    expect(result.entry.consents.marketing).toMatchObject({ accepted: true });
+    expect(result.entry.consents.marketing.at).toBeTruthy();
   });
 
-  it('requires a location unless the check is skipped', async () => {
-    const campaign = await createCampaign();
-    await expect(createEntry(submit(campaign, { latitude: undefined, longitude: undefined }))).rejects.toThrow(/location/i);
-    const result = await createEntry(submit(campaign, { latitude: undefined, longitude: undefined, skipLocationCheck: true }));
-    expect(result.entry.distanceMeters).toBeNull();
-    expect(String(result.entry.storeId)).toBe(String(campaign.assignedStores[0].storeId));
+  describe('one entry per customer (the default)', () => {
+    it('refuses a second entry from the same number, at the same or another store', async () => {
+      const other = { storeId: newId(), storeName: 'Second Store', city: 'Pune', latitude: 18.52, longitude: 73.85, status: 'active' };
+      const base = await createCampaign();
+      await LuckyDrawCampaign.updateOne({ _id: base._id }, { $push: { assignedStores: other } });
+      const campaign = await LuckyDrawCampaign.findById(base._id);
+      await createStoresFor(campaign);
+
+      await createEntry(submit(campaign));
+      await expect(createEntry(submit(campaign, { billAmount: 5000 }))).rejects.toMatchObject({ code: 'ALREADY_REGISTERED', statusCode: 409 });
+      await expect(createEntry(submit(campaign, { storeId: String(other.storeId) }))).rejects.toThrow(ALREADY_REGISTERED_MESSAGE);
+      expect(await LuckyDrawEntry.countDocuments({ campaignId: campaign._id })).toBe(1);
+    });
+
+    it('lets the same number enter a different campaign', async () => {
+      const a = await createCampaign();
+      const b = await createCampaign();
+      await createEntry(submit(a));
+      await expect(createEntry(submit(b))).resolves.toBeDefined();
+    });
+
+    it('saves exactly one entry when the same number submits at the same moment', async () => {
+      await LuckyDrawEntry.init();
+      const campaign = await createCampaign();
+      const results = await Promise.allSettled([1, 2, 3, 4, 5].map(() => createEntry(submit(campaign))));
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      for (const r of results.filter((x) => x.status === 'rejected')) expect(r.reason.code).toBe('ALREADY_REGISTERED');
+      expect(await LuckyDrawEntry.countDocuments({ campaignId: campaign._id })).toBe(1);
+    });
+
+    it('tells staff the number is already entered', async () => {
+      const campaign = await createCampaign({ drawType: 'physical' });
+      const staff = { source: 'staff' };
+      await createEntry(submit(campaign, staff));
+      await expect(createEntry(submit(campaign, { ...staff, billAmount: 900 }))).rejects.toThrow(/already entered/);
+    });
   });
 
-  it('rejects an immediate duplicate of the same bill, but allows it after a minute', async () => {
-    const campaign = await createCampaign();
-    await createEntry(submit(campaign));
-    await expect(createEntry(submit(campaign))).rejects.toThrow(ConflictError);
-    await expect(createEntry(submit(campaign))).rejects.toThrow(/just submitted/);
-    const later = new Date(Date.now() + 61 * 1000);
-    await expect(createEntry(submit(campaign), later)).resolves.toBeDefined();
+  describe('one entry per bill (optional rule)', () => {
+    it('accumulates entries across bills from the same customer', async () => {
+      const campaign = await createCampaign(perBill);
+      await createEntry(submit(campaign, { billAmount: 1200 }));
+      const second = await createEntry(submit(campaign, { billAmount: 300 }));
+      expect(second.entriesGranted).toBe(1);
+      expect(second.totalEntries).toBe(2);
+      expect(second.entry.customerKey).toBeUndefined();
+      expect(await LuckyDrawEntry.countDocuments({ campaignId: campaign._id })).toBe(2);
+    });
+
+    it('rejects an immediate duplicate of the same bill, but allows it after a minute', async () => {
+      const campaign = await createCampaign(perBill);
+      await createEntry(submit(campaign));
+      await expect(createEntry(submit(campaign))).rejects.toThrow(/just submitted/);
+      const later = new Date(Date.now() + 61 * 1000);
+      await expect(createEntry(submit(campaign), later)).resolves.toBeDefined();
+    });
   });
 
   it.each([
@@ -140,53 +195,85 @@ describe('createEntry', () => {
       ['9000000001', '9000000002', '9000000003', '9000000004', '9000000005'].map((customerMobile) => createEntry(submit(campaign, { customerMobile }))),
     );
     expect(results.map((r) => r.entryNumber).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
+    expect(new Set(results.map((r) => r.entryCode)).size).toBe(5);
   });
 
-  it('refuses QR entries for a physical draw', async () => {
+  it('takes QR entries for a physical draw too (winners are still picked in the shop)', async () => {
     const campaign = await createCampaign({ drawType: 'physical' });
-    await expect(createEntry(submit(campaign))).rejects.toThrow(/store counter/);
+    await expect(createEntry(submit(campaign))).resolves.toMatchObject({ entryNumber: 1 });
+  });
+
+  it('needs the verified store on a QR entry', async () => {
+    const campaign = await createCampaign();
+    await expect(createEntry(submit(campaign, { storeId: null }))).rejects.toMatchObject({ code: 'SCAN_AGAIN' });
+  });
+
+  it('refuses a store outside the draw, an inactive store and a store the merchant closed', async () => {
+    const campaign = await createCampaign();
+    await expect(createEntry(submit(campaign, { storeId: String(newId()) }))).rejects.toThrow('This QR code is not for a store in this draw.');
+    await expect(createEntry(submit(campaign, { storeId: 'not-an-id' }))).rejects.toMatchObject({ code: 'WRONG_STORE' });
+
+    await createStoresFor(campaign, 'inactive');
+    await expect(createEntry(submit(campaign))).rejects.toMatchObject({ code: 'STORE_INACTIVE' });
+
+    const unlisted = await createCampaign({}, { withStores: false });
+    await expect(createEntry(submit(unlisted))).rejects.toMatchObject({ code: 'STORE_INACTIVE' });
   });
 
   it('takes staff entries at the chosen store without a location check', async () => {
-    const campaign = await createCampaign({ drawType: 'physical' });
+    const campaign = await createCampaign({ drawType: 'physical', requireLocation: true });
     const staffId = newId();
-    const result = await createEntry({
-      ...submit(campaign, FAR),
-      source: 'staff',
-      storeId: String(campaign.assignedStores[0].storeId),
-      addedByAccountId: staffId,
-    });
-    expect(result.entry).toMatchObject({ source: 'staff', distanceMeters: null });
+    const result = await createEntry({ ...submit(campaign, FAR), source: 'staff', addedByAccountId: staffId });
+    expect(result.entry).toMatchObject({ source: 'staff', distanceMeters: null, verificationMode: 'staff_entry', mobileVerified: false });
     expect(String(result.entry.addedByAccountId)).toBe(String(staffId));
   });
 
   it('refuses staff entries for a digital draw, and a store outside the draw', async () => {
     const digital = await createCampaign({ drawType: 'digital' });
-    await expect(createEntry({ ...submit(digital), source: 'staff', storeId: String(digital.assignedStores[0].storeId) })).rejects.toThrow(/only takes entries by QR/);
+    await expect(createEntry({ ...submit(digital), source: 'staff' })).rejects.toThrow(/only takes entries by QR/);
     const live = await createCampaign({ drawType: 'live_online' });
-    await expect(createEntry({ ...submit(live), source: 'staff', storeId: String(newId()) })).rejects.toThrow(/Choose one of the stores/);
+    await expect(createEntry({ ...submit(live), source: 'staff', storeId: null })).rejects.toThrow(/Choose one of the stores/);
+  });
+});
+
+describe('createEntry: optional customer fields', () => {
+  it('ignores gender and date of birth unless the owner asked for them', async () => {
+    const campaign = await createCampaign();
+    const result = await createEntry(submit(campaign, { gender: 'female', dateOfBirth: '1990-05-01' }));
+    expect(result.entry.gender).toBeNull();
+    expect(result.entry.dateOfBirth).toBeNull();
   });
 
-  it('ignores a store without a location when checking where a QR customer is', async () => {
-    const data = await createCampaign({ drawType: 'live_online' });
-    const located = data.assignedStores[0].toObject();
-    await LuckyDrawCampaign.updateOne(
-      { _id: data._id },
-      { $set: { assignedStores: [{ ...located, storeId: newId(), storeName: 'No map', latitude: null, longitude: null }, located] } },
-    );
-    const result = await createEntry(submit(data));
-    expect(result.storeName).toBe('Main Store');
+  it('stores them when optional, and insists when required', async () => {
+    const optional = await createCampaign({ customerFields: { gender: 'optional', dateOfBirth: 'optional' } });
+    const saved = await createEntry(submit(optional, { gender: 'female', dateOfBirth: '1990-05-01' }));
+    expect(saved.entry.gender).toBe('female');
+    expect(new Date(saved.entry.dateOfBirth).getUTCFullYear()).toBe(1990);
+    await expect(createEntry(submit(optional, { customerMobile: '9876500100' }))).resolves.toBeDefined();
+    await expect(createEntry(submit(optional, { gender: 'robot', customerMobile: '9876500101' }))).rejects.toThrow(/gender/);
+
+    const required = await createCampaign({ customerFields: { gender: 'required', dateOfBirth: 'required' } });
+    await expect(createEntry(submit(required))).rejects.toThrow(/gender/i);
+    await expect(createEntry(submit(required, { gender: 'male' }))).rejects.toThrow(/date of birth/);
+    await expect(createEntry(submit(required, { gender: 'male', dateOfBirth: '2999-01-01' }))).rejects.toThrow(/valid date of birth/);
   });
 });
 
 // A point `meters` due north of the fixture store (19.076, 72.8777).
 const north = (meters) => ({ latitude: 19.076 + meters / 111320, longitude: 72.8777 });
-const PUNE = { latitude: 18.5204, longitude: 73.8567 };
 const store = (storeName, { latitude, longitude }) => ({ storeId: newId(), storeName, city: 'X', latitude, longitude, status: 'active' });
 
-describe('createEntry: geofence like the scratch campaign flow', () => {
-  it('allows 250 m, plus the phone\'s GPS accuracy capped at 200 m', async () => {
+describe('createEntry: optional GPS check (requireLocation)', () => {
+  const located = { requireLocation: true };
+
+  it('is off by default: no location needed', async () => {
     const campaign = await createCampaign();
+    const result = await createEntry(submit(campaign, { latitude: undefined, longitude: undefined }));
+    expect(result.entry.distanceMeters).toBeNull();
+  });
+
+  it('allows 250 m, plus the phone\'s GPS accuracy capped at 200 m', async () => {
+    const campaign = await createCampaign({ ...located, ...perBill });
     await expect(createEntry(submit(campaign, north(350)))).rejects.toThrow(/about 350m away .* within 250m to enter/);
 
     const widened = await createEntry(submit(campaign, { ...north(350), accuracy: 150, customerMobile: '9876500010' }));
@@ -196,61 +283,37 @@ describe('createEntry: geofence like the scratch campaign flow', () => {
     await expect(createEntry(submit(campaign, { ...north(240), accuracy: -30, customerMobile: '9876500012' }))).resolves.toBeDefined();
   });
 
-  it('checks a retail customer against the store\'s current location, not the one saved at publishing', async () => {
-    const campaign = await createCampaign();
+  it('requires a location unless the check is skipped (wholesale)', async () => {
+    const campaign = await createCampaign(located);
+    await expect(createEntry(submit(campaign, { latitude: undefined, longitude: undefined }))).rejects.toThrow(/location/i);
+    const result = await createEntry(submit(campaign, { latitude: undefined, longitude: undefined, skipLocationCheck: true }));
+    expect(result.entry.distanceMeters).toBeNull();
+  });
+
+  it('checks against the store\'s current location, not the one saved at publishing', async () => {
+    const campaign = await createCampaign(located);
     const { storeId } = campaign.assignedStores[0];
     const moved = { latitude: 19.1, longitude: 72.9 };
-    await Store.collection.insertOne({ _id: storeId, ...moved });
+    await Store.collection.updateOne({ _id: storeId }, { $set: moved });
 
     await expect(createEntry(submit(campaign, north(20)))).rejects.toThrow(/away from the store/);
     const result = await createEntry(submit(campaign, { ...moved, customerMobile: '9876500020' }));
     expect(result.entry.distanceMeters).toBe(0);
   });
 
-  it('falls back to the saved location when the store has no current one', async () => {
-    const campaign = await createCampaign();
-    await Store.collection.insertOne({ _id: campaign.assignedStores[0].storeId, latitude: null, longitude: null });
-    await expect(createEntry(submit(campaign, north(20)))).resolves.toBeDefined();
-  });
-
-  it('says the QR is not valid here when no store of the draw has a location', async () => {
-    const campaign = await createCampaign({ assignedStores: [store('No GPS', { latitude: null, longitude: null })] });
+  it('says the QR is not valid here when the store has no location', async () => {
+    const campaign = await createCampaign({ ...located, assignedStores: [store('No GPS', { latitude: null, longitude: null })] });
     await expect(createEntry(submit(campaign))).rejects.toThrow(/not valid at your current location/);
-  });
-
-  it('pins a store\'s own QR to that store, for retail and wholesale alike', async () => {
-    const mumbai = store('Mumbai', { latitude: 19.076, longitude: 72.8777 });
-    const pune = store('Pune', PUNE);
-    const campaign = await createCampaign({ assignedStores: [mumbai, pune] });
-
-    // Retail: near Mumbai but holding Pune's QR is out of range of Pune.
-    await expect(createEntry(submit(campaign, { storeId: String(pune.storeId) }))).rejects.toThrow(/away from the store/);
-    const atMumbai = await createEntry(submit(campaign, { storeId: String(mumbai.storeId), customerMobile: '9876500030' }));
-    expect(String(atMumbai.entry.storeId)).toBe(String(mumbai.storeId));
-    // Without a store QR, the nearest store wins.
-    const atPune = await createEntry(submit(campaign, { ...PUNE, customerMobile: '9876500031' }));
-    expect(String(atPune.entry.storeId)).toBe(String(pune.storeId));
-    // A store that is not in the draw.
-    await expect(createEntry(submit(campaign, { storeId: String(newId()), customerMobile: '9876500032' }))).rejects.toThrow('This QR code is not for a store in this draw.');
-
-    // Wholesale: no distance check, the QR's store or else the first store.
-    const wholesale = (o) => submit(campaign, { ...FAR, skipLocationCheck: true, ...o });
-    const pinned = await createEntry(wholesale({ storeId: String(pune.storeId), customerMobile: '9876500033' }));
-    expect(String(pinned.entry.storeId)).toBe(String(pune.storeId));
-    expect(pinned.entry.distanceMeters).toBeNull();
-    expect(pinned.entry.customerLatitude).toBe(FAR.latitude);
-    const first = await createEntry(wholesale({ customerMobile: '9876500034' }));
-    expect(String(first.entry.storeId)).toBe(String(mumbai.storeId));
-    await expect(createEntry(wholesale({ storeId: String(newId()), customerMobile: '9876500035' }))).rejects.toThrow('This QR code is not for a store in this draw.');
   });
 });
 
 describe('createEntry: email and bill', () => {
-  it('stores the email in lower case and needs a valid one', async () => {
+  it('stores the email in lower case; it is optional but must be valid when given', async () => {
     const campaign = await createCampaign();
     const result = await createEntry(submit(campaign, { customerEmail: ' Asha.Verma@Example.COM ' }));
     expect(result.entry.customerEmail).toBe('asha.verma@example.com');
-    await expect(createEntry(submit(campaign, { customerEmail: undefined, customerMobile: '9876500001' }))).rejects.toThrow(/valid email/);
+    const none = await createEntry(submit(campaign, { customerEmail: undefined, customerMobile: '9876500001' }));
+    expect(none.entry.customerEmail).toBeNull();
     await expect(createEntry(submit(campaign, { customerEmail: 'asha@', customerMobile: '9876500002' }))).rejects.toThrow(ValidationError);
   });
 
@@ -261,25 +324,18 @@ describe('createEntry: email and bill', () => {
     await expect(createEntry(submit(campaign, { billAmount: 999, customerMobile: '9876500003' }))).rejects.toThrow(/₹1,000 or more/);
   });
 
-  it('treats a second bill-less QR entry from the same number within a minute as a double submit', async () => {
-    const campaign = await createCampaign();
-    await createEntry(submit(campaign, { billAmount: undefined }));
-    await expect(createEntry(submit(campaign, { billAmount: undefined }))).rejects.toThrow(/just submitted/);
-    await expect(createEntry(submit(campaign, { billAmount: undefined }), new Date(Date.now() + 61 * 1000))).resolves.toBeDefined();
-  });
-
-  it('needs the bill on a staff entry', async () => {
+  it('needs the bill on a staff entry; email stays optional', async () => {
     const campaign = await createCampaign({ drawType: 'physical' });
-    const staff = { source: 'staff', storeId: String(campaign.assignedStores[0].storeId), latitude: undefined, longitude: undefined };
+    const staff = { source: 'staff', latitude: undefined, longitude: undefined };
     await expect(createEntry(submit(campaign, { ...staff, billAmount: undefined }))).rejects.toThrow(/bill amount/i);
-    await expect(createEntry(submit(campaign, { ...staff, customerEmail: '' }))).rejects.toThrow(/email address/);
+    await expect(createEntry(submit(campaign, { ...staff, customerEmail: '' }))).resolves.toBeDefined();
   });
 });
 
 describe('confirmEntry', () => {
   it('reports the SMS and the email separately, once per number in 10 minutes', async () => {
     const { confirmEntry } = require('@/lib/services/luckyDraw/entryService');
-    const campaign = await createCampaign();
+    const campaign = await createCampaign(perBill);
     const first = await createEntry(submit(campaign));
     const args = { drawId: first.drawId, customerPhone: '9876543210', customerEmail: 'asha@example.com', campaignName: campaign.name, entryNumber: 1, drawDate: first.drawDate };
     expect(await confirmEntry(args)).toEqual({ smsSent: true, emailSent: true });
@@ -291,7 +347,7 @@ describe('confirmEntry', () => {
 describe('sendEntryConfirmation', () => {
   it('texts the first entry only and never throws', async () => {
     const { sendEntryConfirmation } = require('@/lib/services/luckyDraw/entryService');
-    const campaign = await createCampaign();
+    const campaign = await createCampaign(perBill);
     const first = await createEntry(submit(campaign));
     const args = { drawId: first.drawId, customerPhone: '9876543210', campaignName: campaign.name, drawDate: first.drawDate };
     expect(await sendEntryConfirmation(args)).toBe(true);
@@ -302,7 +358,7 @@ describe('sendEntryConfirmation', () => {
 
 describe('shouldSendConfirmation', () => {
   it('is true for a first entry and false once more entries arrive within 10 minutes', async () => {
-    const campaign = await createCampaign();
+    const campaign = await createCampaign(perBill);
     const first = await createEntry(submit(campaign, { billAmount: 1200 }));
     const args = { drawId: first.entry.drawId, customerPhone: '9876543210' };
     expect(await shouldSendConfirmation(args)).toBe(true);
@@ -311,7 +367,7 @@ describe('shouldSendConfirmation', () => {
   });
 
   it('is true again after the window passes', async () => {
-    const campaign = await createCampaign();
+    const campaign = await createCampaign(perBill);
     const first = await createEntry(submit(campaign, { billAmount: 1200 }));
     await createEntry(submit(campaign, { billAmount: 1300 }));
     const args = { drawId: first.entry.drawId, customerPhone: '9876543210', now: new Date(Date.now() + 11 * 60 * 1000) };

@@ -1,0 +1,30 @@
+/* QR desk: staff codes for the printed QR, and the live QR screen. Cards, rows and buttons come
+   from ../luckyDraws.module.css; this file only adds the big code and the screen layout. */
+
+.drawCard { display: flex; flex-direction: column; gap: 14px; }
+.drawHead { display: flex; align-items: flex-start; gap: 12px; }
+.drawHead h2 { margin: 0; font-size: 1.1rem; font-weight: 800; color: #010f44; overflow-wrap: anywhere; }
+.drawHead p { margin: 2px 0 0; color: #4a5568; font-size: 0.92rem; }
+.highlight { box-shadow: 0 0 0 2px #ef9e1b; }
+.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.buttons > * { min-height: 48px; justify-content: center; }
+@media (max-width: 400px) { .buttons { grid-template-columns: 1fr; } }
+
+/* The 6-digit code sheet. */
+.codeBox { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.code { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: clamp(2.6rem, 13vw, 3.4rem); font-weight: 800; letter-spacing: 0.12em; color: #010f44; font-variant-numeric: tabular-nums; }
+.codeExpired { color: #b4bccb; text-decoration: line-through; }
+.meter { width: 100%; height: 6px; border-radius: 999px; background: #eef1f6; overflow: hidden; }
+.meter > span { display: block; height: 100%; background: #ef9e1b; transition: width 1s linear; }
+.codeStore { margin: 0; color: #4a5568; font-weight: 600; }
+
+/* The live QR screen. */
+.screen { min-height: calc(100dvh - 120px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px 16px; text-align: center; background: #fff; border-radius: 16px; box-sizing: border-box; }
+.screen:fullscreen { border-radius: 0; min-height: 100vh; }
+.screenTitle { margin: 0; font-size: clamp(1.5rem, 4vw, 2.4rem); font-weight: 800; color: #010f44; overflow-wrap: anywhere; }
+.screenStore { margin: 0; color: #4a5568; font-size: clamp(1rem, 2.4vw, 1.3rem); font-weight: 600; }
+.screenQr { width: min(70vmin, 460px); height: auto; aspect-ratio: 1; image-rendering: pixelated; }
+.screenCall { margin: 0; font-size: clamp(1.1rem, 3vw, 1.6rem); font-weight: 800; color: #010f44; }
+.screenTimer { margin: 0; color: #8a95a8; font-variant-numeric: tabular-nums; }
+.screenTools { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.stale { opacity: 0.25; }

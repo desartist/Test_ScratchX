@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { WINNER_STATUSES } from '../lib/luckyDraw/constants.js';
+import { WINNER_STATUSES, WINNER_WORKFLOW_STATUSES } from '../lib/luckyDraw/constants.js';
 
 const luckyDrawWinnerSchema = new mongoose.Schema(
   {
@@ -23,6 +23,30 @@ const luckyDrawWinnerSchema = new mongoose.Schema(
     redeemedAtStoreId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store' },
     redeemedAt: { type: Date },
     expiresAt: { type: Date, required: true },
+    // Replacement (admin-approved redraw): the replaced winner keeps its record, marked superseded.
+    replacesWinnerId: { type: mongoose.Schema.Types.ObjectId, ref: 'LuckyDrawWinner', default: null },
+    supersededAt: { type: Date, default: null },
+    supersededByWinnerId: { type: mongoose.Schema.Types.ObjectId, ref: 'LuckyDrawWinner', default: null },
+    // Copied from the winning entry so the winners list shows them without a lookup.
+    entryCode: { type: String, default: null },
+    storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', default: null },
+    storeName: { type: String, default: null },
+    // The owner's follow-up with the winner (see WINNER_WORKFLOW_STATUSES), with every change kept.
+    workflowStatus: { type: String, enum: WINNER_WORKFLOW_STATUSES, default: 'selected' },
+    workflowHistory: {
+      type: [
+        new mongoose.Schema(
+          {
+            status: { type: String, enum: WINNER_WORKFLOW_STATUSES, required: true },
+            note: { type: String, trim: true, maxlength: 300, default: '' },
+            at: { type: Date, required: true },
+            byAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account', default: null },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
   },
   { timestamps: true },
 );

@@ -140,24 +140,28 @@
 .pill_claimed { background: #e6f5eb; color: #0b7a34; }
 .pill_pending { background: #fff3e0; color: #8a5300; }
 .pill_expired { background: #f1f2f4; color: #5b5f66; }
+.pill_cancelled, .pill_rejected, .pill_disqualified { background: #fdecec; color: #a3262c; }
+.pill_selected, .pill_contact_pending, .pill_verification_pending, .pill_unreachable { background: #fff3e0; color: #8a5300; }
+.pill_contacted, .pill_confirmed { background: #eaefff; color: #3446c9; }
+.pill_prize_delivered, .pill_eligible, .pill_winner { background: #e6f5eb; color: #0b7a34; }
+.pill_non_winner, .pill_pending_verification { background: #f1f2f4; color: #5b5f66; }
 
 .panel { background: #fff; border: 1px solid #e3e7ef; border-radius: 14px; box-shadow: 0 2px 8px rgba(1, 15, 68, 0.04); min-width: 0; }
 .panelHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 22px; border-bottom: 1px solid #eef1f6; }
 .panelBody { padding: 20px 22px; display: flex; flex-direction: column; gap: 16px; }
 @media (max-width: 640px) { .panelHead, .panelBody { padding-left: 16px; padding-right: 16px; } }
 
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid #eef1f6; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
+/* Section tabs: the app's standard pill tabs (components/dashboard/FilterTabs), scrolling sideways on
+   phones instead of squeezing, so labels never overlap. */
+.tabs { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px; margin: 0; -webkit-overflow-scrolling: touch; scroll-behavior: smooth; scrollbar-width: none; scroll-snap-type: x proximity; }
 .tabs::-webkit-scrollbar { display: none; }
-.tab { font: inherit; background: none; border: 0; border-bottom: 2px solid transparent; padding: 13px 10px 11px; font-weight: 600; color: #637080; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
-.tab:hover { color: #010f44; }
-.tabOn { color: #010f44; border-bottom-color: #ef9e1b; }
-.tabCount { font-size: 0.78rem; padding: 0 7px; border-radius: 999px; background: #f3f5ff; line-height: 20px; }
+.tab { flex: none; scroll-snap-align: start; display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; background: #f5f6ff; border: 1.5px solid transparent; border-radius: 999px; color: #637080; font: inherit; font-family: var(--font-afacad), system-ui, sans-serif; font-size: 0.88rem; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background 0.15s, color 0.15s, border-color 0.15s; }
+.tab:hover { color: #010f44; background: #eaecff; }
+.tab:focus-visible { outline: 2px solid #01188e; outline-offset: 2px; }
+.tabOn, .tabOn:hover { background: #e0e4ff; color: #010f44; border-color: #c5cbfa; }
+.tabCount { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #e7eafb; color: #3d4766; font-size: 0.7rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .tabOn .tabCount { background: #010f44; color: #fff; }
-/* Phones: equal columns with the count under the label, so every filter is visible without scrolling. */
-@media (max-width: 480px) {
-  .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; padding: 0 4px; }
-  .tab { flex-direction: column; justify-content: center; gap: 3px; padding: 10px 2px 8px; font-size: 0.88rem; }
-}
+@media (max-width: 600px) { .tab { padding: 7px 12px; font-size: 0.82rem; } }
 
 .rowLink { cursor: pointer; }
 .rowLink:hover { background: #f8f9ff; }
@@ -646,3 +650,73 @@
 .calcFoot > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .calcFoot .secondaryButton { flex: none; }
 @media (min-width: 561px) { .calcFoot { align-items: center; } .calcFoot > :last-child { margin-left: 0; } }
+
+/* "(optional)" after a field label. */
+.optional { font-weight: 500; color: #8a95a8; font-size: 0.88em; }
+
+/* Wizard: banner, store choice, entry rule. */
+.bannerPreview { position: relative; width: 100%; max-width: 480px; aspect-ratio: 3 / 1; border-radius: 12px; overflow: hidden; border: 1px solid #e0e4ff; background: #f6f7fc; }
+.bannerPreview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bannerReview { width: 100%; max-height: 160px; object-fit: cover; border-radius: 12px; margin-top: 12px; }
+.choiceRow { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.choiceColumn { display: flex; flex-direction: column; gap: 10px; }
+.choiceHint { display: block; margin-top: 2px; color: #637080; font-size: 0.86rem; font-weight: 500; }
+.storePicks { list-style: none; margin: 4px 0 0; padding: 10px 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px 16px; border: 1px solid #e0e4ff; border-radius: 12px; background: #fbfbff; }
+
+/* List: totals and the facts line under each draw. */
+.statCards { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin: 0; }
+.statCard { padding: 14px 16px; border-radius: 14px; background: #fff; border: 1px solid #eef1f6; }
+.statCard dt { color: #637080; font-size: 0.82rem; font-weight: 600; }
+.statCard dd { margin: 4px 0 0; color: #010f44; font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.statCard dt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Five totals: one row on wide screens; on phones 2 on top and 3 below, with no empty gap. */
+.statCardsFive { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 640px) {
+  .statCardsFive { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .statCardsFive > .statCard:nth-child(-n + 2) { grid-column: span 3; }
+  .statCardsFive > .statCard:nth-child(n + 3) { grid-column: span 2; }
+}
+@media (max-width: 480px) {
+  .statCard { padding: 10px 12px; border-radius: 12px; }
+  .statCard dt { font-size: 0.76rem; }
+  .statCard dd { font-size: 1.2rem; }
+}
+.rowFacts { display: block; color: #8a95a8; font-size: 0.8rem; line-height: 1.45; }
+
+/* Entries tab: filters, table, pages. */
+.filterBar { display: grid; grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(150px, 1fr)); gap: 10px; align-items: end; margin-bottom: 12px; }
+.filterBar .dateRange { grid-column: 1 / -1; }
+.searchBox { position: relative; display: block; }
+.searchBox svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #8a95a8; pointer-events: none; }
+.searchBox input { padding-left: 36px; width: 100%; box-sizing: border-box; }
+.dateRange { display: flex; gap: 10px; flex-wrap: wrap; }
+.dateRange label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 140px; }
+.tableCard { background: #fff; border: 1px solid #eef1f6; border-radius: 14px; }
+.tableCard .table td strong { color: #010f44; }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 12px; color: #637080; font-size: 0.9rem; }
+@media (max-width: 640px) { .filterBar { grid-template-columns: 1fr; } }
+
+/* Winners tab: follow-up history. */
+.historyList { grid-column: 1 / -1; margin: 6px 0 0; padding: 10px 12px 10px 28px; border-radius: 10px; background: #f6f7fc; color: #4a5568; font-size: 0.88rem; display: flex; flex-direction: column; gap: 6px; }
+
+/* Reports tab. */
+.statCardsWide { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.barList { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.barList li { display: grid; grid-template-columns: minmax(90px, 160px) 1fr auto; gap: 10px; align-items: center; font-size: 0.9rem; }
+.barLabel { color: #4a5568; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barTrack { height: 10px; border-radius: 999px; background: #eef1f6; overflow: hidden; }
+.barTrack > span { display: block; height: 100%; border-radius: 999px; background: #ef9e1b; }
+.barValue { font-weight: 700; color: #010f44; font-variant-numeric: tabular-nums; min-width: 2.5em; text-align: right; }
+.tableCard .table { min-width: 760px; }
+.tableCard .table .mono, .tableCard .table td:nth-child(4) { white-space: nowrap; }
+/* A row without the leading icon tile (audit log, requests, admin lists). */
+.rowNoIcon { grid-template-columns: minmax(0, 1fr) auto; }
+.rowNoIcon > .rowFoot { grid-column: 1 / -1; justify-content: space-between; }
+
+/* List: each draw row with its Delete button beside it. */
+.rowWithAction { display: flex; align-items: center; gap: 4px; }
+.rowWithAction + .rowWithAction { border-top: 1px solid #eef1f6; }
+.rowWithAction > .row { flex: 1; min-width: 0; }
+.rowDelete { flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px; margin-right: -6px; border: 0; border-radius: 10px; background: transparent; color: #8a95a8; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.rowDelete:hover { background: #fdecec; color: #a3262c; }
+.rowDelete:focus-visible { outline: 2px solid #01188e; outline-offset: 2px; }

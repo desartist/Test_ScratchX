@@ -13,6 +13,7 @@
     "test:unit": "jest __tests__/unit",
     "test:integration": "jest __tests__/integration",
     "db:sync-indexes": "node --env-file-if-exists=.env.local scripts/sync-indexes.mjs",
+    "lucky-draw:plan-limits": "node --env-file-if-exists=.env.local scripts/lucky-draw-plan-limits.mjs",
     "migrate:subscriptions": "node scripts/migrate-subscription-ownership.js",
     "migrate:platform-notice": "node scripts/migrations/addPlatformNoticeConsent.js",
     "migrate:store-soft-delete": "node scripts/migrations/backfillStoreSoftDelete.js",

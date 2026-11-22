@@ -1,11 +1,14 @@
 import qrcode from 'qrcode';
-import { NotFoundError } from '@/lib/errors';
+import { NotFoundError, ValidationError } from '@/lib/errors';
 import { ok, errorResponse, requireMerchant } from '@/lib/luckyDraw/http';
 import { getOwnedCampaign } from '@/lib/services/luckyDraw/campaignService';
+import { printedQrUrl } from '@/lib/services/luckyDraw/verificationService';
 
 /**
- * The customer QR. ?store=<storeId> makes a store's own QR (the entry page then pins entries to that
- * store, as the scratch campaign's store QR does); without it, one QR for the whole draw.
+ * The permanent printed QR for one store (?store=<storeId>; optional when the draw has one store).
+ * Its link carries a signed { campaign, store } token, so it cannot be edited to point at another
+ * store. On its own it does not let anyone in: the customer also types a 6-digit code that staff
+ * generate at the counter (POST .../store-otp). Every QR is per store; there is no whole-draw QR.
  */
 export async function GET(request, { params }) {
   try {
@@ -16,16 +19,20 @@ export async function GET(request, { params }) {
 
     const requestUrl = new URL(request.url);
     const storeParam = requestUrl.searchParams.get('store');
-    let url = `${requestUrl.origin}/lucky-draw/${campaign._id}`;
-    let storeId = null;
+    const active = campaign.assignedStores.filter((s) => s.status === 'active');
+    let store;
     if (storeParam) {
-      const store = campaign.assignedStores.find((s) => s.status === 'active' && String(s.storeId) === storeParam);
+      store = active.find((s) => String(s.storeId) === storeParam);
       if (!store) throw new NotFoundError('Store not found in this draw');
-      storeId = String(store.storeId);
-      url = `${url}?store=${storeId}`;
+    } else if (active.length === 1) {
+      store = active[0];
+    } else {
+      throw new ValidationError('Choose the store this QR code is for');
     }
+
+    const url = printedQrUrl(requestUrl.origin, campaign._id, store.storeId);
     const dataUrl = await qrcode.toDataURL(url, { width: 512, margin: 2 });
-    return ok({ url, dataUrl, storeId });
+    return ok({ url, dataUrl, storeId: String(store.storeId), storeName: store.storeName, mode: 'staff_otp' });
   } catch (err) {
     return errorResponse(err);
   }

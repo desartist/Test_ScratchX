@@ -3,7 +3,7 @@
 import Link from "next/link";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { AlertCircle, AlertTriangle, CalendarClock, CalendarPlus, CheckCircle2, Eye, Pause, Play, Plus, QrCode, Radio, Send, Store, Ticket, Trophy } from "lucide-react";
+import { AlertCircle, AlertTriangle, CalendarClock, CalendarPlus, CheckCircle2, Eye, KeyRound, MonitorSmartphone, Pause, Pencil, Play, Plus, QrCode, Radio, Send, Store, Ticket, Trash2, Trophy, XCircle } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
 import ActionRow from "@/components/luckyDraw/ActionRow";
 import AddEntryModal from "@/components/luckyDraw/AddEntryModal";
@@ -12,20 +12,29 @@ import PageHead from "@/components/luckyDraw/PageHead";
 import SelectMenu from "@/components/luckyDraw/SelectMenu";
 import Sheet from "@/components/luckyDraw/Sheet";
 import StepBar from "@/components/luckyDraw/StepBar";
+import EntriesTable from "@/components/luckyDraw/EntriesTable";
+import ReportPanel from "@/components/luckyDraw/ReportPanel";
+import WinnersPanel from "@/components/luckyDraw/WinnersPanel";
 import { drawIcon, levelIcon } from "@/components/luckyDraw/icons";
 import { api, formatDateTime, istInputToIso, pluralEntries, toISTInputValue } from "@/lib/luckyDraw/clientApi";
-import { STAFF_ENTRY_DRAW_TYPES } from "@/lib/luckyDraw/constants";
+import { LUCKY_DRAW_COUNTER_ENTRIES_ENABLED } from "@/lib/featureFlags";
+import { QR_ENTRY_DRAW_TYPES, STAFF_ENTRY_DRAW_TYPES } from "@/lib/luckyDraw/constants";
 import { formatINR, formatNumber } from "@/lib/luckyDraw/calculator";
 import { prizeTotals } from "@/lib/luckyDraw/prizeCategories";
-import { DRAW_TYPE_LABEL, prizeLevelLabel, daysUntil, drawStage, formatDay, formatDayTime, maskEmail, maskPhone, pluralDays } from "@/lib/luckyDraw/display";
+import { DRAW_TYPE_LABEL, prizeLevelLabel, daysUntil, drawStage, formatDay, formatDayTime, pluralDays } from "@/lib/luckyDraw/display";
 import styles from "../luckyDraws.module.css";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const ENTRIES_PREVIEW = 5;
 const HISTORY_LABEL = { entries_close: "Entries close moved", reveal: "Draw date moved", draw: "Draw date changed" };
 const winnerStatus = (w) => (w.status === "redeemed" ? "claimed" : w.status === "expired" ? "expired" : "pending");
-const WINNER_LABEL = { claimed: "Claimed", pending: "Not claimed", expired: "Expired" };
-const WINNER_FILTERS = [["all", "All"], ["pending", "Not claimed"], ["claimed", "Claimed"], ["expired", "Expired"]];
+const TABS = [
+  ["overview", "Overview"],
+  ["prizes", "Prizes"],
+  ["stores", "Stores & QR"],
+  ["entries", "Customer entries"],
+  ["winners", "Winners"],
+  ["reports", "Reports"],
+];
 
 function ExtendSheet({ isOpen, campaign, openDraw, onClose, onSaved }) {
   const closeDate = new Date(campaign.endDate);
@@ -135,85 +144,47 @@ function ExtendSheet({ isOpen, campaign, openDraw, onClose, onSaved }) {
   );
 }
 
-function ClaimButton({ winner, onClaimed }) {
-  const [busy, setBusy] = useState(false);
+/** Cancels a Lucky Draw before its draw runs, with an optional reason. */
+function CancelSheet({ campaign, onClose, onCancelled }) {
+  const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  async function claim() {
-    setBusy(true);
+  async function cancel() {
+    setSaving(true);
     setError("");
     try {
-      await api(`/api/lucky-draws/winners/${winner._id}/claim`, { method: "PATCH", body: {} });
-      onClaimed();
+      await api(`/api/lucky-draws/campaigns/${campaign._id}/cancel`, { method: "POST", body: { reason: reason.trim() } });
+      onCancelled();
     } catch (err) {
       setError(err.message);
-      setBusy(false);
+      setSaving(false);
     }
   }
 
   return (
-    <>
-      <button type="button" className={`${styles.secondaryButton} ${styles.smallButton}`} onClick={claim} disabled={busy}>{busy ? "Saving…" : "Mark as claimed"}</button>
-      {error && <p className={styles.fieldError} role="alert"><AlertCircle size={13} aria-hidden="true" />{error}</p>}
-    </>
-  );
-}
-
-function EntriesSection({ campaignId, refreshKey, canAdd, onAdd }) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState("");
-  const [showAll, setShowAll] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    api(`/api/lucky-draws/campaigns/${campaignId}/entries`)
-      .then((result) => {
-        if (!cancelled) setData(result);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err.message);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [campaignId, refreshKey]);
-
-  const entries = data?.entries || [];
-  const shown = showAll ? entries : entries.slice(0, ENTRIES_PREVIEW);
-
-  return (
-    <section aria-labelledby="ld-entries-title">
-      <div className={styles.listHead}>
-        <h2 className={styles.listTitle} id="ld-entries-title">Entries{data ? <span className={styles.listCount}> · {formatNumber(data.total)}</span> : null}</h2>
-        {canAdd && <button type="button" className={styles.textLink} onClick={onAdd}>Add entry</button>}
+    <Sheet
+      isOpen
+      title="Cancel this lucky draw?"
+      onClose={onClose}
+      footer={
+        <div className={styles.actions}>
+          <button type="button" className={styles.secondaryButton} onClick={onClose} disabled={saving}>Keep it</button>
+          <button type="button" className={styles.dangerButton} onClick={cancel} disabled={saving}>{saving ? "Cancelling…" : "Cancel lucky draw"}</button>
+        </div>
+      }
+    >
+      <div className={styles.form}>
+        <p className={styles.muted} style={{ margin: 0 }}>
+          Entries stop at once and the draw never runs. Entries already made are kept but not drawn. This can&rsquo;t be undone.
+        </p>
+        <div className={styles.field}>
+          <label className={styles.label} htmlFor="ld-cancel-reason">Reason <span className={styles.labelHint}>(optional)</span></label>
+          <input id="ld-cancel-reason" className={styles.input} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Prizes are no longer available" />
+        </div>
+        {error && <p className={styles.submitError} role="alert"><AlertCircle size={16} aria-hidden="true" />{error}</p>}
       </div>
-      {error && <p className={styles.submitError} role="alert"><AlertCircle size={16} aria-hidden="true" />{error}</p>}
-      {!data && !error && <p className={styles.muted}>Loading…</p>}
-      {data && entries.length === 0 && <p className={styles.muted}>No entries yet.</p>}
-      {shown.length > 0 && (
-        <ul className={styles.rowList}>
-          {shown.map((e) => (
-            <li key={e._id} className={styles.row}>
-              <span className={`${styles.rowIcon} ${styles.rowNumber}`}>#{e.entryNumber}</span>
-              <span className={styles.rowMain}>
-                <strong>{e.customerName}</strong>
-                <span>{[maskPhone(e.customerPhone), maskEmail(e.customerEmail)].filter(Boolean).join(" · ")}</span>
-                <span>{e.source === "staff" ? "Staff" : "QR scan"}{e.storeName ? ` · ${e.storeName}` : ""} · {formatDayTime(e.createdAt)}</span>
-              </span>
-              <span className={styles.rowSide}>
-                <strong>{e.billAmount != null ? formatINR(e.billAmount) : "—"}</strong>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {entries.length > ENTRIES_PREVIEW && (
-        <button type="button" className={`${styles.secondaryButton} ${styles.listMore}`} onClick={() => setShowAll((v) => !v)} aria-expanded={showAll}>
-          {showAll ? "Show fewer" : `Show all ${formatNumber(entries.length)}`}
-        </button>
-      )}
-      {showAll && data && data.total > entries.length && <p className={styles.hint} style={{ marginTop: 8 }}>Showing the latest {entries.length} entries.</p>}
-    </section>
+    </Sheet>
   );
 }
 
@@ -254,8 +225,10 @@ function LuckyDrawDetail() {
   const [runError, setRunError] = useState("");
   const [showAddEntry, setShowAddEntry] = useState(false);
   const [entriesKey, setEntriesKey] = useState(0);
-  const [winnerFilter, setWinnerFilter] = useState("all");
-  const [allWinners, setAllWinners] = useState(false);
+  const [showCancel, setShowCancel] = useState(false);
+  const [showDelete, setShowDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [tab, setTab] = useState("overview");
   const [arrival, setArrival] = useState(null);
   const [now, setNow] = useState(null);
 
@@ -273,7 +246,9 @@ function LuckyDrawDetail() {
   useEffect(() => {
     load();
     const params = new URLSearchParams(window.location.search);
+    if (TABS.some(([key]) => key === params.get("tab"))) setTab(params.get("tab"));
     if (params.get("published")) setArrival({ kind: "published" });
+    else if (params.get("saved")) setArrival({ kind: "saved" });
     else if (params.get("picked")) setArrival({ kind: "picked" });
     else if (params.get("notPublished")) setArrival({ kind: "draft", message: params.get("notPublished") });
   }, [load]);
@@ -300,6 +275,19 @@ function LuckyDrawDetail() {
 
   const winners = useMemo(() => detail?.winners || [], [detail]);
 
+  // On phones the tab row scrolls sideways: keep the selected tab in view (also when opened with ?tab=).
+  const hasDetail = !!detail;
+  useEffect(() => {
+    if (!hasDetail) return;
+    const button = document.getElementById(`ld-tab-${tab}`);
+    const row = button?.parentElement;
+    if (!button || !row) return;
+    const left = button.offsetLeft - row.offsetLeft;
+    if (left < row.scrollLeft || left + button.offsetWidth > row.scrollLeft + row.clientWidth) {
+      row.scrollTo?.({ left: Math.max(0, left - 16), behavior: "smooth" });
+    }
+  }, [tab, hasDetail]);
+
   if (!detail) {
     return (
       <div className={`${styles.container} ${styles.containerCentered}`}>
@@ -323,21 +311,23 @@ function LuckyDrawDetail() {
   const totals = prizeTotals(campaign.prizeTiers);
   const prizes = [...campaign.prizeTiers].sort((a, b) => a.rank - b.rank);
   const isDraft = campaign.status === "draft";
-  const ended = campaign.status === "ended";
+  const cancelled = campaign.status === "cancelled";
+  const suspended = campaign.status === "suspended";
+  const ended = campaign.status === "ended" || cancelled || suspended;
+  const drawRun = !!latestDraw || !!openDraw?.reveal?.startedAt;
+  const canEdit = !ended && !drawRun;
   const canExtend = !ended && !openDraw?.reveal?.startedAt && (openDraw || isDraft);
   const entriesClosed = new Date(campaign.endDate) <= today;
   const entriesStarted = new Date(campaign.startDate) <= today;
   const entriesOpen = campaign.status === "active" && entriesStarted && !entriesClosed;
-  const canAddEntries = STAFF_ENTRY_DRAW_TYPES.includes(drawType) && entriesOpen;
-  const takesQr = drawType !== "physical";
+  // Counter entries are off: customers enter themselves by scanning the store QR.
+  const canAddEntries = LUCKY_DRAW_COUNTER_ENTRIES_ENABLED === true && STAFF_ENTRY_DRAW_TYPES.includes(drawType) && entriesOpen;
+  const takesQr = QR_ENTRY_DRAW_TYPES.includes(drawType);
+  const qrDeskPath = `/lucky-draws/qr?campaign=${id}`;
   const history = [...(openDraw?.dateHistory || [])].reverse();
   const daysLeft = daysUntil(entriesClosed ? reveal : campaign.endDate, today);
   const countdown = stage.key === "live" ? "Live now" : stage.key === "due" ? "Now" : reveal <= today && entriesClosed ? "Due" : daysLeft === 0 ? "Today" : pluralDays(daysLeft);
-  const counts = WINNER_FILTERS.reduce((acc, [key]) => ({ ...acc, [key]: key === "all" ? winners.length : winners.filter((w) => winnerStatus(w) === key).length }), {});
-  const filters = WINNER_FILTERS.filter(([key]) => key !== "expired" || counts.expired > 0);
-  const filteredWinners = winnerFilter === "all" ? winners : winners.filter((w) => winnerStatus(w) === winnerFilter);
-  const shownWinners = allWinners ? filteredWinners : filteredWinners.slice(0, ENTRIES_PREVIEW);
-  const unclaimed = counts.pending;
+  const unclaimed = winners.filter((w) => winnerStatus(w) === "pending").length;
   const entryDraw = {
     _id: campaign._id,
     name: campaign.name,
@@ -392,7 +382,8 @@ function LuckyDrawDetail() {
 
   // The one thing to do now, pinned at the bottom like the wizard's Continue.
   let primary = null;
-  if (isDraft) primary = { label: busy === "status" ? "Publishing…" : "Publish", icon: Send, onClick: () => setStatus("active"), disabled: busy === "status" };
+  if (cancelled || suspended) primary = null;
+  else if (isDraft) primary = { label: busy === "status" ? "Publishing…" : "Publish", icon: Send, onClick: () => setStatus("active"), disabled: busy === "status" };
   else if (revealInProgress) primary = { label: "Continue live reveal", icon: Radio, href: livePath };
   else if (ended) {
     if (unclaimed > 0) primary = { label: "Redeem a claim code", icon: Ticket, href: "/lucky-draws/redeem" };
@@ -403,20 +394,25 @@ function LuckyDrawDetail() {
     else primary = { label: "Run draw", icon: Trophy, onClick: openRun, disabled: busy !== "" };
   } else if (campaign.status === "paused") primary = { label: busy === "status" ? "Opening…" : "Resume entries", icon: Play, onClick: () => setStatus("active"), disabled: busy === "status" };
   else if (canAddEntries) primary = { label: "Add entry", icon: Plus, onClick: () => setShowAddEntry(true) };
+  // While entries are open, the main job is getting customers to scan: the QR codes and 6-digit codes.
+  else if (takesQr && entriesOpen) primary = { label: "Customer QR & codes", icon: KeyRound, href: qrDeskPath };
   else if (takesQr) primary = { label: busy === "qr" ? "Loading…" : "QR code", icon: QrCode, onClick: () => openQr(), disabled: busy === "qr" };
 
   // Everything else the owner can do here, as rows (the review step's list style).
   const actions = [];
-  if (takesQr && !isDraft && !ended && primary?.icon !== QrCode) actions.push({ key: "qr", icon: QrCode, label: "QR code", onClick: () => openQr(), disabled: busy === "qr" });
+  if (takesQr && !isDraft && !ended && primary?.icon !== QrCode) actions.push({ key: "qr", icon: QrCode, label: "Printed QR code", sub: "One per store, for the counter", onClick: () => openQr(), disabled: busy === "qr" });
+  if (takesQr && entriesOpen && primary?.href !== qrDeskPath) {
+    actions.push({ key: "qrDesk", icon: KeyRound, label: "Customer QR & codes", sub: "6-digit codes for the printed QR, or a live QR screen", href: qrDeskPath });
+  }
   if (canAddEntries && primary?.icon !== Plus) actions.push({ key: "add", icon: Plus, label: "Add entry", onClick: () => setShowAddEntry(true) });
   if (drawType === "live_online" && !isDraft && primary?.href !== livePath) actions.push({ key: "live", icon: Radio, label: "Live reveal", sub: `Reveal ${formatDayTime(reveal)}`, href: livePath });
-  if (drawType === "digital" && openDraw && campaign.status === "active" && entriesStarted && !entriesClosed) {
-    actions.push({ key: "run", icon: Trophy, label: "Run draw now", onClick: openRun, disabled: busy !== "" });
-  }
   if (canExtend) actions.push({ key: "extend", icon: CalendarPlus, label: "Extend dates", sub: entriesClosed ? `Draw ${formatDayTime(reveal)}` : `Entries close ${formatDayTime(campaign.endDate)}`, onClick: () => setShowExtend(true) });
   if (campaign.status === "active" && !entriesClosed) actions.push({ key: "pause", icon: Pause, label: "Pause entries", onClick: () => setStatus("paused"), disabled: busy === "status", tone: styles.rowIconMuted });
   if (winners.length > 0 && primary?.icon !== Ticket) actions.push({ key: "redeem", icon: Ticket, label: "Redeem a claim code", href: "/lucky-draws/redeem" });
-  if (!isDraft) actions.push({ key: "results", icon: Eye, label: "Results page", href: `/lucky-draw/${id}/reveal`, external: true, tone: styles.rowIconNavy });
+  if (canEdit) actions.push({ key: "edit", icon: Pencil, label: isDraft ? "Edit draft" : "Edit draw", sub: isDraft ? "Anything can change" : "Name, banner, prizes and entry form", href: `/lucky-draws/${id}/edit` });
+  if (!isDraft && !cancelled) actions.push({ key: "results", icon: Eye, label: "Results page", href: `/lucky-draw/${id}/reveal`, external: true, tone: styles.rowIconNavy });
+  if (canEdit) actions.push({ key: "cancel", icon: XCircle, label: "Cancel lucky draw", sub: "Stops entries; the draw never runs", onClick: () => setShowCancel(true), tone: styles.rowIconMuted });
+  if (detail.canDelete) actions.push({ key: "delete", icon: Trash2, label: "Delete lucky draw", sub: "Nobody has entered yet, so it can be removed for good", onClick: () => { setDeleteError(""); setShowDelete(true); }, tone: styles.rowIconMuted });
 
   return (
     <div className={`${styles.container} ${styles.containerCentered}`}>
@@ -433,6 +429,21 @@ function LuckyDrawDetail() {
             <span><strong>Published.</strong> Entries open {formatDayTime(campaign.startDate)}.{takesQr ? " Put the QR code at your counters." : ""}</span>
           </div>
         )}
+        {arrival?.kind === "saved" && (
+          <div className={styles.okBox} role="status"><CheckCircle2 size={18} aria-hidden="true" /><span><strong>Changes saved.</strong></span></div>
+        )}
+        {suspended && (
+          <p className={styles.notice} role="status">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span><strong>Suspended by ScratchX {formatDayTime(campaign.suspendedAt)}.</strong>{campaign.suspendReason ? ` ${campaign.suspendReason}` : ""} Entries and the draw are on hold. Contact support.</span>
+          </p>
+        )}
+        {cancelled && (
+          <p className={styles.notice} role="status">
+            <XCircle size={16} aria-hidden="true" />
+            <span><strong>Cancelled {formatDayTime(campaign.cancelledAt)}.</strong>{campaign.cancelReason ? ` ${campaign.cancelReason}` : ""} Entries are kept but the draw will not run.</span>
+          </p>
+        )}
         {arrival?.kind === "picked" && (
           <div className={styles.okBox} role="status"><CheckCircle2 size={18} aria-hidden="true" /><span><strong>Winners saved.</strong> Each one gets an SMS and email with a claim code.</span></div>
         )}
@@ -442,6 +453,18 @@ function LuckyDrawDetail() {
         {error && <p className={styles.submitError} role="alert"><AlertCircle size={16} aria-hidden="true" />{error}</p>}
         {notice && <div className={styles.okBox} role="status"><CheckCircle2 size={18} aria-hidden="true" /><span>{notice}</span></div>}
 
+        <div className={styles.tabs} role="tablist" aria-label="Lucky draw sections">
+          {TABS.map(([key, label]) => (
+            <button key={key} type="button" role="tab" id={`ld-tab-${key}`} aria-selected={tab === key} aria-controls="ld-tab-panel" className={`${styles.tab} ${tab === key ? styles.tabOn : ""}`} onClick={() => setTab(key)}>
+              {label}
+              {key === "winners" && winners.length > 0 && <span className={styles.tabCount}>{formatNumber(winners.length)}</span>}
+            </button>
+          ))}
+        </div>
+
+        <div id="ld-tab-panel" role="tabpanel" aria-labelledby={`ld-tab-${tab}`} className={styles.stack}>
+        {tab === "overview" && (
+          <>
         <section className={styles.summaryCard} aria-label="Details">
           {campaign.description && <p className={styles.summaryDesc}>{campaign.description}</p>}
           <dl className={styles.factGrid} style={campaign.description ? undefined : { borderTop: 0, paddingTop: 0 }}>
@@ -453,7 +476,11 @@ function LuckyDrawDetail() {
               <div><dt>{entriesClosed ? "Draw in" : "Entries close in"}</dt><dd>{isDraft ? "—" : countdown}</dd></div>
             )}
             <div><dt>Prize pool</dt><dd>{formatINR(totals.totalValue)}</dd></div>
-            <div><dt>Min. bill</dt><dd>{campaign.minBillAmount > 0 ? formatINR(campaign.minBillAmount) : "Any bill"}</dd></div>
+            {LUCKY_DRAW_COUNTER_ENTRIES_ENABLED ? (
+              <div><dt>Min. bill</dt><dd>{campaign.minBillAmount > 0 ? formatINR(campaign.minBillAmount) : "Any bill"}</dd></div>
+            ) : (
+              <div><dt>Entries</dt><dd>By QR, one per customer</dd></div>
+            )}
             <div><dt>Stores</dt><dd>{campaign.assignedStores.map((s) => s.storeName).join(", ")}</dd></div>
           </dl>
         </section>
@@ -467,6 +494,11 @@ function LuckyDrawDetail() {
           </section>
         )}
 
+          </>
+        )}
+
+        {tab === "prizes" && (
+          <>
         <section aria-labelledby="ld-prizes-title">
           <div className={styles.listHead}>
             <h2 className={styles.listTitle} id="ld-prizes-title">Prizes</h2>
@@ -503,62 +535,69 @@ function LuckyDrawDetail() {
           </div>
         </section>
 
-        {!isDraft && <EntriesSection campaignId={id} refreshKey={entriesKey} canAdd={canAddEntries} onAdd={() => setShowAddEntry(true)} />}
+            {canEdit && <Link href={`/lucky-draws/${id}/edit`} className={styles.secondaryButton}><Pencil size={16} aria-hidden="true" />Edit prizes</Link>}
+          </>
+        )}
 
-        {(winners.length > 0 || ended) && (
-          <section aria-labelledby="ld-winners-title">
-            <div className={styles.listHead}>
-              <h2 className={styles.listTitle} id="ld-winners-title">Winners{winners.length ? <span className={styles.listCount}> · {formatNumber(winners.length)}</span> : null}</h2>
-            </div>
-            {winners.length === 0 ? (
-              <p className={styles.muted}>No winners.</p>
-            ) : (
-              <>
-                <div className={`${styles.seg} ${styles.segFull}`} role="tablist" aria-label="Filter winners" style={{ marginBottom: 12 }}>
-                  {filters.map(([key, label]) => (
-                    <button key={key} type="button" role="tab" aria-selected={winnerFilter === key} className={`${styles.segButton} ${winnerFilter === key ? styles.segOn : ""}`} onClick={() => { setWinnerFilter(key); setAllWinners(false); }}>
-                      {label} <span className={styles.segCount}>{counts[key]}</span>
-                    </button>
-                  ))}
+        {tab === "stores" && (
+          <section aria-labelledby="ld-stores-title">
+            <div className={styles.listHead}><h2 className={styles.listTitle} id="ld-stores-title">Participating stores<span className={styles.listCount}> · {formatNumber(campaign.assignedStores.length)}</span></h2></div>
+            <ul className={styles.rowList}>
+              {campaign.assignedStores.map((s) => (
+                <li key={String(s.storeId)} className={styles.row}>
+                  <span className={styles.rowIcon}><Store size={20} aria-hidden="true" /></span>
+                  <span className={styles.rowMain}>
+                    <strong>{s.storeName}</strong>
+                    <span>{[s.address, s.city].filter(Boolean).join(", ") || "—"}</span>
+                    {s.status !== "active" && <span>Not taking entries</span>}
+                  </span>
+                  {takesQr && !isDraft && !ended && s.status === "active" && (
+                    <span className={styles.rowSide}>
+                      <button type="button" className={`${styles.secondaryButton} ${styles.smallButton}`} onClick={() => openQr(s.storeId)} disabled={busy === "qr"}>
+                        <QrCode size={14} aria-hidden="true" />Printed QR
+                      </button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {takesQr ? (
+              !isDraft && !ended ? (
+                <div className={styles.rowList} style={{ marginTop: 16 }}>
+                  <ActionRow icon={KeyRound} label="Customer codes" sub="A 6-digit code for each customer at the printed QR" href={`/lucky-draws/qr?campaign=${id}`} />
+                  <ActionRow icon={MonitorSmartphone} label="Live QR screen" sub="A QR on a tablet or TV that changes every 30 seconds" href={`/lucky-draws/qr?campaign=${id}`} />
                 </div>
-                {shownWinners.length === 0 ? (
-                  <p className={styles.muted}>No winners here.</p>
-                ) : (
-                  <ul className={styles.rowList}>
-                    {shownWinners.map((w) => {
-                      const st = winnerStatus(w);
-                      const Icon = levelIcon(w.rank);
-                      return (
-                        <li key={w._id} className={styles.row}>
-                          <span className={`${styles.rowIcon} ${st === "claimed" ? styles.rowIconGreen : st === "expired" ? styles.rowIconMuted : ""}`}><Icon size={20} aria-hidden="true" /></span>
-                          <span className={styles.rowMain}>
-                            <strong>{w.customerName}</strong>
-                            <span>{prizeLevelLabel(w.rank)} · {w.prizeDescription}</span>
-                            <span>{[maskPhone(w.customerPhone), maskEmail(w.customerEmail)].filter(Boolean).join(" · ")}</span>
-                          </span>
-                          <span className={styles.rowSide}>
-                            <span className={`${styles.pill} ${styles[`pill_${st}`]}`}>{WINNER_LABEL[st]}</span>
-                          </span>
-                          <span className={styles.rowFoot}>
-                            <span className={styles.rowMain}><span>Code <span className={styles.mono}>{w.claimCode}</span>{st === "claimed" && w.redeemedAt ? ` · ${formatDay(w.redeemedAt)}` : ""}</span></span>
-                            {st === "pending" && <ClaimButton winner={w} onClaimed={load} />}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-                {filteredWinners.length > ENTRIES_PREVIEW && (
-                  <button type="button" className={`${styles.secondaryButton} ${styles.listMore}`} onClick={() => setAllWinners((v) => !v)} aria-expanded={allWinners}>
-                    {allWinners ? "Show fewer" : `Show all ${formatNumber(filteredWinners.length)}`}
-                  </button>
-                )}
-              </>
+              ) : (
+                <p className={styles.muted} style={{ marginTop: 12 }}>{isDraft ? "QR codes are ready once the draw is published." : "This draw no longer takes entries."}</p>
+              )
+            ) : (
+              <p className={styles.muted} style={{ marginTop: 12 }}>This draw has no customer QR code.</p>
             )}
           </section>
         )}
 
-        <section aria-labelledby="ld-history-title">
+        {tab === "entries" &&
+          (isDraft ? (
+            <p className={styles.muted}>Entries start once the draw is published.</p>
+          ) : (
+            <EntriesTable
+              campaignId={id}
+              stores={campaign.assignedStores}
+              refreshKey={entriesKey}
+              canChangeStatus={!ended && !drawRun}
+              canAdd={canAddEntries}
+              onAdd={() => setShowAddEntry(true)}
+            />
+          ))}
+
+        {tab === "winners" && (
+          <WinnersPanel winners={winners} prizes={campaign.prizeTiers} drawDate={latestDraw?.executedAt} redrawRequests={detail.redrawRequests || []} onChanged={load} />
+        )}
+
+        {tab === "reports" && (isDraft ? <p className={styles.muted}>Reports start once the draw is published.</p> : <ReportPanel campaignId={id} refreshKey={entriesKey} />)}
+        </div>
+
+        {tab === "overview" && <section aria-labelledby="ld-history-title">
           <div className={styles.listHead}><h2 className={styles.listTitle} id="ld-history-title">History</h2></div>
           <ul className={styles.rowList}>
             {history.map((change, i) => (
@@ -590,7 +629,7 @@ function LuckyDrawDetail() {
               <span className={styles.rowSide}><span>{formatDateTime(campaign.createdAt)}</span></span>
             </li>
           </ul>
-        </section>
+        </section>}
 
         {primary && <div className={`${styles.wizardFoot} ${styles.phoneFoot}`}>{primaryButton(primary)}</div>}
       </div>
@@ -613,7 +652,7 @@ function LuckyDrawDetail() {
 
       <Sheet
         isOpen={!!qr}
-        title="Customer QR code"
+        title="Printed QR code"
         onClose={() => setQr(null)}
         footer={
           <div className={styles.actions}>
@@ -635,6 +674,10 @@ function LuckyDrawDetail() {
                 />
               </div>
             )}
+            <p className={styles.muted} style={{ margin: 0 }}>
+              Print this at {qrStore ? qrStore.storeName : "the store"}. After scanning, the customer types a 6-digit code your staff create in{" "}
+              <Link href={`/lucky-draws/qr?campaign=${id}`}>Customer codes &amp; live QR</Link>. A code from another store does not work here.
+            </p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className={styles.qr} src={qr.dataUrl} alt={`QR code for the lucky draw entry page${qrStore ? `, ${qrStore.storeName}` : ""}`} style={busy === "qr" ? { opacity: 0.4 } : undefined} />
           </div>
@@ -652,9 +695,47 @@ function LuckyDrawDetail() {
         onClose={() => setShowRun(false)}
       >
         <p className={styles.muted} style={{ margin: 0 }}>
-          Picks {formatNumber(totals.totalWinners)} winner{totals.totalWinners === 1 ? "" : "s"} at random from {pluralEntries(openDraw?.entryCount ?? 0)} and sends each a claim code. This ends the draw{!entriesClosed ? " and closes entries now" : ""}.
+          Picks {formatNumber(totals.totalWinners)} winner{totals.totalWinners === 1 ? "" : "s"} at random from the eligible entries ({pluralEntries(openDraw?.entryCount ?? 0)}) and sends each a claim code. Each customer can win once. This can&rsquo;t be undone.
         </p>
       </ConfirmModal>
+
+      <ConfirmModal
+        isOpen={showDelete}
+        title="Delete this lucky draw?"
+        confirmLabel="Delete"
+        busyLabel="Deleting…"
+        busy={busy === "delete"}
+        error={deleteError}
+        danger
+        onConfirm={async () => {
+          setBusy("delete");
+          setDeleteError("");
+          try {
+            await api(`/api/lucky-draws/campaigns/${id}`, { method: "DELETE" });
+            window.location.assign("/lucky-draws");
+          } catch (err) {
+            setDeleteError(err.message);
+            setBusy("");
+          }
+        }}
+        onClose={() => setShowDelete(false)}
+      >
+        <p className={styles.muted} style={{ margin: 0 }}>
+          <strong>{campaign.name}</strong> will be removed for good, with its QR codes. Nobody has entered it yet. This can&rsquo;t be undone.
+        </p>
+      </ConfirmModal>
+
+      {showCancel && (
+        <CancelSheet
+          campaign={campaign}
+          onClose={() => setShowCancel(false)}
+          onCancelled={async () => {
+            setShowCancel(false);
+            setNotice("Lucky draw cancelled.");
+            await load();
+          }}
+        />
+      )}
 
       <AddEntryModal
         isOpen={showAddEntry}

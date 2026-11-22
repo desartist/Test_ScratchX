@@ -45,8 +45,32 @@ export function campaignData(overrides = {}) {
   };
 }
 
-export function createCampaign(overrides = {}) {
-  return LuckyDrawCampaign.create(campaignData(overrides));
+/**
+ * Inserts the live Store documents behind a campaign's store snapshots (entries check that the
+ * store still exists and is active). Raw inserts skip the Store model's own hooks and required fields.
+ */
+export async function createStoresFor(campaign, status = 'active') {
+  for (const s of campaign.assignedStores) {
+    await mongoose.connection.collection('stores').updateOne(
+      { _id: s.storeId },
+      {
+        $set: {
+          merchant_id: campaign.merchantId,
+          store_name: s.storeName,
+          status,
+          latitude: s.latitude,
+          longitude: s.longitude,
+        },
+      },
+      { upsert: true },
+    );
+  }
+}
+
+export async function createCampaign(overrides = {}, { withStores = true } = {}) {
+  const campaign = await LuckyDrawCampaign.create(campaignData(overrides));
+  if (withStores) await createStoresFor(campaign);
+  return campaign;
 }
 
 export function createOpenDraw(campaign, overrides = {}) {

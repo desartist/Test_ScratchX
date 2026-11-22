@@ -1,25 +1,28 @@
-import { ok, errorResponse, readJson, requireEntryStaff, requireMerchant } from '@/lib/luckyDraw/http';
+import { LUCKY_DRAW_COUNTER_ENTRIES_ENABLED } from '@/lib/featureFlags';
+import { ok, fail, errorResponse, readJson, requireEntryStaff, requireMerchant } from '@/lib/luckyDraw/http';
+import { entryQuery } from '@/lib/luckyDraw/entryQuery';
 import { listEntries } from '@/lib/services/luckyDraw/entryListService';
 import { addStaffEntry } from '@/lib/services/luckyDraw/staffEntryService';
 import { confirmEntry } from '@/lib/services/luckyDraw/entryService';
 
-/** The owner's entry list; ?q= searches by entry number, phone ending or name. */
+/**
+ * The owner's entries table. ?q= searches by LD entry id, entry number, mobile ending, name or email;
+ * ?storeId=, ?status=, ?from=&to= (IST days, YYYY-MM-DD) filter; ?page=&limit= page through.
+ */
 export async function GET(request, { params }) {
   try {
     const { error, merchantId } = await requireMerchant();
     if (error) return error;
     const { id } = await params;
-    const searchParams = new URL(request.url).searchParams;
-    const q = searchParams.get('q') || '';
-    const limit = searchParams.get('limit');
-    return ok(await listEntries(merchantId, id, { q, ...(limit ? { limit } : {}) }));
+    return ok(await listEntries(merchantId, id, entryQuery(request)));
   } catch (err) {
     return errorResponse(err);
   }
 }
 
-/** Staff type in a customer's entry at the counter. */
+/** Staff type in a customer's entry at the counter (only while LUCKY_DRAW_COUNTER_ENTRIES_ENABLED). */
 export async function POST(request, { params }) {
+  if (LUCKY_DRAW_COUNTER_ENTRIES_ENABLED !== true) return fail('Customers enter by scanning the store QR code', 404);
   try {
     const { error, account } = await requireEntryStaff();
     if (error) return error;
@@ -33,17 +36,22 @@ export async function POST(request, { params }) {
       customerEmail: body.customerEmail,
       billAmount: body.billAmount,
       consent: body.consent,
+      marketingConsent: body.marketingConsent === true,
+      gender: body.gender ?? null,
+      dateOfBirth: body.dateOfBirth ?? null,
       storeId: body.storeId || null,
     });
     const { smsSent: confirmationSent, emailSent } = await confirmEntry({
       drawId: result.drawId,
-      customerPhone: body.customerMobile,
+      customerPhone: result.entry.customerPhone,
       customerEmail: result.entry.customerEmail,
       campaignName: result.campaignName,
       entryNumber: result.entryNumber,
+      entryCode: result.entryCode,
+      storeName: result.storeName,
       drawDate: result.drawDate,
     });
-    return ok({ entryNumber: result.entryNumber, totalEntries: result.totalEntries, storeName: result.storeName, confirmationSent, emailSent }, 201);
+    return ok({ entryNumber: result.entryNumber, entryCode: result.entryCode, totalEntries: result.totalEntries, storeName: result.storeName, confirmationSent, emailSent }, 201);
   } catch (err) {
     return errorResponse(err);
   }

@@ -38,7 +38,18 @@ describe('runDraw', () => {
     expect(result.draw.status).toBe('completed');
     expect(result.draw.entryCount).toBe(5);
     expect(result.draw.winnerCount).toBe(2);
-    expect(result.draw.randomSeed).toMatch(/^[0-9a-f]{16}$/);
+    // No seed or secret is kept or returned; the audit says how the winners were chosen.
+    expect(result.draw.randomSeed).toBeUndefined();
+    expect(result.draw.audit).toMatchObject({
+      algorithmVersion: 'csprng-weighted-v2',
+      eligibleEntryCount: 5,
+      selectedWinnerCount: 2,
+      entriesDigest: expect.stringMatching(/^[0-9a-f]{64}$/),
+      prizeAllocation: [
+        { rank: 1, prizeDescription: 'Smart TV', quantity: 1, awarded: 1 },
+        { rank: 2, prizeDescription: 'Mixer Grinder', quantity: 1, awarded: 1 },
+      ],
+    });
     expect(result.draw.prizeTiersSnapshot.map((p) => p.prizeDescription)).toEqual(['Smart TV', 'Mixer Grinder']);
     expect(result.winners.map((w) => w.rank)).toEqual([1, 2]);
     expect(new Set(result.winners.map((w) => w.claimCode)).size).toBe(2);
@@ -47,14 +58,25 @@ describe('runDraw', () => {
     result.winners.forEach((w) => expect(Math.abs(new Date(w.expiresAt).getTime() - expectedExpiry)).toBeLessThan(60 * 1000));
   });
 
-  it('can be replayed from the stored seed', async () => {
+  it('gives a repeatable result only to tests that pass a seed, and says so in the audit', async () => {
     const { campaign, draw } = await seed({ customers: 8 });
-    const result = await runDraw(draw._id, { source: 'cron' });
+    const result = await runDraw(draw._id, { source: 'cron', seed: 'abcdef12' });
 
     const entries = await LuckyDrawEntry.find({ drawId: draw._id }).sort({ _id: 1 }).lean();
-    const replay = selectWinners(entries, campaign.prizeTiers, createSeededRng(result.draw.randomSeed));
-
+    const replay = selectWinners(entries, campaign.prizeTiers, createSeededRng('abcdef12'));
     expect(replay.map((w) => String(w.entry._id))).toEqual(result.winners.map((w) => String(w.entryId)));
+    expect(result.draw.audit.algorithmVersion).toBe('csprng-weighted-v2-seeded-test');
+    // The seed is not stored.
+    expect(await LuckyDraw.findById(draw._id).select('+randomSeed').lean()).not.toHaveProperty('randomSeed');
+  });
+
+  it('records the finished draw in the audit log', async () => {
+    const { draw } = await seed();
+    await runDraw(draw._id, { source: 'manual', accountId: newId() });
+    const LuckyDrawAuditLog = require('@/models/luckyDrawAuditLogModel').default;
+    const rows = await LuckyDrawAuditLog.find({ drawId: draw._id }).lean();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ action: 'draw_completed', details: { source: 'manual', winners: 2 } });
   });
 
   it('records who triggered the draw', async () => {
@@ -173,11 +195,23 @@ describe('notifyPendingWinners', () => {
 });
 
 describe('runOwnerDraw', () => {
-  it('runs a digital draw for its owner', async () => {
-    const { campaign, draw } = await seed();
+  const closed = { startDate: new Date(Date.now() - 10 * DAY), endDate: new Date(Date.now() - DAY), revealDate: new Date(Date.now() - DAY) };
+
+  it('runs a digital draw for its owner once entries have closed', async () => {
+    const { campaign, draw } = await seed({ campaign: closed });
     const result = await runOwnerDraw(String(campaign.merchantId), String(draw._id));
     expect(result.draw.status).toBe('completed');
     expect(result.draw.triggeredBy).toMatchObject({ source: 'manual' });
+  });
+
+  it('refuses while entries are open, and for cancelled or suspended draws', async () => {
+    const open = await seed();
+    await expect(runOwnerDraw(String(open.campaign.merchantId), String(open.draw._id))).rejects.toThrow(/Entries are still open/);
+    for (const status of ['cancelled', 'suspended']) {
+      const { campaign, draw } = await seed({ campaign: { ...closed, status } });
+      await expect(runOwnerDraw(String(campaign.merchantId), String(draw._id))).rejects.toThrow(ConflictError);
+      expect((await LuckyDraw.findById(draw._id)).status).toBe('scheduled');
+    }
   });
 
   it('refuses physical and live online draws without picking anyone', async () => {

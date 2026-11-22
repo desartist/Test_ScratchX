@@ -1,4 +1,4 @@
-import { blankEntryForm, blankQrEntryForm, entryBody, entryFieldId, entryFormErrors, isEmail, qrEntryFormErrors, qrFieldId } from '@/lib/luckyDraw/entryForm';
+import { blankEntryForm, blankQrEntryForm, entryBody, entryFieldId, entryFormErrors, isEmail, qrEntryBody, qrEntryFormErrors, qrFieldId } from '@/lib/luckyDraw/entryForm';
 
 const filled = (o = {}) => ({
   ...blankEntryForm('s1'),
@@ -15,20 +15,20 @@ describe('entryFormErrors', () => {
     const errors = entryFormErrors(blankEntryForm(), { minBillAmount: 0, needsStore: true });
     expect(errors).toEqual({
       customerName: 'Enter the full name.',
-      customerMobile: 'Enter the WhatsApp number.',
-      customerEmail: 'Enter the email address.',
+      customerMobile: 'Enter the mobile number.',
       billAmount: 'Enter the bill amount.',
       storeId: 'Choose the store this bill is from.',
-      consent: 'Confirm the customer agreed to get messages about this draw.',
+      consent: 'Confirm the customer agreed to take part in this draw.',
     });
-    expect(Object.keys(errors)).toEqual(['customerName', 'customerMobile', 'customerEmail', 'billAmount', 'storeId', 'consent']);
+    // Email is optional, so an empty one is not an error.
+    expect(Object.keys(errors)).toEqual(['customerName', 'customerMobile', 'billAmount', 'storeId', 'consent']);
   });
 
   it('checks the name, number, email, amount and minimum', () => {
     expect(entryFormErrors(filled({ customerName: 'R', customerMobile: '98111', customerEmail: 'ravi@', billAmount: '12abc' }))).toEqual({
       customerName: 'Use at least 2 characters.',
       customerMobile: 'Enter a 10-digit number.',
-      customerEmail: 'Enter an email like name@example.com.',
+      customerEmail: 'Enter an email like name@example.com, or leave it empty.',
       billAmount: 'Enter the amount in rupees, like 1500.',
     });
     expect(entryFormErrors(filled({ billAmount: '999' }), { minBillAmount: 1000 })).toEqual({ billAmount: 'Bills of ₹1,000 or more can enter this draw.' });
@@ -43,16 +43,41 @@ describe('entryFormErrors', () => {
 });
 
 describe('qrEntryFormErrors', () => {
-  it('asks for the full name, WhatsApp number, email and the tick, but never a bill', () => {
+  const ok = { ...blankQrEntryForm(), customerName: 'Rina Kapoor', customerMobile: '9822012345', consent: true };
+
+  it('asks for the full name, mobile and the tick; email is optional; never a bill', () => {
     expect(qrEntryFormErrors(blankQrEntryForm())).toEqual({
       customerName: 'Enter the full name.',
-      customerMobile: 'Enter the WhatsApp number.',
-      customerEmail: 'Enter the email address.',
+      customerMobile: 'Enter the mobile number.',
       consent: 'Tick this box to enter the draw.',
     });
-    expect(qrEntryFormErrors({ customerName: 'Rina Kapoor', customerMobile: '9822012345', customerEmail: 'rina@example.com', consent: true })).toEqual({});
+    expect(qrEntryFormErrors(ok)).toEqual({});
+    expect(qrEntryFormErrors({ ...ok, customerEmail: 'rina@' })).toHaveProperty('customerEmail');
     expect(blankQrEntryForm()).not.toHaveProperty('billAmount');
+    expect(blankQrEntryForm()).toMatchObject({ consent: false, marketingConsent: false });
     expect(qrFieldId('customerEmail')).toBe('ld-qr-customerEmail');
+  });
+
+  it('asks for gender and date of birth only when the owner made them required', () => {
+    expect(qrEntryFormErrors(ok, { customerFields: { gender: 'optional', dateOfBirth: 'optional' } })).toEqual({});
+    expect(qrEntryFormErrors(ok, { customerFields: { gender: 'required', dateOfBirth: 'required' } })).toEqual({
+      gender: 'Choose one.',
+      dateOfBirth: 'Enter your date of birth.',
+    });
+    expect(qrEntryFormErrors({ ...ok, dateOfBirth: '2999-01-01' }, { customerFields: { dateOfBirth: 'optional' } })).toEqual({ dateOfBirth: 'Enter a date in the past.' });
+  });
+});
+
+describe('qrEntryBody', () => {
+  const form = { ...blankQrEntryForm(), customerName: ' Rina ', customerMobile: '9822012345', customerEmail: ' ', gender: 'female', dateOfBirth: '1990-01-01', consent: true, marketingConsent: true };
+
+  it('sends trimmed details, null for an empty email, and both consents separately', () => {
+    expect(qrEntryBody(form)).toEqual({ customerName: 'Rina', customerMobile: '9822012345', customerEmail: null, consent: true, marketingConsent: true });
+  });
+
+  it('sends gender and date of birth only when the owner asked for them', () => {
+    expect(qrEntryBody(form, { customerFields: { gender: 'optional', dateOfBirth: 'off' } })).toMatchObject({ gender: 'female' });
+    expect(qrEntryBody(form, { customerFields: { gender: 'optional', dateOfBirth: 'off' } })).not.toHaveProperty('dateOfBirth');
   });
 });
 

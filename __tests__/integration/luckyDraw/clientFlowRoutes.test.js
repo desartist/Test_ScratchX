@@ -1,4 +1,5 @@
-jest.mock('@/lib/featureFlags', () => ({ LUCKY_DRAW_ENABLED: true }));
+// Counter entries are off in the product; these tests keep the code path working for when it is switched back on.
+jest.mock('@/lib/featureFlags', () => ({ LUCKY_DRAW_ENABLED: true, LUCKY_DRAW_COUNTER_ENTRIES_ENABLED: true }));
 jest.mock('@/lib/connectDB', () => ({ connectDB: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/lib/auth', () => ({ requireAuth: jest.fn() }));
 jest.mock('@/lib/services/luckyDraw/notifier', () => {

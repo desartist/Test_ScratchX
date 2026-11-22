@@ -50,9 +50,15 @@ describe('dashboard navigation', () => {
 
   it('shows the Lucky Draw items only behind the feature flag', () => {
     expect(source).toMatch(/import \{[^}]*LUCKY_DRAW_ENABLED[^}]*\} from "@\/lib\/featureFlags"/);
-    expect(source).toContain('label: "Lucky Draw", href: "/lucky-draws"');
-    expect(source).toContain('label: "Lucky Draw Entries", href: "/lucky-draws/entries"');
-    expect(source).toContain('label: "Lucky Draw Prizes", href: "/lucky-draws/redeem"');
-    expect(source.match(/LUCKY_DRAW_ENABLED\s*\?/g)).toHaveLength(3);
+    // The retailer's Lucky Draw item, with the store-side pages under it.
+    expect(source).toMatch(/label: "Lucky Draw",\s*href: "\/lucky-draws"/);
+    expect(source).toContain('{ label: "Customer QR & codes", href: "/lucky-draws/qr" }');
+    expect(source).toContain('{ label: "Redeem prizes", href: "/lucky-draws/redeem" }');
+    // No Lucky Draw items in the Manager / store staff menus.
+    expect(source).not.toContain('"Lucky Draw Entries"');
+    expect(source).not.toContain('"Lucky Draw Prizes"');
+    expect(source).toContain('label: "Lucky Draws", href: "/admin-lucky-draws"');
+    // Merchant and Super Admin only, each behind the flag.
+    expect(source.match(/LUCKY_DRAW_ENABLED\s*\?/g)).toHaveLength(2);
   });
 });

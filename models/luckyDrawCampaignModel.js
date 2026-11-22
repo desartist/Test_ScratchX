@@ -1,5 +1,12 @@
 import mongoose from 'mongoose';
-import { CAMPAIGN_STATUSES, DRAW_TYPES, MAX_PRIZE_CATEGORIES } from '../lib/luckyDraw/constants.js';
+import {
+  CAMPAIGN_STATUSES,
+  CUSTOMER_FIELD_MODES,
+  DEFAULT_ENTRY_RULE,
+  DRAW_TYPES,
+  ENTRY_RULES,
+  MAX_PRIZE_CATEGORIES,
+} from '../lib/luckyDraw/constants.js';
 
 const prizeTierSchema = new mongoose.Schema(
   {
@@ -43,8 +50,13 @@ const luckyDrawCampaignSchema = new mongoose.Schema(
     merchantId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account', required: true, index: true },
     name: { type: String, required: true, trim: true, maxlength: 120 },
     description: { type: String, trim: true, maxlength: 1000, default: '' },
-    // Every active store of the merchant, taken when the draft is created and again when it is published.
+    // Compressed data URL for the customer page header; null = no banner.
+    bannerUrl: { type: String, default: null },
+    // The participating stores, taken when the draft is saved and refreshed when it is published.
     assignedStores: { type: [storeSnapshotSchema], default: [] },
+    // true: every active store of the merchant (stores added before publishing join too).
+    // false: only the stores the owner picked (assignedStores).
+    allStores: { type: Boolean, default: true },
     // physical | live_online | digital (see lib/luckyDraw/constants.js). Locked after publishing.
     drawType: { type: String, enum: DRAW_TYPES, required: true },
     startDate: { type: Date, required: true },
@@ -58,6 +70,21 @@ const luckyDrawCampaignSchema = new mongoose.Schema(
     // Last entry number handed out. Incremented atomically, so two counters never hand out the same number.
     entryCounter: { type: Number, default: 0, min: 0 },
     prizeTiers: { type: [prizeTierSchema], validate: nonEmpty('prize') },
+    // one_per_customer (default): one entry per mobile number across all stores. one_per_bill: one per qualifying bill.
+    entryRule: { type: String, enum: ENTRY_RULES, default: DEFAULT_ENTRY_RULE },
+    // Extra GPS check on QR entries (250 m + accuracy). Off by default: the store QR + OTP / live QR prove presence.
+    requireLocation: { type: Boolean, default: false },
+    // Optional customer fields on the entry form; 'off' unless the owner asks for them.
+    cancelledAt: { type: Date, default: null },
+    // Super Admin suspension: the status to go back to when it is lifted.
+    suspendedAt: { type: Date, default: null },
+    suspendReason: { type: String, trim: true, maxlength: 300, default: null },
+    suspendedFromStatus: { type: String, default: null },
+    cancelReason: { type: String, trim: true, maxlength: 300, default: null },
+    customerFields: {
+      gender: { type: String, enum: CUSTOMER_FIELD_MODES, default: 'off' },
+      dateOfBirth: { type: String, enum: CUSTOMER_FIELD_MODES, default: 'off' },
+    },
   },
   { timestamps: true },
 );
