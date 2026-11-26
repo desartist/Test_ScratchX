@@ -195,6 +195,7 @@ describe('buildCampaignBody', () => {
       endDate: '2026-11-12T15:30:00.000Z',
       revealDate: '2026-11-14T13:30:00.000Z',
       minBillAmount: 1000,
+      entryTarget: null,
       bannerUrl: null,
       allStores: true,
       entryRule: 'one_per_customer',
@@ -225,7 +226,18 @@ describe('stores, published edits and loading a saved draw', () => {
     const form = { ...filled(), name: 'X', endDate: '2020-01-01T10:00' };
     expect(stepErrors(1, form, { stores: [], now: NOW, published: true })).toEqual({ name: 'Use at least 3 characters.' });
     expect(stepErrors(3, form, { published: true })).toEqual({});
-    expect(Object.keys(buildCampaignBody(filled(), { published: true })).sort()).toEqual(['bannerUrl', 'customerFields', 'description', 'name', 'prizes', 'requireLocation']);
+    expect(Object.keys(buildCampaignBody(filled(), { published: true })).sort()).toEqual(['bannerUrl', 'customerFields', 'description', 'entryTarget', 'name', 'prizes', 'requireLocation']);
+  });
+
+  it('takes an optional entry target, also on a published draw', () => {
+    expect(stepErrors(1, { ...filled(), entryTarget: '' }, { stores: [], now: NOW })).not.toHaveProperty('entryTarget');
+    expect(stepErrors(1, { ...filled(), entryTarget: '0' }, { stores: [], now: NOW, published: true })).toEqual({ entryTarget: 'Enter a whole number, like 500, or leave it empty.' });
+    expect(stepErrors(1, { ...filled(), entryTarget: '7.5' }, { stores: [], now: NOW })).toHaveProperty('entryTarget');
+    expect(buildCampaignBody({ ...filled(), entryTarget: '1,500' }, { published: true })).toMatchObject({ entryTarget: 1500 });
+    expect(buildCampaignBody({ ...filled(), entryTarget: ' ' })).toMatchObject({ entryTarget: null });
+    const saved = { endDate: '2026-11-12T15:30:00.000Z', prizeTiers: [] };
+    expect(formFromCampaign({ ...saved, entryTarget: 2500 }).entryTarget).toBe('2,500');
+    expect(formFromCampaign(saved).entryTarget).toBe('');
   });
 
   it('turns a saved draw back into the form', () => {
@@ -262,5 +274,21 @@ describe('stores, published edits and loading a saved draw', () => {
     });
     // Round trip: the form builds the same prizes back.
     expect(buildCampaignBody(form).prizes.map((p) => p.rank)).toEqual([1, 2, 3, 4]);
+  });
+});
+
+describe('one entry per bill', () => {
+  const off = { counterEntries: false };
+
+  it('keeps the rule and the minimum bill even with counter entries off', () => {
+    expect(buildCampaignBody({ ...filled(), entryRule: 'one_per_bill', minBillAmount: '1,500' }, off)).toMatchObject({ entryRule: 'one_per_bill', minBillAmount: 1500 });
+    // One entry per customer ignores a minimum bill: customers type no bill then.
+    expect(buildCampaignBody({ ...filled(), entryRule: 'one_per_customer', minBillAmount: '1,500' }, off)).toMatchObject({ entryRule: 'one_per_customer', minBillAmount: 0 });
+  });
+
+  it('needs a minimum bill (0 for any bill) only for a per-bill draw', () => {
+    expect(stepErrors(1, { ...filled(), entryRule: 'one_per_bill', minBillAmount: '' }, { ...ctx, ...off })).toHaveProperty('minBillAmount');
+    expect(stepErrors(1, { ...filled(), entryRule: 'one_per_bill', minBillAmount: '0' }, { ...ctx, ...off })).not.toHaveProperty('minBillAmount');
+    expect(stepErrors(1, { ...filled(), entryRule: 'one_per_customer', minBillAmount: '' }, { ...ctx, ...off })).not.toHaveProperty('minBillAmount');
   });
 });

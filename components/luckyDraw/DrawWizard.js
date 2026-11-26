@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowLeft, ArrowRight, Award, CirclePlus, Gift, ImagePlus, Medal, QrCode, Radio, Send, Store, Trash2, Trophy, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Award, CalendarDays, Check, ChevronLeft, CirclePlus, ClipboardList, Gift, ImagePlus, Lock, Medal, PenLine, QrCode, Radio, Send, Shapes, Store, Trash2, Trophy, X } from "lucide-react";
 import Sheet from "@/components/luckyDraw/Sheet";
 import ConfirmModal from "@/components/luckyDraw/ConfirmModal";
 import SelectMenu from "@/components/luckyDraw/SelectMenu";
@@ -12,15 +13,17 @@ import { focusFirstError } from "@/components/luckyDraw/focusFirstError";
 import { api, istInputToIso, toISTInputValue } from "@/lib/luckyDraw/clientApi";
 import { LUCKY_DRAW_COUNTER_ENTRIES_ENABLED } from "@/lib/featureFlags";
 import { CUSTOMER_FIELD_MODES, DRAW_TYPES, QR_ENTRY_DRAW_TYPES } from "@/lib/luckyDraw/constants";
-import { MAX_SMALLER_PRIZES, blankLevel, blankWizardForm, buildCampaignBody, errorFieldId, formFromCampaign, selectedStores, smallerIndex, smallerKey, stepErrors } from "@/lib/luckyDraw/wizardValidation";
+import { MAX_SMALLER_PRIZES, blankLevel, blankWizardForm, buildCampaignBody, entryTargetError, errorFieldId, formFromCampaign, selectedStores, smallerIndex, smallerKey, stepErrors } from "@/lib/luckyDraw/wizardValidation";
 import { storeHasLocation } from "@/lib/luckyDraw/storeRules";
 import { formatINR, formatNumber, parseAmount } from "@/lib/luckyDraw/calculator";
-import { DRAW_TYPE_LABEL, prizeLevelLabel, formatDay, formatDayTime } from "@/lib/luckyDraw/display";
+import { DRAW_TYPE_HINT, DRAW_TYPE_LABEL, prizeLevelLabel, formatDay, formatDayTime } from "@/lib/luckyDraw/display";
 import { compressBannerImage, compressPrizeImage } from "@/lib/luckyDraw/imageCompress";
 import { clearWizardDraft, hasProgress, readWizardDraft, writeWizardDraft } from "@/lib/luckyDraw/wizardDraft";
 import styles from "@/app/(dashboard)/lucky-draws/luckyDraws.module.css";
+import wz from "./wizard.module.css";
 
 const STEPS = [{ name: "Details & entry" }, { name: "Prizes" }, { name: "Review" }];
+const STEP_HINT = ["The draw, its dates and stores", "What customers can win", "Check everything, then publish"];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PLACEHOLDER = { 1: "e.g. 43-inch Smart TV", 2: "e.g. Gold coin", 3: "e.g. Gift voucher" };
 const DRAW_ICON = { physical: Store, live_online: Radio, digital: QrCode };
@@ -132,6 +135,23 @@ function LevelCard({ levelKey, rank, level, errors, onChange, onTidy, onPickImag
 
 const FIELD_MODE_LABEL = { off: "Don’t ask", optional: "Optional", required: "Required" };
 
+/** A card around one group of fields, with an icon, title and one-line hint. */
+function FormSection({ icon: Icon, title, hint, children, id, locked = false }) {
+  return (
+    <section className={wz.section} aria-labelledby={id}>
+      <header className={wz.sectionHead}>
+        <span className={wz.sectionIcon}><Icon size={18} aria-hidden="true" /></span>
+        <span className={wz.sectionTitle}>
+          <h2 id={id}>{title}</h2>
+          {hint && <span>{hint}</span>}
+        </span>
+        {locked && <span className={wz.lockTag}><Lock size={12} aria-hidden="true" />Locked</span>}
+      </header>
+      <div className={wz.sectionBody}>{children}</div>
+    </section>
+  );
+}
+
 /**
  * The create wizard, also used to edit: `editId` loads that Lucky Draw. A draft can change anything;
  * a published draw (whose draw has not run) only its name, description, banner, prizes, GPS check
@@ -157,6 +177,8 @@ export default function DrawWizard({ editId = null }) {
   const [removing, setRemoving] = useState(null);
   // A draft found on this device, while the owner decides whether to continue it.
   const [resume, setResume] = useState(null);
+  // "Clone" from the list (/lucky-draws/new?from=<id>): the name of the draw the form was copied from.
+  const [clonedFrom, setClonedFrom] = useState("");
   // The form once defaults were filled in; anything different is unsaved work.
   const baseline = useRef(null);
 
@@ -187,9 +209,22 @@ export default function DrawWizard({ editId = null }) {
       };
       baseline.current = defaults;
       setForm(defaults);
-      // An unfinished draw saved on this device: offer to continue it.
-      const saved = readWizardDraft(browserStorage());
-      if (saved) setResume(saved);
+      const fromId = new URLSearchParams(window.location.search).get("from");
+      if (fromId) {
+        // Clone: the source draw's setup (type, stores, entry rules, prizes, form) with fresh dates.
+        api(`/api/lucky-draws/campaigns/${fromId}`)
+          .then(({ campaign }) => {
+            if (cancelled) return;
+            const copy = formFromCampaign(campaign);
+            setForm({ ...copy, name: `Copy of ${campaign.name}`.slice(0, 120), startDate: defaults.startDate, endDate: defaults.endDate, revealDate: defaults.revealDate });
+            setClonedFrom(campaign.name);
+          })
+          .catch((err) => !cancelled && setSubmitError(`We could not copy that lucky draw: ${err.message}`));
+      } else {
+        // An unfinished draw saved on this device: offer to continue it.
+        const saved = readWizardDraft(browserStorage());
+        if (saved) setResume(saved);
+      }
     }
     api("/api/stores?limit=100&status=active")
       .then((data) => {
@@ -432,15 +467,22 @@ export default function DrawWizard({ editId = null }) {
 
   if (editId && (loadError || !editing)) {
     return (
-      <div className={`${styles.container} ${styles.containerCentered}`}>
-        <div className={styles.wizard}>
+      <div className={wz.page}>
+        <div className={`${styles.wizard} ${wz.shell}`}>
+          <Link href={leaveTo} className={wz.back}><ChevronLeft size={16} aria-hidden="true" />Back to the draw</Link>
           {loadError ? (
-            <>
-              <p className={styles.submitError} role="alert"><AlertCircle size={16} aria-hidden="true" />{loadError}</p>
-              <button type="button" className={styles.secondaryButton} onClick={() => router.push(leaveTo)}><ArrowLeft size={16} aria-hidden="true" />Back to the draw</button>
-            </>
+            <section className={wz.loadError} role="alert">
+              <span className={wz.loadErrorIcon}><AlertCircle size={22} aria-hidden="true" /></span>
+              <strong>This lucky draw couldn&rsquo;t be opened for editing</strong>
+              <span>{loadError}</span>
+            </section>
           ) : (
-            <p className={styles.loading}>Loading…</p>
+            <div className={wz.skeleton} aria-busy="true" aria-label="Loading the lucky draw">
+              <span className={wz.skTitle} />
+              <span className={wz.skCard} style={{ height: 96 }} />
+              <span className={wz.skCard} style={{ height: 180 }} />
+              <span className={wz.skCard} style={{ height: 240 }} />
+            </div>
           )}
         </div>
       </div>
@@ -448,195 +490,268 @@ export default function DrawWizard({ editId = null }) {
   }
 
   return (
-    <div className={`${styles.container} ${styles.containerCentered}`}>
-      <div className={styles.wizard}>
-        <div className={styles.wizardHead}>
+    <div className={wz.page}>
+      <div className={`${styles.wizard} ${wz.shell}`}>
+        <div className={wz.head}>
           {/* One title for every step; the step bar below says where you are. */}
-          <h1 className={`${styles.title} ${styles.wizardTitle}`}>{title}</h1>
+          <div className={wz.headText}>
+            {editing && (
+              <span className={wz.editing}>
+                <span className={wz.editingName}>{editing.name}</span>
+                <span className={`${wz.editingStatus} ${published ? wz.editingLive : ""}`}>{published ? "Published" : "Draft"}</span>
+              </span>
+            )}
+            <h1>{title}</h1>
+            <p>Step {step} of {STEPS.length} · {STEP_HINT[step - 1]}</p>
+          </div>
           {/* Leaving the wizard is a close action, not "back"; on phones it lives in the footer instead. */}
           <button type="button" className={`${styles.secondaryButton} ${styles.wizardClose}`} onClick={requestLeave}><X size={16} aria-hidden="true" />Cancel</button>
         </div>
-        <StepBar steps={STEPS} done={step - 1} current={step - 1} />
+        <div className={wz.stepCard}>
+          <StepBar steps={STEPS} done={step - 1} current={step - 1} />
+        </div>
 
         {submitError && <p className={styles.submitError} role="alert"><AlertCircle size={16} aria-hidden="true" />{submitError}</p>}
+        {clonedFrom && step === 1 && (
+          <p className={styles.notice} role="status">Copied from &ldquo;{clonedFrom}&rdquo;. Check the name and set the new dates, then publish.</p>
+        )}
         {published && (
-          <p className={styles.notice} role="note">
-            This draw is published. You can change its name, description, banner, prizes and entry form. The draw type, stores, entry rule and minimum bill stay as they are; use Extend dates on the draw page to move the dates.
-          </p>
+          <section className={wz.rules} role="note" aria-label="What can change">
+            <div className={wz.rulesRow}>
+              <span className={wz.rulesLabel}><PenLine size={14} aria-hidden="true" />You can change</span>
+              <span className={wz.chips}>
+                {["Name", "Description", "Entry target", "Banner", "Prizes", "Entry form"].map((t) => <span key={t} className={`${wz.chip} ${wz.chipOpen}`}>{t}</span>)}
+              </span>
+            </div>
+            <div className={wz.rulesRow}>
+              <span className={wz.rulesLabel}><Lock size={14} aria-hidden="true" />Locked once published</span>
+              <span className={wz.chips}>
+                {["Draw type", "Dates", "Stores", "Entry rule"].map((t) => <span key={t} className={wz.chip}>{t}</span>)}
+              </span>
+            </div>
+            <p className={wz.rulesNote}>Need more time? Use <Link href={`/lucky-draws/${editId}`}>Extend dates</Link> on the draw page.</p>
+          </section>
         )}
 
         {step === 1 && (
-          <div className={styles.flatForm}>
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor={errorFieldId("drawType")}>Draw type<Req /></label>
+          <div className={wz.sections}>
+            <FormSection icon={Shapes} title="Draw type" hint={published ? "How the winners are picked" : "How the winners are picked. This can't change once published."} id="ld-sec-type" locked={published}>
               {published ? (
-                <p className={styles.metaLine}><DrawIcon size={16} aria-hidden="true" /><span>{DRAW_TYPE_LABEL[form.drawType]}</span></p>
+                <div className={`${wz.type} ${wz.typeOn} ${wz.typeLocked}`}>
+                  <span className={wz.typeIcon}><DrawIcon size={20} aria-hidden="true" /></span>
+                  <span className={wz.typeText}>
+                    <strong>{DRAW_TYPE_LABEL[form.drawType]}</strong>
+                    <span>{DRAW_TYPE_HINT[form.drawType]}</span>
+                  </span>
+                </div>
               ) : (
-                <SelectMenu
-                  id={errorFieldId("drawType")}
-                  value={form.drawType}
-                  options={DRAW_TYPES.map((key) => ({ value: key, label: DRAW_TYPE_LABEL[key], icon: DRAW_ICON[key] }))}
-                  placeholder="Choose a draw type"
-                  onChange={(key) => set("drawType", key)}
-                  invalid={!!errors.drawType}
-                />
+                <div id={errorFieldId("drawType")} tabIndex={-1} className={`${wz.types} ${errors.drawType ? wz.typesError : ""}`} role="radiogroup" aria-label="Draw type">
+                  {DRAW_TYPES.map((key) => {
+                    const TypeIcon = DRAW_ICON[key] || Store;
+                    const on = form.drawType === key;
+                    return (
+                      <button key={key} type="button" role="radio" aria-checked={on} className={`${wz.type} ${on ? wz.typeOn : ""}`} onClick={() => set("drawType", key)}>
+                        <span className={wz.typeIcon}><TypeIcon size={20} aria-hidden="true" /></span>
+                        <span className={wz.typeText}>
+                          <strong>{DRAW_TYPE_LABEL[key]}</strong>
+                          <span>{DRAW_TYPE_HINT[key]}</span>
+                        </span>
+                        <span className={wz.typeCheck} aria-hidden="true">{on && <Check size={14} />}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               )}
               <FieldError message={errors.drawType} />
-            </div>
+            </FormSection>
 
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor={errorFieldId("name")}>Draw name<Req /></label>
-              <input id={errorFieldId("name")} className={cls("name")} value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={120} placeholder="e.g. Diwali Dhamaka" aria-invalid={!!errors.name} />
-              <FieldError message={errors.name} />
-            </div>
-
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor="ld-description">Description <span className={styles.labelHint}>(optional)</span></label>
-              <textarea id="ld-description" className={styles.input} rows={2} value={form.description} onChange={(e) => set("description", e.target.value)} maxLength={1000} placeholder="What customers can win" />
-            </div>
-
-            <div className={styles.field}>
-              <span className={styles.label}>Banner picture <span className={styles.labelHint}>(optional)</span></span>
-              <input
-                ref={bannerInput}
-                id={errorFieldId("bannerUrl")}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className={styles.hiddenFile}
-                tabIndex={-1}
-                aria-hidden="true"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  pickBanner(file);
-                }}
-              />
-              {form.bannerUrl ? (
-                <div className={styles.bannerPreview}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={form.bannerUrl} alt="Banner" />
-                  <button type="button" className={styles.prizePictureRemove} onClick={() => set("bannerUrl", "")} aria-label="Remove banner"><X size={14} aria-hidden="true" /></button>
+            <FormSection icon={PenLine} title="Basics" hint="What customers see on the entry page" id="ld-sec-basics">
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor={errorFieldId("name")}>Draw name<Req /></label>
+                  <input id={errorFieldId("name")} className={cls("name")} value={form.name} onChange={(e) => set("name", e.target.value)} maxLength={120} placeholder="e.g. Diwali Dhamaka" aria-invalid={!!errors.name} />
+                  <FieldError message={errors.name} />
                 </div>
-              ) : (
-                <button type="button" className={`${styles.uploadButton} ${errors.bannerUrl ? styles.inputError : ""}`} onClick={() => bannerInput.current?.click()} disabled={bannerBusy}>
-                  <ImagePlus size={16} aria-hidden="true" />{bannerBusy ? "Adding banner…" : "Upload banner"}
-                </button>
-              )}
-              <p className={styles.hint} style={{ margin: 0 }}>Shown at the top of the customer page. A wide picture works best.</p>
-              <FieldError message={errors.bannerUrl} />
-            </div>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor="ld-description">Description <span className={styles.labelHint}>(optional)</span></label>
+                  <textarea id="ld-description" className={styles.input} rows={2} value={form.description} onChange={(e) => set("description", e.target.value)} maxLength={1000} placeholder="What customers can win" />
+                </div>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor={errorFieldId("entryTarget")}>Entry target <span className={styles.labelHint}>(optional)</span></label>
+                  <input
+                    id={errorFieldId("entryTarget")}
+                    className={cls("entryTarget")}
+                    inputMode="numeric"
+                    value={form.entryTarget}
+                    onChange={(e) => set("entryTarget", e.target.value.replace(/[^\d,]/g, ""))}
+                    onBlur={() => !entryTargetError(form.entryTarget) && form.entryTarget.trim() && set("entryTarget", formatNumber(parseAmount(form.entryTarget)))}
+                    placeholder="e.g. 750"
+                    aria-invalid={!!errors.entryTarget}
+                  />
+                  <p className={styles.hint} style={{ margin: 0 }}>How many entries you&rsquo;re aiming for. Only you see it, as the entry progress bar on your Lucky Draws list.</p>
+                  <FieldError message={errors.entryTarget} />
+                </div>
+                <div className={styles.field}>
+                  <span className={styles.label}>Banner picture <span className={styles.labelHint}>(optional)</span></span>
+                  <input
+                    ref={bannerInput}
+                    id={errorFieldId("bannerUrl")}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className={styles.hiddenFile}
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      pickBanner(file);
+                    }}
+                  />
+                  {form.bannerUrl ? (
+                    <div className={styles.bannerPreview}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={form.bannerUrl} alt="Banner" />
+                      <button type="button" className={styles.prizePictureRemove} onClick={() => set("bannerUrl", "")} aria-label="Remove banner"><X size={14} aria-hidden="true" /></button>
+                    </div>
+                  ) : (
+                    <button type="button" className={`${styles.uploadButton} ${errors.bannerUrl ? styles.inputError : ""}`} onClick={() => bannerInput.current?.click()} disabled={bannerBusy}>
+                      <ImagePlus size={16} aria-hidden="true" />{bannerBusy ? "Adding banner…" : "Upload banner"}
+                    </button>
+                  )}
+                  <p className={styles.hint} style={{ margin: 0 }}>Shown at the top of the customer entry page, never cropped. A wide picture (about 16:10) fills the space best.</p>
+                  <FieldError message={errors.bannerUrl} />
+                </div>
+            </FormSection>
 
-            <fieldset className={styles.fieldGroup}>
-              <legend className={styles.label}>Entry period <span className={styles.labelHint}>(IST)</span><Req /></legend>
-              <div className={styles.fieldPair}>
-                {[
-                  ["startDate", "Opens"],
-                  ["endDate", "Closes"],
-                ].map(([key, label]) => (
-                  <div key={key} className={styles.field}>
-                    <label className={styles.subLabel} htmlFor={errorFieldId(key)}>{label}</label>
-                    <input id={errorFieldId(key)} type="datetime-local" className={cls(key)} value={form[key]} onChange={(e) => set(key, e.target.value)} aria-invalid={!!errors[key]} disabled={published} />
-                    <FieldError message={errors[key]} />
-                  </div>
-                ))}
-              </div>
-            </fieldset>
-
-            <div className={styles.field}>
-              <label className={styles.label} htmlFor={errorFieldId("revealDate")}>Draw date <span className={styles.labelHint}>(IST)</span><Req /></label>
-              <input id={errorFieldId("revealDate")} type="datetime-local" className={cls("revealDate")} value={form.revealDate} onChange={(e) => set("revealDate", e.target.value)} aria-invalid={!!errors.revealDate} disabled={published} />
-              {published && <p className={styles.hint} style={{ margin: 0 }}>Use Extend dates on the draw page to move the dates.</p>}
-              <FieldError message={errors.revealDate} />
-            </div>
-
-            {counterEntries && <div className={styles.field}>
-              <label className={styles.label} htmlFor={errorFieldId("minBillAmount")}>Minimum bill amount<Req /></label>
-              <div className={styles.moneyInput}>
-                <span>₹</span>
-                <input id={errorFieldId("minBillAmount")} className={cls("minBillAmount")} inputMode="numeric" value={form.minBillAmount} onChange={(e) => set("minBillAmount", e.target.value)} onBlur={() => minBillValid && set("minBillAmount", formatNumber(parseAmount(minBillText)))} placeholder="1,000" aria-invalid={!!errors.minBillAmount} disabled={published} />
-              </div>
-              <FieldError message={errors.minBillAmount} />
-            </div>}
-
-            <fieldset className={styles.fieldGroup} id={errorFieldId("stores")} tabIndex={-1}>
-              <legend className={styles.label}>Participating stores<Req /></legend>
-              {published || stores === null || storeList.length === 0 ? (
-                <p className={`${styles.metaLine} ${errors.stores ? styles.metaLineError : ""}`}>
-                  <Store size={16} aria-hidden="true" />
-                  <span>{!published && stores === null ? "Loading your stores…" : storeNames.length ? storeNames.join(", ") : "You have no active stores."}</span>
-                </p>
+            <FormSection icon={CalendarDays} title="Dates" hint="All times are India time (IST)" id="ld-sec-dates" locked={published}>
+              {published ? (
+                <>
+                  <dl className={wz.lockedFacts}>
+                    <div><dt>Entries open</dt><dd>{formatDayTime(start)}</dd></div>
+                    <div><dt>Entries close</dt><dd>{formatDayTime(end)}</dd></div>
+                    <div><dt>Draw date</dt><dd>{formatDayTime(reveal)}</dd></div>
+                  </dl>
+                  <p className={wz.lockedNote}>To move the dates, use <Link href={`/lucky-draws/${editId}`}>Extend dates</Link> on the draw page.</p>
+                </>
               ) : (
                 <>
-                  <div className={styles.choiceRow} role="radiogroup" aria-label="Participating stores">
-                    <label className={styles.plainCheck}>
-                      <input type="radio" name="ld-stores" checked={form.allStores !== false} onChange={() => { set("allStores", true); clearError("stores"); }} />
-                      <span>All my stores ({storeList.length})</span>
-                    </label>
-                    <label className={styles.plainCheck}>
-                      <input type="radio" name="ld-stores" checked={form.allStores === false} onChange={() => { set("allStores", false); clearError("stores"); }} />
-                      <span>Choose stores</span>
-                    </label>
+                <fieldset className={styles.fieldGroup}>
+                  <legend className={styles.label}>Entry period<Req /></legend>
+                  <div className={styles.fieldPair}>
+                    {[
+                      ["startDate", "Opens"],
+                      ["endDate", "Closes"],
+                    ].map(([key, label]) => (
+                      <div key={key} className={styles.field}>
+                        <label className={styles.subLabel} htmlFor={errorFieldId(key)}>{label}</label>
+                        <input id={errorFieldId(key)} type="datetime-local" className={cls(key)} value={form[key]} onChange={(e) => set(key, e.target.value)} aria-invalid={!!errors[key]} disabled={published} />
+                        <FieldError message={errors[key]} />
+                      </div>
+                    ))}
                   </div>
-                  {form.allStores === false && (
-                    <ul className={styles.storePicks}>
-                      {storeList.map((s) => (
-                        <li key={s._id}>
-                          <label className={styles.plainCheck}>
-                            <input type="checkbox" checked={form.storeIds.includes(String(s._id))} onChange={() => toggleStore(String(s._id))} />
-                            <span>{s.store_name}{s.city ? <span className={styles.labelHint}> · {s.city}</span> : null}</span>
-                          </label>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                </fieldset>
+                <div className={styles.field}>
+                  <label className={styles.label} htmlFor={errorFieldId("revealDate")}>Draw date<Req /></label>
+                  <input id={errorFieldId("revealDate")} type="datetime-local" className={cls("revealDate")} value={form.revealDate} onChange={(e) => set("revealDate", e.target.value)} aria-invalid={!!errors.revealDate} disabled={published} />
+                  <FieldError message={errors.revealDate} />
+                </div>
                 </>
               )}
-              <FieldError message={errors.stores} />
-              {takesQr && form.requireLocation && unlocated.length > 0 && !errors.stores && (
-                <p className={styles.notice} role="note">No map location for {unlocated.join(", ")}, so the GPS check can&rsquo;t pass there.</p>
-              )}
-            </fieldset>
+            </FormSection>
 
-            {counterEntries && <fieldset className={styles.fieldGroup}>
-              <legend className={styles.label}>Entries per customer<Req /></legend>
-              <div className={styles.choiceColumn} role="radiogroup" aria-label="Entries per customer">
-                {[
-                  ["one_per_customer", "One entry per customer", "Each mobile number enters once, at any of the stores. Recommended."],
-                  ["one_per_bill", "One entry per bill", "Each qualifying bill gets an entry, so regular shoppers get more chances."],
-                ].map(([value, label, hint]) => (
-                  <label key={value} className={styles.plainCheck}>
-                    <input type="radio" name="ld-entry-rule" checked={form.entryRule === value} onChange={() => set("entryRule", value)} disabled={published} />
-                    <span><strong>{label}</strong><span className={styles.choiceHint}>{hint}</span></span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>}
+            <FormSection icon={Store} title="Stores & entries" hint="Where customers can enter" id="ld-sec-stores" locked={published}>
+                <fieldset className={styles.fieldGroup} id={errorFieldId("stores")} tabIndex={-1}>
+                  <legend className={styles.srOnly}>Participating stores</legend>
+                  {published ? (
+                    <span className={wz.chips}>
+                      {storeNames.map((name) => <span key={name} className={wz.storeChip}><Store size={14} aria-hidden="true" />{name}</span>)}
+                    </span>
+                  ) : stores === null || storeList.length === 0 ? (
+                    <p className={`${styles.metaLine} ${errors.stores ? styles.metaLineError : ""}`}>
+                      <Store size={16} aria-hidden="true" />
+                      <span>{!published && stores === null ? "Loading your stores…" : storeNames.length ? storeNames.join(", ") : "You have no active stores."}</span>
+                    </p>
+                  ) : (
+                    <>
+                      <div className={styles.choiceRow} role="radiogroup" aria-label="Participating stores">
+                        <label className={styles.plainCheck}>
+                          <input type="radio" name="ld-stores" checked={form.allStores !== false} onChange={() => { set("allStores", true); clearError("stores"); }} />
+                          <span>All my stores ({storeList.length})</span>
+                        </label>
+                        <label className={styles.plainCheck}>
+                          <input type="radio" name="ld-stores" checked={form.allStores === false} onChange={() => { set("allStores", false); clearError("stores"); }} />
+                          <span>Choose stores</span>
+                        </label>
+                      </div>
+                      {form.allStores === false && (
+                        <ul className={styles.storePicks}>
+                          {storeList.map((s) => (
+                            <li key={s._id}>
+                              <label className={styles.plainCheck}>
+                                <input type="checkbox" checked={form.storeIds.includes(String(s._id))} onChange={() => toggleStore(String(s._id))} />
+                                <span>{s.store_name}{s.city ? <span className={styles.labelHint}> · {s.city}</span> : null}</span>
+                              </label>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                  <FieldError message={errors.stores} />
+                  {takesQr && form.requireLocation && unlocated.length > 0 && !errors.stores && (
+                    <p className={styles.notice} role="note">No map location for {unlocated.join(", ")}, so the GPS check can&rsquo;t pass there.</p>
+                  )}
+                </fieldset>
+                <fieldset className={styles.fieldGroup}>
+                  <legend className={styles.label}>Entries per customer<Req /></legend>
+                  <div className={styles.choiceColumn} role="radiogroup" aria-label="Entries per customer">
+                    {[
+                      ["one_per_customer", "One entry per customer", "Each mobile number enters once, at any of the stores. Recommended."],
+                      ["one_per_bill", "One entry per bill", "Customers type their bill amount, and each new bill (with a fresh QR scan) is another entry, so regular shoppers get more chances. Each person still wins at most once."],
+                    ].map(([value, label, hint]) => (
+                      <label key={value} className={styles.plainCheck}>
+                        <input type="radio" name="ld-entry-rule" checked={form.entryRule === value} onChange={() => { set("entryRule", value); clearError("minBillAmount"); }} disabled={published} />
+                        <span><strong>{label}</strong><span className={styles.choiceHint}>{hint}</span></span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                {(counterEntries || form.entryRule === "one_per_bill") && <div className={styles.field}>
+                  <label className={styles.label} htmlFor={errorFieldId("minBillAmount")}>Minimum bill amount<Req /></label>
+                  <div className={styles.moneyInput}>
+                    <span>₹</span>
+                    <input id={errorFieldId("minBillAmount")} className={cls("minBillAmount")} inputMode="numeric" value={form.minBillAmount} onChange={(e) => set("minBillAmount", e.target.value)} onBlur={() => minBillValid && set("minBillAmount", formatNumber(parseAmount(minBillText)))} placeholder="1,000" aria-invalid={!!errors.minBillAmount} disabled={published} />
+                  </div>
+                  <p className={styles.hint} style={{ margin: 0 }}>Smaller bills can&rsquo;t enter. Enter 0 to accept any bill.</p>
+                  <FieldError message={errors.minBillAmount} />
+                </div>}
+            </FormSection>
 
             {takesQr && (
-              <fieldset className={styles.fieldGroup}>
-                <legend className={styles.label}>Customer entry form</legend>
-                <p className={styles.hint} style={{ margin: 0 }}>Name and mobile number are always asked; email is optional. Ask for more only if you need it.</p>
-                <div className={styles.fieldPair}>
-                  {[
-                    ["gender", "Gender"],
-                    ["dateOfBirth", "Date of birth"],
-                  ].map(([key, label]) => (
-                    <div key={key} className={styles.field}>
-                      <label className={styles.subLabel} htmlFor={`ld-field-${key}`}>{label}</label>
-                      <SelectMenu
-                        id={`ld-field-${key}`}
-                        value={form.customerFields?.[key] || "off"}
-                        options={CUSTOMER_FIELD_MODES.map((mode) => ({ value: mode, label: FIELD_MODE_LABEL[mode] }))}
-                        onChange={(mode) => set("customerFields", { ...form.customerFields, [key]: mode })}
-                      />
-                    </div>
-                  ))}
-                </div>
-                <label className={styles.plainCheck}>
-                  <input type="checkbox" checked={form.requireLocation === true} onChange={(e) => { set("requireLocation", e.target.checked); clearError("stores"); }} />
-                  <span><strong>Also check the customer&rsquo;s location (GPS)</strong><span className={styles.choiceHint}>On top of the store QR code. Customers must allow location and be within about 250 m of the store.</span></span>
-                </label>
-              </fieldset>
+              <FormSection icon={ClipboardList} title="Customer entry form" hint="Name, WhatsApp number and email are always asked. Ask for more only if you need it." id="ld-sec-form">
+                <fieldset className={styles.fieldGroup}>
+                  <legend className={styles.srOnly}>Customer entry form</legend>
+                  <div className={styles.fieldPair}>
+                    {[
+                      ["gender", "Gender"],
+                      ["dateOfBirth", "Date of birth"],
+                    ].map(([key, label]) => (
+                      <div key={key} className={styles.field}>
+                        <label className={styles.subLabel} htmlFor={`ld-field-${key}`}>{label}</label>
+                        <SelectMenu
+                          id={`ld-field-${key}`}
+                          value={form.customerFields?.[key] || "off"}
+                          options={CUSTOMER_FIELD_MODES.map((mode) => ({ value: mode, label: FIELD_MODE_LABEL[mode] }))}
+                          onChange={(mode) => set("customerFields", { ...form.customerFields, [key]: mode })}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <label className={styles.plainCheck}>
+                    <input type="checkbox" checked={form.requireLocation === true} onChange={(e) => { set("requireLocation", e.target.checked); clearError("stores"); }} />
+                    <span><strong>Also check the customer&rsquo;s location (GPS)</strong><span className={styles.choiceHint}>On top of the store QR code. Customers must allow location and be within about 250 m of the store.</span></span>
+                  </label>
+                </fieldset>
+              </FormSection>
             )}
           </div>
         )}
@@ -710,7 +825,8 @@ export default function DrawWizard({ editId = null }) {
                 <div><dt>Entries</dt><dd>{formatDay(start)} – {formatDay(end)}</dd></div>
                 <div><dt>Draw</dt><dd>{formatDayTime(reveal).replace(/^\w+, /, "")}</dd></div>
                 <div><dt>Stores</dt><dd>{storeNames.length}</dd></div>
-                {counterEntries && <div><dt>Min. bill</dt><dd>₹{formatNumber(parseAmount(form.minBillAmount))}</dd></div>}
+                {String(form.entryTarget || "").trim() && <div><dt>Entry target</dt><dd>{formatNumber(parseAmount(form.entryTarget))}</dd></div>}
+                {(counterEntries || form.entryRule === "one_per_bill") && <div><dt>Min. bill</dt><dd>{parseAmount(form.minBillAmount) > 0 ? `₹${formatNumber(parseAmount(form.minBillAmount))}` : "Any bill"}</dd></div>}
                 <div><dt>Entries</dt><dd>{form.entryRule === "one_per_bill" ? "One per bill" : "One per customer, by QR"}</dd></div>
                 {takesQr && <div><dt>GPS check</dt><dd>{form.requireLocation ? "On" : "Off"}</dd></div>}
               </dl>
@@ -769,7 +885,7 @@ export default function DrawWizard({ editId = null }) {
           </div>
         )}
 
-        <div className={styles.wizardFoot}>
+        <div className={`${styles.wizardFoot} ${wz.foot}`}>
           {step === 1 ? (
             <button type="button" className={`${styles.secondaryButton} ${styles.mobileOnly}`} onClick={requestLeave}>Cancel</button>
           ) : (

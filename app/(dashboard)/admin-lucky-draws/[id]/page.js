@@ -138,7 +138,7 @@ function EntriesTab({ campaignId, canEdit }) {
       <div className={styles.filterBar} style={{ marginTop: 12 }}>
         <label className={styles.searchBox}>
           <Search size={16} aria-hidden="true" />
-          <input type="search" className={styles.input} placeholder="Name, mobile ending, email or LD-… id" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search entries" />
+          <input type="search" className={styles.input} placeholder="Name, mobile ending, email or entry ID" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search entries" />
         </label>
         <select className={styles.input} value={query.status} onChange={(e) => setQuery((q) => ({ ...q, status: e.target.value, page: 1 }))} aria-label="Status">
           <option value="">All statuses</option>

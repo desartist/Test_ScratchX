@@ -3,14 +3,17 @@
 import Link from "next/link";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { AlertCircle, AlertTriangle, CalendarClock, CalendarPlus, CheckCircle2, Eye, KeyRound, MonitorSmartphone, Pause, Pencil, Play, Plus, QrCode, Radio, Send, Store, Ticket, Trash2, Trophy, XCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, CalendarClock, CalendarDays, CalendarPlus, CheckCircle2, ChevronLeft, Clock, Eye, Gift, IndianRupee, KeyRound, Mail, Pause, Pencil, Play, Plus, QrCode, Radio, Send, Settings2, Store, Ticket, Trash2, Trophy, Users, XCircle } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
 import ActionRow from "@/components/luckyDraw/ActionRow";
 import AddEntryModal from "@/components/luckyDraw/AddEntryModal";
 import ConfirmModal from "@/components/luckyDraw/ConfirmModal";
-import PageHead from "@/components/luckyDraw/PageHead";
+import { BADGE_VARIANT } from "@/components/luckyDraw/LuckyDrawCard";
+import Badge from "@/components/dashboard/Badge";
+import tabStyles from "@/components/dashboard/FilterTabs.module.css";
 import SelectMenu from "@/components/luckyDraw/SelectMenu";
 import Sheet from "@/components/luckyDraw/Sheet";
+import PrintedQrSheet from "@/components/luckyDraw/PrintedQrSheet";
 import StepBar from "@/components/luckyDraw/StepBar";
 import EntriesTable from "@/components/luckyDraw/EntriesTable";
 import ReportPanel from "@/components/luckyDraw/ReportPanel";
@@ -23,6 +26,7 @@ import { formatINR, formatNumber } from "@/lib/luckyDraw/calculator";
 import { prizeTotals } from "@/lib/luckyDraw/prizeCategories";
 import { DRAW_TYPE_LABEL, prizeLevelLabel, daysUntil, drawStage, formatDay, formatDayTime, pluralDays } from "@/lib/luckyDraw/display";
 import styles from "../luckyDraws.module.css";
+import d from "./detail.module.css";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const HISTORY_LABEL = { entries_close: "Entries close moved", reveal: "Draw date moved", draw: "Draw date changed" };
@@ -247,6 +251,8 @@ function LuckyDrawDetail() {
     load();
     const params = new URLSearchParams(window.location.search);
     if (TABS.some(([key]) => key === params.get("tab"))) setTab(params.get("tab"));
+    // "Extend" in a list card's menu opens the Extend dates sheet straight away.
+    if (params.get("extend")) setShowExtend(true);
     if (params.get("published")) setArrival({ kind: "published" });
     else if (params.get("saved")) setArrival({ kind: "saved" });
     else if (params.get("picked")) setArrival({ kind: "picked" });
@@ -290,11 +296,9 @@ function LuckyDrawDetail() {
 
   if (!detail) {
     return (
-      <div className={`${styles.container} ${styles.containerCentered}`}>
-        <div className={styles.column}>
-          <PageHead title="Lucky draw" back={{ href: "/lucky-draws", label: "All lucky draws" }} />
-          {error ? <p className={styles.submitError} role="alert"><AlertCircle size={16} aria-hidden="true" />{error}</p> : <p className={styles.loading}>Loading…</p>}
-        </div>
+      <div className={d.container}>
+        <Link href="/lucky-draws" className={d.back}><ChevronLeft size={16} aria-hidden="true" />All lucky draws</Link>
+        {error ? <p className={styles.submitError} role="alert"><AlertCircle size={16} aria-hidden="true" />{error}</p> : <p className={styles.loading}>Loading lucky draw…</p>}
       </div>
     );
   }
@@ -332,7 +336,7 @@ function LuckyDrawDetail() {
     _id: campaign._id,
     name: campaign.name,
     minBillAmount: campaign.minBillAmount,
-    stores: campaign.assignedStores.filter((s) => s.status === "active").map((s) => ({ storeId: s.storeId, storeName: s.storeName })),
+    stores: campaign.assignedStores.filter((s) => s.status === "active").map((s) => ({ storeId: s.storeId, storeName: s.storeName, city: s.city || "" })),
   };
   const ranLabel = latestDraw?.triggeredBy?.source === "picked" ? "Winners picked in the shop" : drawType === "live_online" ? "Winners picked for the live reveal" : "Draw ran";
   const progress = progressOf({ campaign, stage, reveal, winners, totals, drawn: !!latestDraw });
@@ -355,7 +359,7 @@ function LuckyDrawDetail() {
       setBusy("");
     }
   }
-  const qrFileName = `lucky-draw-${id}${qrStore ? `-${qrStore.storeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}.png`;
+  const qrFileName = `lucky-draw-${id}${qrStore ? `-${qrStore.storeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}.${qr?.format === "svg" ? "svg" : "png"}`;
   const openRun = () => {
     setRunError("");
     setShowRun(true);
@@ -414,15 +418,42 @@ function LuckyDrawDetail() {
   if (canEdit) actions.push({ key: "cancel", icon: XCircle, label: "Cancel lucky draw", sub: "Stops entries; the draw never runs", onClick: () => setShowCancel(true), tone: styles.rowIconMuted });
   if (detail.canDelete) actions.push({ key: "delete", icon: Trash2, label: "Delete lucky draw", sub: "Nobody has entered yet, so it can be removed for good", onClick: () => { setDeleteError(""); setShowDelete(true); }, tone: styles.rowIconMuted });
 
-  return (
-    <div className={`${styles.container} ${styles.containerCentered}`}>
-      <div className={styles.column}>
-        <PageHead title={campaign.name} back={{ href: "/lucky-draws", label: "All lucky draws" }} aside={primary && primaryButton(primary)}>
-          <span className={`${styles.pill} ${styles[`pill_${stage.tone}`]}`}>{stage.label}</span>
-          <span className={styles.typeChip}><DrawIcon size={14} aria-hidden="true" />{DRAW_TYPE_LABEL[drawType]}</span>
-        </PageHead>
-        <StepBar steps={progress.steps} done={progress.done} current={progress.current} label="Draw progress" />
+  // The QR tools sit in their own sidebar card (as the Campaign page's QR card); the rest under Manage.
+  const qrRows = [];
+  if (takesQr && !isDraft && !ended) qrRows.push({ key: "qr", icon: QrCode, label: "Printed QR code", sub: "One per store, for the counter", onClick: () => openQr(), disabled: busy === "qr" });
+  // Not repeated when it is already the main button in the overview card.
+  if (takesQr && entriesOpen && primary?.href !== qrDeskPath) qrRows.push({ key: "qrDesk", icon: KeyRound, label: "Customer QR & codes", sub: "6-digit codes for the printed QR, or a live QR screen", href: qrDeskPath });
+  const manage = actions.filter((a) => a.key !== "qr" && a.key !== "qrDesk");
+  const entryCount = openDraw?.entryCount ?? latestDraw?.entryCount ?? 0;
+  const customerCount = openDraw?.customerCount ?? latestDraw?.customerCount ?? 0;
+  const storeCount = campaign.assignedStores.length;
+  const timeFact = ended
+    ? latestDraw
+      ? { bold: `${formatNumber(latestDraw.winnerCount)} of ${formatNumber(totals.totalWinners)}`, rest: "winners" }
+      : { bold: stage.label, rest: "" }
+    : isDraft
+      ? { bold: "Not", rest: "published" }
+      : { bold: countdown, rest: /day/.test(countdown) ? (entriesClosed ? "to the draw" : "left to enter") : "" };
+  // One fact in Draw details: icon tile, small label, value.
+  const fact = (Icon, label, value) => (
+    <div key={label} className={d.fact}>
+      <span className={d.factIcon}><Icon size={18} aria-hidden="true" /></span>
+      <span className={d.factText}>
+        <span className={d.factLabel}>{label}</span>
+        <span className={d.factValue}>{value}</span>
+      </span>
+    </div>
+  );
+  // Cancel and Delete sit apart at the bottom of Manage.
+  const DANGER = ["cancel", "delete"];
+  const manageMain = manage.filter((a) => !DANGER.includes(a.key));
+  const manageDanger = manage.filter((a) => DANGER.includes(a.key));
 
+  return (
+    <div className={d.container}>
+      <Link href="/lucky-draws" className={d.back}><ChevronLeft size={16} aria-hidden="true" />All lucky draws</Link>
+
+      <div className={d.banners}>
         {arrival?.kind === "published" && (
           <div className={styles.okBox} role="status">
             <CheckCircle2 size={18} aria-hidden="true" />
@@ -452,189 +483,296 @@ function LuckyDrawDetail() {
         )}
         {error && <p className={styles.submitError} role="alert"><AlertCircle size={16} aria-hidden="true" />{error}</p>}
         {notice && <div className={styles.okBox} role="status"><CheckCircle2 size={18} aria-hidden="true" /><span>{notice}</span></div>}
-
-        <div className={styles.tabs} role="tablist" aria-label="Lucky draw sections">
-          {TABS.map(([key, label]) => (
-            <button key={key} type="button" role="tab" id={`ld-tab-${key}`} aria-selected={tab === key} aria-controls="ld-tab-panel" className={`${styles.tab} ${tab === key ? styles.tabOn : ""}`} onClick={() => setTab(key)}>
-              {label}
-              {key === "winners" && winners.length > 0 && <span className={styles.tabCount}>{formatNumber(winners.length)}</span>}
-            </button>
-          ))}
-        </div>
-
-        <div id="ld-tab-panel" role="tabpanel" aria-labelledby={`ld-tab-${tab}`} className={styles.stack}>
-        {tab === "overview" && (
-          <>
-        <section className={styles.summaryCard} aria-label="Details">
-          {campaign.description && <p className={styles.summaryDesc}>{campaign.description}</p>}
-          <dl className={styles.factGrid} style={campaign.description ? undefined : { borderTop: 0, paddingTop: 0 }}>
-            <div><dt>Entries</dt><dd>{formatNumber(openDraw?.entryCount ?? latestDraw?.entryCount ?? 0)}</dd></div>
-            <div><dt>Customers</dt><dd>{formatNumber(openDraw?.customerCount ?? latestDraw?.customerCount ?? 0)}</dd></div>
-            {ended && latestDraw ? (
-              <div><dt>Winners</dt><dd>{formatNumber(latestDraw.winnerCount)} of {formatNumber(totals.totalWinners)}</dd></div>
-            ) : (
-              <div><dt>{entriesClosed ? "Draw in" : "Entries close in"}</dt><dd>{isDraft ? "—" : countdown}</dd></div>
-            )}
-            <div><dt>Prize pool</dt><dd>{formatINR(totals.totalValue)}</dd></div>
-            {LUCKY_DRAW_COUNTER_ENTRIES_ENABLED ? (
-              <div><dt>Min. bill</dt><dd>{campaign.minBillAmount > 0 ? formatINR(campaign.minBillAmount) : "Any bill"}</dd></div>
-            ) : (
-              <div><dt>Entries</dt><dd>By QR, one per customer</dd></div>
-            )}
-            <div><dt>Stores</dt><dd>{campaign.assignedStores.map((s) => s.storeName).join(", ")}</dd></div>
-          </dl>
-        </section>
-
-        {actions.length > 0 && (
-          <section aria-labelledby="ld-manage-title">
-            <div className={styles.listHead}><h2 className={styles.listTitle} id="ld-manage-title">Manage</h2></div>
-            <div className={styles.rowList}>
-              {actions.map(({ key, ...action }) => <ActionRow key={key} {...action} />)}
-            </div>
-          </section>
-        )}
-
-          </>
-        )}
-
-        {tab === "prizes" && (
-          <>
-        <section aria-labelledby="ld-prizes-title">
-          <div className={styles.listHead}>
-            <h2 className={styles.listTitle} id="ld-prizes-title">Prizes</h2>
-            {drawType === "live_online" && <span className={styles.listCount}>Smallest revealed first</span>}
-          </div>
-          <ul className={styles.rowList}>
-            {prizes.map((prize) => {
-              const Icon = levelIcon(prize.rank);
-              const quantity = prize.quantity || 1;
-              return (
-                <li key={prize.rank} className={styles.row}>
-                  {prize.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img className={styles.rowIcon} src={prize.imageUrl} alt="" />
-                  ) : (
-                    <span className={styles.rowIcon}><Icon size={20} aria-hidden="true" /></span>
-                  )}
-                  <span className={styles.rowMain}>
-                    <strong>{prize.prizeDescription}</strong>
-                    <span>{prizeLevelLabel(prize.rank)}</span>
-                  </span>
-                  <span className={styles.rowSide}>
-                    <strong>{formatINR((prize.prizeValue || 0) * quantity)}</strong>
-                    <span>{formatNumber(quantity)} × {formatINR(prize.prizeValue || 0)}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          <div className={`${styles.summaryPool} ${styles.poolAfterList}`}>
-            <span>Prize pool</span>
-            <strong>{formatINR(totals.totalValue)}</strong>
-            <span className={styles.summaryPoolSub}>{formatNumber(totals.totalWinners)} winner{totals.totalWinners === 1 ? "" : "s"}</span>
-          </div>
-        </section>
-
-            {canEdit && <Link href={`/lucky-draws/${id}/edit`} className={styles.secondaryButton}><Pencil size={16} aria-hidden="true" />Edit prizes</Link>}
-          </>
-        )}
-
-        {tab === "stores" && (
-          <section aria-labelledby="ld-stores-title">
-            <div className={styles.listHead}><h2 className={styles.listTitle} id="ld-stores-title">Participating stores<span className={styles.listCount}> · {formatNumber(campaign.assignedStores.length)}</span></h2></div>
-            <ul className={styles.rowList}>
-              {campaign.assignedStores.map((s) => (
-                <li key={String(s.storeId)} className={styles.row}>
-                  <span className={styles.rowIcon}><Store size={20} aria-hidden="true" /></span>
-                  <span className={styles.rowMain}>
-                    <strong>{s.storeName}</strong>
-                    <span>{[s.address, s.city].filter(Boolean).join(", ") || "—"}</span>
-                    {s.status !== "active" && <span>Not taking entries</span>}
-                  </span>
-                  {takesQr && !isDraft && !ended && s.status === "active" && (
-                    <span className={styles.rowSide}>
-                      <button type="button" className={`${styles.secondaryButton} ${styles.smallButton}`} onClick={() => openQr(s.storeId)} disabled={busy === "qr"}>
-                        <QrCode size={14} aria-hidden="true" />Printed QR
-                      </button>
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {takesQr ? (
-              !isDraft && !ended ? (
-                <div className={styles.rowList} style={{ marginTop: 16 }}>
-                  <ActionRow icon={KeyRound} label="Customer codes" sub="A 6-digit code for each customer at the printed QR" href={`/lucky-draws/qr?campaign=${id}`} />
-                  <ActionRow icon={MonitorSmartphone} label="Live QR screen" sub="A QR on a tablet or TV that changes every 30 seconds" href={`/lucky-draws/qr?campaign=${id}`} />
-                </div>
-              ) : (
-                <p className={styles.muted} style={{ marginTop: 12 }}>{isDraft ? "QR codes are ready once the draw is published." : "This draw no longer takes entries."}</p>
-              )
-            ) : (
-              <p className={styles.muted} style={{ marginTop: 12 }}>This draw has no customer QR code.</p>
-            )}
-          </section>
-        )}
-
-        {tab === "entries" &&
-          (isDraft ? (
-            <p className={styles.muted}>Entries start once the draw is published.</p>
-          ) : (
-            <EntriesTable
-              campaignId={id}
-              stores={campaign.assignedStores}
-              refreshKey={entriesKey}
-              canChangeStatus={!ended && !drawRun}
-              canAdd={canAddEntries}
-              onAdd={() => setShowAddEntry(true)}
-            />
-          ))}
-
-        {tab === "winners" && (
-          <WinnersPanel winners={winners} prizes={campaign.prizeTiers} drawDate={latestDraw?.executedAt} redrawRequests={detail.redrawRequests || []} onChanged={load} />
-        )}
-
-        {tab === "reports" && (isDraft ? <p className={styles.muted}>Reports start once the draw is published.</p> : <ReportPanel campaignId={id} refreshKey={entriesKey} />)}
-        </div>
-
-        {tab === "overview" && <section aria-labelledby="ld-history-title">
-          <div className={styles.listHead}><h2 className={styles.listTitle} id="ld-history-title">History</h2></div>
-          <ul className={styles.rowList}>
-            {history.map((change, i) => (
-              <li key={`${change.changedAt}-${i}`} className={styles.row}>
-                <span className={`${styles.rowIcon} ${styles.rowIconMuted}`}><CalendarClock size={20} aria-hidden="true" /></span>
-                <span className={styles.rowMain}>
-                  <strong>{HISTORY_LABEL[change.kind] || HISTORY_LABEL.draw}</strong>
-                  <span>{formatDayTime(change.previousDate)} → {formatDayTime(change.newDate)}</span>
-                  {(change.reason || change.entrantsNotified) && (
-                    <span>{[change.reason, change.entrantsNotified ? `${formatNumber(change.entrantsNotifiedCount)} told` : ""].filter(Boolean).join(" · ")}</span>
-                  )}
-                </span>
-                <span className={styles.rowSide}><span>{formatDay(change.changedAt)}</span></span>
-              </li>
-            ))}
-            {latestDraw && (
-              <li className={styles.row}>
-                <span className={`${styles.rowIcon} ${styles.rowIconGreen}`}><Trophy size={20} aria-hidden="true" /></span>
-                <span className={styles.rowMain}>
-                  <strong>{ranLabel}</strong>
-                  <span>{formatNumber(latestDraw.winnerCount)} winners from {pluralEntries(latestDraw.entryCount)}</span>
-                </span>
-                <span className={styles.rowSide}><span>{formatDateTime(latestDraw.executedAt)}</span></span>
-              </li>
-            )}
-            <li className={styles.row}>
-              <span className={`${styles.rowIcon} ${styles.rowIconMuted}`}><Send size={20} aria-hidden="true" /></span>
-              <span className={styles.rowMain}><strong>Lucky draw created</strong></span>
-              <span className={styles.rowSide}><span>{formatDateTime(campaign.createdAt)}</span></span>
-            </li>
-          </ul>
-        </section>}
-
-        {primary && <div className={`${styles.wizardFoot} ${styles.phoneFoot}`}>{primaryButton(primary)}</div>}
       </div>
 
-      {showExtend && (
+      {/* The QR and Manage cards belong to Overview; the other tabs use the full width. */}
+      <div className={`${d.layout} ${tab === "overview" ? "" : d.layoutFull}`}>
+        {/* ── Main column ── */}
+        <div className={d.main}>
+          <section className={d.card} aria-label="Overview">
+            <div className={d.overviewTop}>
+              <h1 className={d.overviewName}>{campaign.name}</h1>
+              <Badge label={stage.label} variant={BADGE_VARIANT[stage.tone] || "default"} />
+            </div>
+            {campaign.description && <p className={d.overviewDesc}>{campaign.description}</p>}
+            <div className={d.chips}>
+              <span className={d.chip}><CalendarDays size={14} aria-hidden="true" />{formatDay(campaign.startDate)} – {formatDay(campaign.endDate)}</span>
+              <span className={d.chip}><DrawIcon size={14} aria-hidden="true" />{DRAW_TYPE_LABEL[drawType]}</span>
+            </div>
+            <div className={d.stats} role="group" aria-label="Key numbers">
+              {[
+                { icon: Clock, value: timeFact.bold, label: timeFact.rest || "Timing" },
+                { icon: Users, value: formatNumber(entryCount), label: entryCount === 1 ? "Entry" : "Entries" },
+                { icon: Store, value: formatNumber(storeCount), label: storeCount === 1 ? "Store" : "Stores" },
+                { icon: IndianRupee, value: formatINR(totals.totalValue), label: "Prize pool" },
+              ].map(({ icon: Icon, value, label }) => (
+                <div key={label} className={d.stat}>
+                  <span className={d.statIcon}><Icon size={18} aria-hidden="true" /></span>
+                  <span className={d.statText}>
+                    <strong className={d.statValue}>{value}</strong>
+                    <span className={d.statLabel}>{label}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
+            <StepBar steps={progress.steps} done={progress.done} current={progress.current} label="Draw progress" />
+            {primary && <div className={d.overviewFoot}>{primaryButton(primary)}</div>}
+          </section>
+
+          <div className={tabStyles.tabsContainer} role="tablist" aria-label="Lucky draw sections">
+            {TABS.map(([key, label]) => (
+              <button key={key} type="button" role="tab" id={`ld-tab-${key}`} aria-selected={tab === key} aria-controls="ld-tab-panel" className={`${tabStyles.tab} ${tab === key ? tabStyles.active : ""}`} onClick={() => setTab(key)}>
+                <span>{label}</span>
+                {key === "winners" && winners.length > 0 && <span className={d.tabCount}>{formatNumber(winners.length)}</span>}
+              </button>
+            ))}
+          </div>
+
+          <div id="ld-tab-panel" role="tabpanel" aria-labelledby={`ld-tab-${tab}`} className={styles.stack}>
+            {tab === "overview" && (
+              <>
+                <section className={d.card} aria-labelledby="ld-details-title">
+                  <div className={d.sectionHead}>
+                    <h2 className={d.sectionTitle} id="ld-details-title">Draw details</h2>
+                    {canEdit && <Link href={`/lucky-draws/${id}/edit`} className={`${styles.secondaryButton} ${styles.smallButton}`}><Pencil size={14} aria-hidden="true" />Edit</Link>}
+                  </div>
+                  {/* Status, entries and prize pool are already in the card above. */}
+                  <div className={d.facts}>
+                    {fact(DrawIcon, "Draw type", DRAW_TYPE_LABEL[drawType])}
+                    {campaign.entryRule === "one_per_bill"
+                      ? fact(Ticket, "How customers enter", `By QR, one entry per bill${campaign.minBillAmount > 0 ? ` (${formatINR(campaign.minBillAmount)}+)` : ""}`)
+                      : LUCKY_DRAW_COUNTER_ENTRIES_ENABLED
+                        ? fact(Ticket, "Min. bill", campaign.minBillAmount > 0 ? formatINR(campaign.minBillAmount) : "Any bill")
+                        : fact(QrCode, "How customers enter", "By QR, one entry per customer")}
+                    {fact(CalendarDays, "Entries open", formatDayTime(campaign.startDate))}
+                    {fact(CalendarClock, "Entries close", formatDayTime(campaign.endDate))}
+                    {fact(Trophy, drawType === "live_online" ? "Reveal date" : "Draw date", formatDayTime(reveal))}
+                    {fact(Users, "Customers", `${formatNumber(customerCount)} ${customerCount === 1 ? "customer" : "customers"}`)}
+                    {fact(Gift, "Winners", ended && latestDraw ? `${formatNumber(latestDraw.winnerCount)} of ${formatNumber(totals.totalWinners)} picked` : `${formatNumber(totals.totalWinners)} to win`)}
+                    {fact(
+                      Store,
+                      storeCount === 1 ? "Store" : `Stores · ${formatNumber(storeCount)}`,
+                      <span className={d.storeChips}>
+                        {campaign.assignedStores.map((s) => (
+                          <span key={String(s.storeId)} className={`${d.storeChip} ${s.status === "active" ? "" : d.storeChipOff}`}>{s.storeName}</span>
+                        ))}
+                      </span>,
+                    )}
+                  </div>
+                </section>
+
+                <section className={d.card} aria-labelledby="ld-history-title">
+                  <div className={d.sectionHead}><h2 className={d.sectionTitle} id="ld-history-title">Activity</h2></div>
+                  <ol className={d.timeline}>
+                    {history.map((change, i) => (
+                      <li key={`${change.changedAt}-${i}`} className={d.event}>
+                        <span className={`${d.eventDot} ${d.dotBlue}`}><CalendarClock size={14} aria-hidden="true" /></span>
+                        <span className={d.eventBody}>
+                          <strong>{HISTORY_LABEL[change.kind] || HISTORY_LABEL.draw}</strong>
+                          <span>{formatDayTime(change.previousDate)} → {formatDayTime(change.newDate)}</span>
+                          {(change.reason || change.entrantsNotified) && (
+                            <span>{[change.reason, change.entrantsNotified ? `${formatNumber(change.entrantsNotifiedCount)} told` : ""].filter(Boolean).join(" · ")}</span>
+                          )}
+                          <time dateTime={change.changedAt}>{formatDay(change.changedAt)}</time>
+                        </span>
+                      </li>
+                    ))}
+                    {latestDraw && (
+                      <li className={d.event}>
+                        <span className={`${d.eventDot} ${d.dotGreen}`}><Trophy size={14} aria-hidden="true" /></span>
+                        <span className={d.eventBody}>
+                          <strong>{ranLabel}</strong>
+                          <span>{formatNumber(latestDraw.winnerCount)} winners from {pluralEntries(latestDraw.entryCount)}</span>
+                          <time dateTime={latestDraw.executedAt}>{formatDateTime(latestDraw.executedAt)}</time>
+                        </span>
+                      </li>
+                    )}
+                    <li className={d.event}>
+                      <span className={`${d.eventDot} ${d.dotOrange}`}><Send size={14} aria-hidden="true" /></span>
+                      <span className={d.eventBody}>
+                        <strong>Lucky draw created</strong>
+                        <time dateTime={campaign.createdAt}>{formatDateTime(campaign.createdAt)}</time>
+                      </span>
+                    </li>
+                  </ol>
+                </section>
+              </>
+            )}
+
+            {tab === "prizes" && (
+              <section className={d.card} aria-labelledby="ld-prizes-title">
+                <div className={d.sectionHead}>
+                  <h2 className={d.sectionTitle} id="ld-prizes-title">Prizes</h2>
+                  {canEdit && <Link href={`/lucky-draws/${id}/edit`} className={`${styles.secondaryButton} ${styles.smallButton}`}><Pencil size={14} aria-hidden="true" />Edit prizes</Link>}
+                </div>
+                <div className={`${d.stats} ${d.statsThree}`} role="group" aria-label="Prize totals">
+                  {[
+                    { icon: IndianRupee, value: formatINR(totals.totalValue), label: "Prize pool" },
+                    { icon: Trophy, value: formatNumber(totals.totalWinners), label: totals.totalWinners === 1 ? "Winner" : "Winners" },
+                    { icon: Gift, value: formatNumber(prizes.length), label: prizes.length === 1 ? "Prize level" : "Prize levels" },
+                  ].map(({ icon: Icon, value, label }) => (
+                    <div key={label} className={d.stat}>
+                      <span className={d.statIcon}><Icon size={18} aria-hidden="true" /></span>
+                      <span className={d.statText}>
+                        <strong className={d.statValue}>{value}</strong>
+                        <span className={d.statLabel}>{label}</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {drawType === "live_online" && <p className={d.sideText}>In the live reveal the smallest prize is shown first and the Grand Prize last.</p>}
+                <ul className={d.tileGrid}>
+                  {prizes.map((prize) => {
+                    const Icon = levelIcon(prize.rank);
+                    const quantity = prize.quantity || 1;
+                    const tier = d[`tier${Math.min(prize.rank, 4)}`];
+                    return (
+                      <li key={prize.rank} className={d.tile}>
+                        {prize.imageUrl ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img className={`${d.prizeMedia} ${tier}`} src={prize.imageUrl} alt="" />
+                        ) : (
+                          <span className={`${d.prizeMedia} ${tier}`}><Icon size={26} aria-hidden="true" /></span>
+                        )}
+                        <span className={d.tileBody}>
+                          <span className={`${d.levelTag} ${tier}`}>{prizeLevelLabel(prize.rank)}</span>
+                          <strong className={d.tileTitle}>{prize.prizeDescription}</strong>
+                          <span className={d.tileSub}>{formatNumber(quantity)} × {formatINR(prize.prizeValue || 0)}</span>
+                        </span>
+                        <span className={d.tileValue}>
+                          <strong>{formatINR((prize.prizeValue || 0) * quantity)}</strong>
+                          <span>{quantity === 1 ? "1 winner" : `${formatNumber(quantity)} winners`}</span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
+            {tab === "stores" && (
+              <>
+                <section className={d.card} aria-labelledby="ld-stores-title">
+                  <div className={d.sectionHead}>
+                    <h2 className={d.sectionTitle} id="ld-stores-title">Participating stores</h2>
+                    <span className={d.sectionNote}>{formatNumber(storeCount)} store{storeCount === 1 ? "" : "s"}</span>
+                  </div>
+                  <ul className={d.tileGrid}>
+                    {campaign.assignedStores.map((s) => {
+                      const active = s.status === "active";
+                      const qrReady = takesQr && !isDraft && !ended && active;
+                      const state = !active ? ["Not taking entries", d.stateOff] : ended ? ["Closed", d.stateOff] : entriesOpen ? ["Taking entries", d.stateOn] : isDraft ? ["Not published", d.stateIdle] : ["Ready", d.stateIdle];
+                      return (
+                        <li key={String(s.storeId)} className={`${d.tile} ${d.storeTile}`}>
+                          <span className={d.storeIcon}><Store size={22} aria-hidden="true" /></span>
+                          <span className={d.tileBody}>
+                            <strong className={d.tileTitle}>{s.storeName}</strong>
+                            <span className={d.tileSub}>{[s.address, s.city].filter(Boolean).join(", ") || "No address added"}</span>
+                            <span className={`${d.stateTag} ${state[1]}`}>{state[0]}</span>
+                          </span>
+                          {qrReady && (
+                            <button type="button" className={d.qrButton} onClick={() => openQr(s.storeId)} disabled={busy === "qr"}>
+                              <QrCode size={16} aria-hidden="true" />Printed QR
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {(!takesQr || isDraft || ended) && (
+                    <p className={styles.emptyNote}>{!takesQr ? "This draw has no customer QR code." : isDraft ? "QR codes are ready once the draw is published." : "This draw no longer takes entries."}</p>
+                  )}
+                </section>
+
+                {takesQr && (
+                  <section className={d.card} aria-labelledby="ld-how-title">
+                    <div className={d.sectionHead}><h2 className={d.sectionTitle} id="ld-how-title">How customers enter</h2></div>
+                    <ol className={d.steps}>
+                      <li>
+                        <span className={d.stepIcon}><QrCode size={18} aria-hidden="true" /></span>
+                        <span><strong>Scan the store&rsquo;s QR</strong><span>The printed QR at the counter, or the live QR screen that changes every 30 seconds.</span></span>
+                      </li>
+                      <li>
+                        <span className={d.stepIcon}><KeyRound size={18} aria-hidden="true" /></span>
+                        <span><strong>Prove they&rsquo;re in the store</strong><span>With the printed QR, they type a 6-digit code your staff create in Customer QR &amp; codes. The live QR needs no code.</span></span>
+                      </li>
+                      <li>
+                        <span className={d.stepIcon}><Mail size={18} aria-hidden="true" /></span>
+                        <span><strong>Confirm by email</strong><span>A 6-digit code is emailed to them; once entered they get their LD entry ID. One entry per customer.</span></span>
+                      </li>
+                    </ol>
+                  </section>
+                )}
+              </>
+            )}
+
+            {tab === "entries" &&
+              (isDraft ? (
+                <section className={d.card}><p className={styles.emptyNote}>Entries start once the draw is published.</p></section>
+              ) : (
+                <EntriesTable
+                  className={d.card}
+                  campaignId={id}
+                  stores={campaign.assignedStores}
+                  refreshKey={entriesKey}
+                  canChangeStatus={!ended && !drawRun}
+                  canAdd={canAddEntries}
+                  onAdd={() => setShowAddEntry(true)}
+                />
+              ))}
+
+            {tab === "winners" && (
+              <WinnersPanel className={d.card} winners={winners} prizes={campaign.prizeTiers} drawDate={latestDraw?.executedAt} redrawRequests={detail.redrawRequests || []} onChanged={load} />
+            )}
+
+            {tab === "reports" &&
+              (isDraft ? (
+                <section className={d.card}><p className={styles.emptyNote}>Reports start once the draw is published.</p></section>
+              ) : (
+                <ReportPanel cardClassName={d.card} campaignId={id} refreshKey={entriesKey} />
+              ))}
+          </div>
+        </div>
+
+        {/* ── Sidebar ── */}
+        {tab === "overview" && (
+        <aside className={d.sidebar} aria-label="Lucky draw tools">
+          {takesQr && (
+            <section className={d.card} aria-labelledby="ld-qr-title">
+              <div className={d.sideHead}><QrCode size={20} aria-hidden="true" /><h2 className={d.sideTitle} id="ld-qr-title">Customer QR</h2></div>
+              {qrRows.length > 0 ? (
+                <>
+                  <p className={d.sideText}>Customers scan the store&rsquo;s QR and register themselves; their code comes by email.</p>
+                  <div className={`${styles.rowList} ${d.flatList}`}>
+                    {qrRows.map(({ key, ...row }) => <ActionRow key={key} {...row} />)}
+                  </div>
+                </>
+              ) : (
+                <p className={d.sideText}>{isDraft ? "QR codes are ready once the draw is published." : "This draw no longer takes entries."}</p>
+              )}
+            </section>
+          )}
+
+          {manage.length > 0 && (
+            <section className={d.card} aria-labelledby="ld-manage-title">
+              <div className={d.sideHead}><Settings2 size={20} aria-hidden="true" /><h2 className={d.sideTitle} id="ld-manage-title">Manage</h2></div>
+              {manageMain.length > 0 && (
+                <div className={`${styles.rowList} ${d.flatList}`}>
+                  {manageMain.map(({ key, ...action }) => <ActionRow key={key} {...action} />)}
+                </div>
+              )}
+              {manageDanger.length > 0 && (
+                <div className={`${styles.rowList} ${d.flatList} ${d.dangerList}`}>
+                  {manageDanger.map(({ key, ...action }) => <ActionRow key={key} {...action} tone={d.dangerIcon} />)}
+                </div>
+              )}
+            </section>
+          )}
+        </aside>
+        )}
+      </div>
+
+      {showExtend && canExtend && (
         <ExtendSheet
           isOpen
           campaign={campaign}
@@ -650,39 +788,17 @@ function LuckyDrawDetail() {
         />
       )}
 
-      <Sheet
-        isOpen={!!qr}
-        title="Printed QR code"
+      <PrintedQrSheet
+        qr={qr}
+        drawName={campaign.name}
+        stores={qrStores}
+        store={qrStore}
+        busy={busy === "qr"}
+        fileName={qrFileName}
+        codesHref={`/lucky-draws/qr?campaign=${id}`}
+        onPickStore={(storeId) => openQr(storeId)}
         onClose={() => setQr(null)}
-        footer={
-          <div className={styles.actions}>
-            <button type="button" className={styles.secondaryButton} onClick={() => setQr(null)}>Close</button>
-            {qr && <a className={styles.primaryButton} href={qr.dataUrl} download={qrFileName}>Download PNG</a>}
-          </div>
-        }
-      >
-        {qr && (
-          <div className={styles.qrSheet}>
-            {qrStores.length > 1 && (
-              <div className={`${styles.field} ${styles.qrStoreField}`}>
-                <label className={styles.label} htmlFor="ld-qr-store">Store</label>
-                <SelectMenu
-                  id="ld-qr-store"
-                  value={String(qrStore?.storeId || "")}
-                  options={qrStores.map((s) => ({ value: String(s.storeId), label: s.storeName, icon: Store }))}
-                  onChange={(storeId) => openQr(storeId)}
-                />
-              </div>
-            )}
-            <p className={styles.muted} style={{ margin: 0 }}>
-              Print this at {qrStore ? qrStore.storeName : "the store"}. After scanning, the customer types a 6-digit code your staff create in{" "}
-              <Link href={`/lucky-draws/qr?campaign=${id}`}>Customer codes &amp; live QR</Link>. A code from another store does not work here.
-            </p>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className={styles.qr} src={qr.dataUrl} alt={`QR code for the lucky draw entry page${qrStore ? `, ${qrStore.storeName}` : ""}`} style={busy === "qr" ? { opacity: 0.4 } : undefined} />
-          </div>
-        )}
-      </Sheet>
+      />
 
       <ConfirmModal
         isOpen={showRun}

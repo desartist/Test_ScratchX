@@ -1,9 +1,9 @@
-jest.mock('@/lib/featureFlags', () => ({ LUCKY_DRAW_ENABLED: true, LUCKY_DRAW_MOBILE_OTP_REQUIRED: true }));
+jest.mock('@/lib/featureFlags', () => ({ LUCKY_DRAW_ENABLED: true, LUCKY_DRAW_EMAIL_OTP_REQUIRED: true }));
 jest.mock('@/lib/connectDB', () => ({ connectDB: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('@/lib/auth', () => ({ requireAuth: jest.fn() }));
 jest.mock('@/lib/services/luckyDraw/notifier', () => {
   const actual = jest.requireActual('@/lib/services/luckyDraw/notifier');
-  return { ...actual, sendSms: jest.fn().mockResolvedValue({ success: true }) };
+  return { ...actual, sendSms: jest.fn().mockResolvedValue({ success: true }), sendEmail: jest.fn().mockResolvedValue({ success: true }) };
 });
 
 import Account from '@/models/accountModel';
@@ -13,7 +13,7 @@ import LuckyDrawOtp from '@/models/luckyDrawOtpModel';
 import LuckyDrawWinner from '@/models/luckyDrawWinnerModel';
 import RateLimitBucket from '@/models/rateLimitBucketModel';
 import { requireAuth } from '@/lib/auth';
-import { sendSms } from '@/lib/services/luckyDraw/notifier';
+import { sendEmail, sendSms } from '@/lib/services/luckyDraw/notifier';
 import { DYNAMIC_QR_GRACE_MS, DYNAMIC_QR_PERIOD_MS } from '@/lib/luckyDraw/constants';
 import { decodeToken, dynamicQrToken, encodeToken, printedQrToken, readQrToken } from '@/lib/luckyDraw/tokens';
 import { enforce } from '@/lib/rateLimit';
@@ -33,6 +33,7 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   sendSms.mockClear();
+  sendEmail.mockClear();
   requireAuth.mockReset();
 });
 
@@ -50,7 +51,9 @@ const twoStoreCampaign = (overrides = {}) =>
   });
 
 /** The 6-digit code from the last SMS the (mocked) provider was asked to send. */
-const lastSmsCode = () => sendSms.mock.calls.at(-1)[1].match(/\b(\d{6})\b/)[1];
+/** The 6-digit code from the last verification email the (mocked) mailer was asked to send. */
+const lastEmailCode = () => sendEmail.mock.calls.filter((c) => c[1] === 'luckyDrawOtp').at(-1)[2].code;
+const codeEmails = () => sendEmail.mock.calls.filter((c) => c[1] === 'luckyDrawOtp');
 
 describe('signed tokens', () => {
   it('reads printed and live tokens, and refuses tampered ones', () => {
@@ -245,7 +248,7 @@ describe('GET live-qr (store screen)', () => {
     const body = await json(res);
     expect(body.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(body.data.dataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(body.data.dataUrl).toMatch(/^data:image\/svg\+xml;base64,/);
     expect(new Date(body.data.refreshAt) - Date.now()).toBeLessThanOrEqual(DYNAMIC_QR_PERIOD_MS);
     const token = new URL(body.data.url).searchParams.get('token');
     expect(readQrToken(token)).toMatchObject({ kind: 'dynamic', storeId: storeIdOf(campaign) });
@@ -296,11 +299,12 @@ describe('GET staff/draws?purpose=qr (QR desk list)', () => {
   });
 });
 
-describe('customer mobile OTP', () => {
+describe('customer verification code (by email)', () => {
   const entry = (campaign, extra = {}) => ({
     campaignId: String(campaign._id),
     customerName: 'Asha Verma',
     customerMobile: '9876543210',
+    customerEmail: 'asha@example.com',
     consent: true,
     ...extra,
   });
@@ -308,42 +312,63 @@ describe('customer mobile OTP', () => {
   async function startEntry(campaign) {
     const access = await verifiedAccess(campaign);
     const send = (extra = {}) =>
-      sendOtp(postAs('/x', { campaignId: String(campaign._id), accessToken: access.accessToken, customerMobile: '9876543210', ...extra }, { cookie: access.cookie }));
+      sendOtp(postAs('/x', { campaignId: String(campaign._id), accessToken: access.accessToken, customerMobile: '9876543210', customerEmail: 'asha@example.com', ...extra }, { cookie: access.cookie }));
     const submit = (extra = {}) => participate(postAs('/x', { ...entry(campaign), accessToken: access.accessToken, ...extra }, { cookie: access.cookie }));
     return { ...access, send, submit };
   }
 
-  it('confirms the entry by SMS with the LD entry id', async () => {
-    const campaign = await createCampaign();
-    const flow = await startEntry(campaign);
-    await flow.send();
-    const done = await json(await flow.submit({ otp: lastSmsCode() }));
-    expect(sendSms.mock.calls.at(-1)[1]).toContain(`Your entry ID is ${done.data.entryCode}`);
-    expect(messages.entryConfirmation).toBeDefined();
-  });
-
-  it('texts a code (never returned or stored in clear) and saves a verified entry with it', async () => {
+  it('emails the code (never by SMS, never returned or stored in clear) and saves a verified entry with it', async () => {
     const campaign = await createCampaign();
     const flow = await startEntry(campaign);
 
     const sent = await json(await flow.send());
-    expect(sent).toMatchObject({ status: 200, data: { sentTo: '******3210', expiresInSeconds: 300, resendInSeconds: 60 } });
-    const code = lastSmsCode();
+    expect(sent).toMatchObject({ status: 200, data: { sentTo: 'as***@example.com', expiresInSeconds: 300, resendInSeconds: 60 } });
+    expect(codeEmails()).toHaveLength(1);
+    expect(codeEmails()[0][0]).toBe('asha@example.com');
+    expect(sendSms).not.toHaveBeenCalled();
+    const code = lastEmailCode();
+    expect(code).toMatch(/^\d{6}$/);
     expect(JSON.stringify(sent)).not.toContain(code);
-    expect(JSON.stringify(await LuckyDrawOtp.find({ kind: 'mobile' }).lean())).not.toContain(code);
+    expect(JSON.stringify(await LuckyDrawOtp.find({ kind: 'email' }).lean())).not.toContain(code);
 
     expect(await json(await flow.submit())).toMatchObject({ status: 400, code: 'OTP_INVALID' });
     const done = await json(await flow.submit({ otp: code }));
     expect(done.status).toBe(201);
     const saved = await LuckyDrawEntry.findOne({ campaignId: campaign._id }).lean();
-    expect(saved).toMatchObject({ mobileVerified: true, verificationMode: 'dynamic_qr', status: 'eligible' });
+    expect(saved).toMatchObject({ emailVerified: true, verificationMode: 'dynamic_qr', status: 'eligible', customerEmail: 'asha@example.com' });
+  });
+
+  it('needs an email to send the code to', async () => {
+    const campaign = await createCampaign();
+    const flow = await startEntry(campaign);
+    expect(await json(await flow.send({ customerEmail: '' }))).toMatchObject({ status: 400, error: expect.stringMatching(/email/) });
+    expect(await json(await flow.send({ customerEmail: 'asha@' }))).toMatchObject({ status: 400 });
+    expect(codeEmails()).toHaveLength(0);
+  });
+
+  it('only accepts the code with the email it was sent to', async () => {
+    const campaign = await createCampaign();
+    const flow = await startEntry(campaign);
+    await flow.send();
+    const code = lastEmailCode();
+    expect(await json(await flow.submit({ otp: code, customerEmail: 'someone@else.com' }))).toMatchObject({ status: 400, code: 'OTP_EXPIRED' });
+    expect((await flow.submit({ otp: code })).status).toBe(201);
+  });
+
+  it('confirms the entry by SMS with the LD entry id', async () => {
+    const campaign = await createCampaign();
+    const flow = await startEntry(campaign);
+    await flow.send();
+    const done = await json(await flow.submit({ otp: lastEmailCode() }));
+    expect(sendSms.mock.calls.at(-1)[1]).toContain(`Your entry ID is ${done.data.entryCode}`);
+    expect(messages.entryConfirmation).toBeDefined();
   });
 
   it('counts wrong codes and locks the code after 5', async () => {
     const campaign = await createCampaign();
     const flow = await startEntry(campaign);
     await flow.send();
-    const code = lastSmsCode();
+    const code = lastEmailCode();
     const wrong = code === '123456' ? '654321' : '123456';
     const first = await json(await flow.submit({ otp: wrong }));
     expect(first.error).toMatch(/4 tries left/);
@@ -356,8 +381,8 @@ describe('customer mobile OTP', () => {
     const campaign = await createCampaign();
     const flow = await startEntry(campaign);
     await flow.send();
-    const code = lastSmsCode();
-    await LuckyDrawOtp.updateOne({ kind: 'mobile' }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    const code = lastEmailCode();
+    await LuckyDrawOtp.updateOne({ kind: 'email' }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     expect(await json(await flow.submit({ otp: code }))).toMatchObject({ status: 400, code: 'OTP_EXPIRED' });
   });
 
@@ -367,30 +392,41 @@ describe('customer mobile OTP', () => {
     expect((await flow.send()).status).toBe(200);
     const again = await flow.send();
     expect(again.status).toBe(429);
-    expect(sendSms).toHaveBeenCalledTimes(1);
+    expect(codeEmails()).toHaveLength(1);
   });
 
-  it('says ALREADY_REGISTERED before sending any SMS', async () => {
+  it('fails clearly if the email cannot be sent, and keeps no usable code', async () => {
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+    sendEmail.mockResolvedValueOnce({ success: false, error: 'SMTP down' });
+    const campaign = await createCampaign();
+    const flow = await startEntry(campaign);
+    expect((await flow.send()).status).toBe(500);
+    expect(await LuckyDrawOtp.countDocuments({ kind: 'email' })).toBe(0);
+    errors.mockRestore();
+  });
+
+  it('says ALREADY_REGISTERED before sending anything', async () => {
     const campaign = await createCampaign();
     const draw = await createOpenDraw(campaign);
     await createEntry(campaign, draw, { customerPhone: '9876543210' });
     const flow = await startEntry(campaign);
     expect(await json(await flow.send())).toMatchObject({ status: 409, code: 'ALREADY_REGISTERED' });
+    expect(codeEmails()).toHaveLength(0);
     expect(sendSms).not.toHaveBeenCalled();
   });
 
   it('needs the QR check first', async () => {
     const campaign = await createCampaign();
-    const res = await sendOtp(postAs('/x', { campaignId: String(campaign._id), customerMobile: '9876543210' }));
+    const res = await sendOtp(postAs('/x', { campaignId: String(campaign._id), customerMobile: '9876543210', customerEmail: 'asha@example.com' }));
     expect(await json(res)).toMatchObject({ status: 401, code: 'SCAN_AGAIN' });
-    expect(sendSms).not.toHaveBeenCalled();
+    expect(codeEmails()).toHaveLength(0);
   });
 
   it('does not spend the code when the form has a mistake', async () => {
     const campaign = await createCampaign();
     const flow = await startEntry(campaign);
     await flow.send();
-    const code = lastSmsCode();
+    const code = lastEmailCode();
     expect((await flow.submit({ otp: code, consent: false })).status).toBe(400);
     expect((await flow.submit({ otp: code })).status).toBe(201);
   });

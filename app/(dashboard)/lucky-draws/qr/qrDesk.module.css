@@ -1,30 +1,77 @@
-/* QR desk: staff codes for the printed QR, and the live QR screen. Cards, rows and buttons come
-   from ../luckyDraws.module.css; this file only adds the big code and the screen layout. */
+/* Customer QR & codes: the Campaigns list layout (../list.module.css) with draw cards, plus the
+   6-digit code sheet. The live QR screen has its own styles (live/live.module.css). */
 
-.drawCard { display: flex; flex-direction: column; gap: 14px; }
-.drawHead { display: flex; align-items: flex-start; gap: 12px; }
-.drawHead h2 { margin: 0; font-size: 1.1rem; font-weight: 800; color: #010f44; overflow-wrap: anywhere; }
-.drawHead p { margin: 2px 0 0; color: #4a5568; font-size: 0.92rem; }
-.highlight { box-shadow: 0 0 0 2px #ef9e1b; }
+.back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 6px 12px 6px 8px; background: #fff; border: 1.5px solid #e0e4ff; border-radius: 12px; color: #637080; font-size: 0.88rem; font-weight: 600; text-decoration: none; transition: background 0.2s, border-color 0.2s, color 0.2s; }
+.back:hover { background: #f0f2ff; border-color: #010f44; color: #010f44; }
+
+/* The two ways in. */
+.ways { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 700px) { .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.way { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; background: #fff; border: 1.5px solid #e8eaff; border-radius: 16px; }
+.way > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.way strong { font-size: 0.98rem; font-weight: 800; color: #010f44; }
+.way > span:last-child > span { font-size: 0.86rem; color: #637080; line-height: 1.45; }
+.wayIcon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #fff5e6; color: #ef9e1b; }
+.wayIconBlue { background: #eef0ff; color: #3d4bb8; }
+
+.sectionTitle { margin: 8px 0 0; font-size: 1.15rem; font-weight: 800; color: #010f44; }
+.sectionTitle span { color: #9ba8b8; font-weight: 700; }
+
+/* Draw cards, as the Lucky Draw list cards. */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 18px; }
+@media (max-width: 600px) { .grid { grid-template-columns: 1fr; gap: 14px; } }
+.card { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 22px; background: #fff; border: 1.5px solid #ebebf0; border-radius: 24px; box-shadow: 0 2px 12px rgba(1, 15, 68, 0.05); transition: box-shadow 0.2s, border-color 0.2s; }
+.card:hover { box-shadow: 0 8px 28px rgba(1, 15, 68, 0.1); border-color: #c8caff; }
+.highlight { border-color: #ef9e1b; box-shadow: 0 0 0 3px rgba(239, 158, 27, 0.18); }
+.cardHead { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cardIcon { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: #fff5e6; color: #ef9e1b; }
+.cardTitle { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cardTitle h2 { margin: 0; font-size: 1.2rem; font-weight: 800; color: #010f44; line-height: 1.2; overflow-wrap: anywhere; }
+.cardTitle span { font-size: 0.86rem; color: #9ba8b8; font-weight: 600; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 0.92rem; color: #5a6478; }
+.meta > span { display: inline-flex; align-items: center; gap: 7px; }
+.meta svg { color: #9ba8b8; flex: none; }
+.meta strong { color: #010f44; font-weight: 800; }
+
+.storePick { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: #f6f7fc; border-radius: 14px; }
+.storeLabel { font-size: 0.75rem; font-weight: 700; color: #9ba8b8; text-transform: uppercase; letter-spacing: 0.04em; }
+.storeChips { display: flex; flex-wrap: wrap; gap: 8px; }
+.storeChip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; background: #fff; border: 1.5px solid #e0e4ff; border-radius: 999px; font-family: inherit; font-size: 0.88rem; font-weight: 700; color: #4a5468; }
+button.storeChip { cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s; }
+button.storeChip:hover { border-color: #c5cbfa; color: #010f44; }
+.storeChip svg { flex: none; color: #9ba8b8; }
+.storeChipOn { background: #e0e4ff; border-color: #c5cbfa; color: #010f44; }
+.storeChipOn svg { color: #3d4bb8; }
+button.storeChip:focus-visible { outline: 2px solid #01188e; outline-offset: 2px; }
+
 .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.buttons > * { min-height: 48px; justify-content: center; }
 @media (max-width: 400px) { .buttons { grid-template-columns: 1fr; } }
+.primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 50px; padding: 0 16px; border-radius: 14px; font-family: inherit; font-size: 0.95rem; font-weight: 700; text-decoration: none; cursor: pointer; white-space: nowrap; transition: transform 0.15s, box-shadow 0.2s, background 0.15s, border-color 0.15s; }
+.primary { border: 0; background: linear-gradient(135deg, #ef9e1b, #f5b23a); color: #fff; box-shadow: 0 4px 12px rgba(239, 158, 27, 0.3); }
+.primary:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(239, 158, 27, 0.4); }
+.secondary { background: #fff; border: 1.5px solid #e0e4ff; color: #3d4bb8; }
+.secondary:hover { background: #f0f2ff; border-color: #c5cbfa; }
+.primary:focus-visible, .secondary:focus-visible { outline: 2px solid #01188e; outline-offset: 2px; }
+
+.empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 20px; text-align: center; border: 1.5px dashed #e0e4ff; border-radius: 18px; background: #fafbff; }
+.empty strong { font-size: 1.05rem; color: #010f44; }
+.empty > span:not(.emptyIcon) { color: #8a95a8; font-size: 0.92rem; margin-bottom: 6px; }
+.emptyIcon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: #fff5e6; color: #ef9e1b; margin-bottom: 4px; }
 
 /* The 6-digit code sheet. */
-.codeBox { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
-.code { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: clamp(2.6rem, 13vw, 3.4rem); font-weight: 800; letter-spacing: 0.12em; color: #010f44; font-variant-numeric: tabular-nums; }
-.codeExpired { color: #b4bccb; text-decoration: line-through; }
-.meter { width: 100%; height: 6px; border-radius: 999px; background: #eef1f6; overflow: hidden; }
-.meter > span { display: block; height: 100%; background: #ef9e1b; transition: width 1s linear; }
-.codeStore { margin: 0; color: #4a5568; font-weight: 600; }
-
-/* The live QR screen. */
-.screen { min-height: calc(100dvh - 120px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; padding: 24px 16px; text-align: center; background: #fff; border-radius: 16px; box-sizing: border-box; }
-.screen:fullscreen { border-radius: 0; min-height: 100vh; }
-.screenTitle { margin: 0; font-size: clamp(1.5rem, 4vw, 2.4rem); font-weight: 800; color: #010f44; overflow-wrap: anywhere; }
-.screenStore { margin: 0; color: #4a5568; font-size: clamp(1rem, 2.4vw, 1.3rem); font-weight: 600; }
-.screenQr { width: min(70vmin, 460px); height: auto; aspect-ratio: 1; image-rendering: pixelated; }
-.screenCall { margin: 0; font-size: clamp(1.1rem, 3vw, 1.6rem); font-weight: 800; color: #010f44; }
-.screenTimer { margin: 0; color: #8a95a8; font-variant-numeric: tabular-nums; }
-.screenTools { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-.stale { opacity: 0.25; }
+.codeBox { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+.codeStore { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #f5f6ff; color: #4a5468; font-size: 0.88rem; font-weight: 700; }
+.codeStore svg { color: #9ba8b8; }
+.digits { margin: 0; display: flex; justify-content: center; gap: 8px; }
+.digit { display: grid; place-items: center; width: clamp(40px, 12vw, 54px); height: clamp(52px, 15vw, 66px); border-radius: 14px; background: #fff8ee; border: 1.5px solid #f3d6a4; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: clamp(1.7rem, 8vw, 2.3rem); font-weight: 800; color: #010f44; font-variant-numeric: tabular-nums; }
+.digitGap { margin-left: 10px; }
+.digitsExpired .digit { background: #f4f5f8; border-color: #e3e7ef; color: #b4bccb; text-decoration: line-through; }
+.timer { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.meter { width: 100%; height: 8px; border-radius: 999px; background: #eef1f6; overflow: hidden; }
+.meter > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ef9e1b, #f5b23a); transition: width 1s linear; }
+.meterLow > span { background: #e5484d; }
+.timerText { margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: #637080; font-size: 0.9rem; }
+.timerText strong { color: #010f44; font-variant-numeric: tabular-nums; }
+.timerLow, .timerLow strong { color: #c0392b; }
+.howTo { width: 100%; box-sizing: border-box; margin: 0; padding: 12px 14px 12px 32px; border-radius: 14px; background: #f8f9ff; text-align: left; color: #4a5468; font-size: 0.88rem; line-height: 1.6; }
+.howTo strong { color: #010f44; }

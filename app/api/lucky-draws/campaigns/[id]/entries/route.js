@@ -50,6 +50,11 @@ export async function POST(request, { params }) {
       entryCode: result.entryCode,
       storeName: result.storeName,
       drawDate: result.drawDate,
+      campaignId: result.entry.campaignId,
+      customerName: result.entry.customerName,
+      storeCity: result.storeCity,
+      registeredAt: result.registeredAt,
+      billAmount: result.billAmount,
     });
     return ok({ entryNumber: result.entryNumber, entryCode: result.entryCode, totalEntries: result.totalEntries, storeName: result.storeName, confirmationSent, emailSent }, 201);
   } catch (err) {

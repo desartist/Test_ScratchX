@@ -6,15 +6,18 @@ import mongoose from 'mongoose';
  *
  *   kind 'store'   a staff member generated it for the printed QR at one store:
  *                  6 digits, 60 seconds, one customer. Bound to campaignId + storeId.
- *   kind 'mobile'  sent by SMS to the customer's mobile to prove the number is theirs:
- *                  6 digits, 5 minutes, limited attempts. Bound to campaignId + phone.
+ *   kind 'email'   sent to the customer's email to verify the entry (never by SMS):
+ *                  6 digits, 5 minutes, limited attempts. Bound to campaignId + phone + email.
  */
 const luckyDrawOtpSchema = new mongoose.Schema(
   {
-    kind: { type: String, enum: ['store', 'mobile'], required: true },
+    // 'mobile' is kept only so older documents still validate; new customer codes are 'email'.
+    kind: { type: String, enum: ['store', 'email', 'mobile'], required: true },
     campaignId: { type: mongoose.Schema.Types.ObjectId, ref: 'LuckyDrawCampaign', required: true },
     storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', default: null },
     phone: { type: String, default: null },
+    // The address an 'email' code was sent to; the code only works with this address.
+    email: { type: String, default: null },
     codeHash: { type: String, required: true },
     expiresAt: { type: Date, required: true },
     usedAt: { type: Date, default: null },

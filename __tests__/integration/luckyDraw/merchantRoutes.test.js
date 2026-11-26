@@ -154,6 +154,7 @@ describe('campaigns', () => {
     expect(res.status).toBe(200);
     const storeId = String(campaign.assignedStores[0].storeId);
     expect(data).toMatchObject({ storeId, storeName: 'Main Store', mode: 'staff_otp' });
+    expect(data).toMatchObject({ format: 'png' });
     expect(data.dataUrl).toMatch(/^data:image\/png;base64,/);
     const url = new URL(data.url);
     expect(url.pathname).toBe(`/lucky-draw/${campaign._id}`);

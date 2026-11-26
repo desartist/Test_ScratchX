@@ -1,0 +1,86 @@
+/* The Lucky Draw list card, from the "LD_listpage" design. */
+.card {
+  --ld-ink: #010f44;
+  --ld-muted: #7a8494;
+  --ld-purple: #4f3fbf;
+  background: #fff;
+  border: 1.5px solid #e6e7ef;
+  border-radius: 28px;
+  padding: 22px 22px 22px;
+  cursor: pointer;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+  font-family: var(--font-afacad), system-ui, sans-serif;
+}
+.card:hover { box-shadow: 0 8px 28px rgba(1, 15, 68, 0.08); border-color: #cfd1f5; transform: translateY(-2px); }
+.card:focus-visible { outline: none; border-color: var(--ld-purple); box-shadow: 0 0 0 3px rgba(79, 63, 191, 0.15); }
+
+/* ── Name, status, menu, dates ── */
+.cardHeader { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+.headerMain { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.titleRow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.name { margin: 0; font-size: 22px; font-weight: 800; color: var(--ld-ink); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+.dateRange { margin: 0; font-size: 16px; color: #6b7385; font-weight: 500; letter-spacing: 0.2px; }
+.dateDash { margin: 0 10px; }
+
+.status { flex: none; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 600; line-height: 1.4; white-space: nowrap; background: #eef0f6; color: #4b5468; }
+.status_open { background: #ddf6e4; color: #2f9e55; }
+.status_paused,
+.status_due,
+.status_live { background: #fff1dc; color: #b86e00; }
+.status_scheduled { background: #e8ebff; color: #3f4bc4; }
+.status_draft { background: #f0f1f4; color: #5b5f66; }
+.status_done { background: #eef0f6; color: #3d4766; }
+.status_cancelled { background: #fde8e8; color: #c0392b; }
+
+.menuWrap { flex-shrink: 0; margin: -2px -8px 0 0; }
+.menuButton { color: #6b7385; }
+.dropdown { min-width: 200px; border-radius: 14px; padding: 6px; box-shadow: 0 10px 30px rgba(1, 15, 68, 0.14); border: 1px solid #eceef4; }
+.dropdown .menuItem { gap: 12px; padding: 10px 12px; border: 0; border-radius: 10px; font-size: 15px; font-weight: 500; color: #3d4250; }
+.menuIcon { color: #5b6170; flex-shrink: 0; }
+
+/* ── Days left · stores · draw type ── */
+.metaRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.metaItem { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; color: #6b7385; font-weight: 500; white-space: nowrap; }
+.metaItem b { font-weight: 700; color: #3d4250; }
+.metaIcon { color: var(--ld-purple); flex-shrink: 0; }
+.ticketIcon { transform: rotate(-35deg); }
+
+/* ── Entry progress panel ── */
+.progress { background: #f4f5fa; border-radius: 22px; padding: 18px 18px 16px; display: flex; flex-direction: column; gap: 12px; }
+.progressHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 16px; color: #6b7385; font-weight: 500; }
+.progressValue { color: #6b7385; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.track { height: 10px; border-radius: 999px; background: #e1e3ec; overflow: hidden; }
+.fill { display: block; height: 100%; border-radius: inherit; background: var(--ld-purple); transition: width 0.4s ease; }
+.progressLeft { margin: 0; text-align: right; font-size: 16px; font-weight: 700; color: #4b5263; }
+.progressDone { color: #2f9e55; }
+.progressNote { margin: 0; font-size: 14px; color: #9aa1b0; }
+
+/* ── Winners · prize pool · draw date ── */
+.stats { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0 4px; }
+.stats > div { min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.stats dt { font-size: 15px; font-weight: 500; color: #6b7385; line-height: 1.2; }
+.stats dd { margin: 2px 0 0; display: inline-flex; align-items: center; gap: 7px; font-size: 17px; font-weight: 800; color: var(--ld-ink); white-space: nowrap; font-variant-numeric: tabular-nums; max-width: 100%; }
+.statIcon { color: var(--ld-purple); flex-shrink: 0; }
+
+@media (max-width: 480px) {
+  .card { padding: 20px 18px 20px; gap: 16px; border-radius: 24px; }
+  .name { font-size: 19px; }
+  .status { font-size: 13px; padding: 3px 10px; }
+  .dateRange { font-size: 15px; }
+  .metaRow { justify-content: space-between; gap: 6px 10px; }
+  .metaItem { font-size: 14.5px; gap: 6px; }
+  .progress { padding: 16px 16px 14px; border-radius: 20px; }
+  .progressHead, .progressLeft { font-size: 15px; }
+  .stats dt { font-size: 13.5px; }
+  .stats dd { font-size: 15px; gap: 5px; }
+}
+
+@media (max-width: 360px) {
+  .stats dd { font-size: 14px; }
+  .metaItem { font-size: 13.5px; }
+}

@@ -3,32 +3,17 @@
 import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import {
-  AlertCircle,
-  AlertTriangle,
-  ArrowLeft,
-  CalendarClock,
-  CheckCircle2,
-  KeyRound,
-  MapPin,
-  MessageSquareText,
-  QrCode,
-  Radio,
-  ShieldCheck,
-  Trophy,
-} from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, Megaphone, Store, Users } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
-import FieldError from "@/components/luckyDraw/FieldError";
-import SelectMenu from "@/components/luckyDraw/SelectMenu";
+import EntryReveal from "@/components/luckyDraw/EntryReveal";
 import { focusFirstError } from "@/components/luckyDraw/focusFirstError";
-import { drawIcon, levelIcon } from "@/components/luckyDraw/icons";
-import { api, formatDateTime } from "@/lib/luckyDraw/clientApi";
+import { levelIcon } from "@/components/luckyDraw/icons";
+import { api } from "@/lib/luckyDraw/clientApi";
 import { formatINR, formatNumber } from "@/lib/luckyDraw/calculator";
-import { DRAW_TYPE_LABEL, prizeLevelLabel, describeMinBill, formatDayTime } from "@/lib/luckyDraw/display";
-import { GENDER_OPTIONS, blankQrEntryForm, qrEntryBody, qrEntryFormErrors, qrFieldId } from "@/lib/luckyDraw/entryForm";
-import { clearAccess, maskMobile, qrTokenInfo, readSavedAccess, saveAccess } from "@/lib/luckyDraw/qrClient";
-import ui from "@/app/(dashboard)/lucky-draws/luckyDraws.module.css";
-import styles from "./page.module.css";
+import { formatDayTime } from "@/lib/luckyDraw/display";
+import { GENDER_OPTIONS, billAmountError, blankQrEntryForm, isEmail, qrEntryBody, qrEntryFormErrors, qrFieldId } from "@/lib/luckyDraw/entryForm";
+import { clearAccess, qrTokenInfo, readSavedAccess, saveAccess } from "@/lib/luckyDraw/qrClient";
+import s from "./entry.module.css";
 
 // Demo only: NEXT_PUBLIC_LUCKY_DRAW_DEMO_LOCATION="lat,lng" is used when the browser can't give a location
 // (e.g. a desktop with no location fix). Leave it unset everywhere else.
@@ -69,25 +54,23 @@ function getPosition() {
   });
 }
 
-function DrawDate({ drawDate, previousDrawDate, live = false }) {
-  if (!drawDate) return null;
-  return (
-    <p className={styles.drawDate}>
-      <CalendarClock size={18} aria-hidden="true" />
-      <span>
-        {live ? "Winners revealed live on" : "Draw planned for"} <strong>{formatDateTime(drawDate)}</strong>
-        {previousDrawDate && <span className={styles.wasDate}>Was {formatDateTime(previousDrawDate)}</span>}
-      </span>
-    </p>
-  );
-}
+const DEFAULT_HERO = "/lucky-draw/hero.webp";
+const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+const year = new Intl.DateTimeFormat("en-GB", { year: "numeric", timeZone: "Asia/Kolkata" });
+/** "24 Dec. 2026", as in the design. */
+const drawDay = (value) => (value ? `${dayMonth.format(new Date(value))}. ${year.format(new Date(value))}` : "—");
 
-const Req = () => <span className={ui.required} aria-hidden="true">*</span>;
-const Optional = () => <span className={ui.optional}> (optional)</span>;
-
-function ErrorBanner({ message }) {
+function Banner({ message, location }) {
+  if (location) {
+    return (
+      <div className={s.banner} role="alert">
+        <AlertCircle size={16} aria-hidden="true" />
+        <span><strong>{location.title}</strong>{location.body} {location.tip}</span>
+      </div>
+    );
+  }
   if (!message) return null;
-  return <p className={ui.submitError} role="alert"><AlertCircle size={16} aria-hidden="true" />{message}</p>;
+  return <p className={s.banner} role="alert"><AlertCircle size={16} aria-hidden="true" /><span>{message}</span></p>;
 }
 
 /** Why the entry form is not shown, in the customer's words. */
@@ -101,48 +84,13 @@ function closedMessage(campaign) {
   return "Entries aren’t open right now.";
 }
 
-/** The success screen. Registration is not a win, and says so. */
-function Registered({ entered, campaign, contactEmail }) {
-  const live = campaign.drawType === "live_online";
-  return (
-    <section className={`${ui.summaryCard} ${ui.resultCard}`} role="status" aria-labelledby="ld-entered">
-      <span className={ui.resultIcon}><CheckCircle2 size={28} aria-hidden="true" /></span>
-      <h2 className={ui.summaryName} id="ld-entered">Congratulations!</h2>
-      <p className={styles.successLead}>
-        Your entry has been successfully registered for <strong>{entered.campaignName}</strong>.
-      </p>
-      <div className={styles.entryId}>
-        <span>Your Lucky Draw Entry ID</span>
-        <strong>{entered.entryCode || `#${entered.entryNumber}`}</strong>
-        <span>Keep this entry ID for future reference.</span>
-      </div>
-      <dl className={`${ui.factGrid} ${styles.successFacts}`}>
-        <div><dt>Name</dt><dd>{entered.customerName}</dd></div>
-        <div><dt>Store</dt><dd>{[entered.storeName, entered.storeCity].filter(Boolean).join(", ")}</dd></div>
-        <div><dt>Registered</dt><dd>{formatDateTime(entered.registeredAt)}</dd></div>
-        <div><dt>{live ? "Winners revealed live" : "Draw date"}</dt><dd>{formatDateTime(entered.drawDate)}</dd></div>
-      </dl>
-      <p className={styles.successNote}>
-        Winners will be announced after the campaign closes{entered.drawDate ? `, on ${formatDateTime(entered.drawDate)}` : ""}. If you win, we will contact you by SMS at {maskMobile(entered.customerMobile)}
-        {contactEmail ? " and by email" : ""} with a claim code to collect your prize at the store.
-      </p>
-      <p className={styles.notAWin}>Registering does not mean you have won a prize.</p>
-      {(entered.confirmationSent || entered.emailSent) && (
-        <p className={ui.muted}>
-          We sent you a confirmation {entered.confirmationSent && entered.emailSent ? "SMS and email" : entered.confirmationSent ? "SMS" : "email"}.
-        </p>
-      )}
-    </section>
-  );
-}
-
 function EntryPage() {
   const { campaignId } = useParams();
   const [campaign, setCampaign] = useState(null);
   const [loadError, setLoadError] = useState("");
 
   // QR check: phase is loading | no_token | needs_code | verified | scan_again | closed
-  // undefined until the URL has been read (null = no token in the link).
+  // qrToken is undefined until the URL has been read (null = no token in the link).
   const [qrToken, setQrToken] = useState(undefined);
   const [phase, setPhase] = useState("loading");
   const [phaseMessage, setPhaseMessage] = useState("");
@@ -150,7 +98,7 @@ function EntryPage() {
   const [staffCode, setStaffCode] = useState("");
   const [staffCodeError, setStaffCodeError] = useState("");
 
-  // Details, then the SMS code.
+  // Details, then the code sent by email.
   const [step, setStep] = useState("details");
   const [form, setForm] = useState(blankQrEntryForm);
   const [errors, setErrors] = useState({});
@@ -165,12 +113,6 @@ function EntryPage() {
   const [locationError, setLocationError] = useState(null);
   const [entered, setEntered] = useState(null);
   const [already, setAlready] = useState(false);
-
-  const [statusMobile, setStatusMobile] = useState("");
-  const [statusMobileError, setStatusMobileError] = useState("");
-  const [status, setStatus] = useState(null);
-  const [statusError, setStatusError] = useState("");
-  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -220,7 +162,10 @@ function EntryPage() {
   }, [campaign, qrToken, phase, campaignId]);
 
   const qrInfo = qrTokenInfo(qrToken);
-  const scannedStore = campaign?.stores?.find((s) => String(s.storeId) === String(access?.store?.storeId || qrInfo?.storeId)) || access?.store || null;
+  const stores = campaign?.stores || [];
+  // The store this customer scanned at; with one store, that store.
+  const store =
+    stores.find((x) => String(x.storeId) === String(access?.store?.storeId || qrInfo?.storeId)) || access?.store || (stores.length === 1 ? stores[0] : null);
 
   function scanAgain(message) {
     clearAccess(campaignId);
@@ -262,11 +207,10 @@ function EntryPage() {
       saveAccess(campaignId, saved);
       setAccess(saved);
       setPhase("verified");
-      window.requestAnimationFrame(() => document.getElementById(qrFieldId("customerName"))?.focus());
     } catch (err) {
       if (err.code === "STAFF_OTP_REQUIRED" || err.code === "STAFF_OTP_INVALID" || err.status === 429) {
         setPhase("needs_code");
-        setStaffCodeError(err.message);
+        setStaffCodeError(err.code === "STAFF_OTP_REQUIRED" ? "" : err.message);
         window.requestAnimationFrame(() => document.getElementById("ld-staff-code")?.focus());
       } else if (!handleFlowError(err)) {
         setPhaseMessage(err.message);
@@ -296,25 +240,39 @@ function EntryPage() {
       return next;
     });
   };
-  const fieldClass = (key) => `${ui.input} ${errors[key] ? ui.inputError : ""}`;
+  // The CTA stays grey until the form is right, so a filled-in field that is wrong says why on leaving it.
+  const showFieldError = (key, message) => message && setErrors((e) => ({ ...e, [key]: message }));
   const customerFields = campaign?.customerFields || {};
+  const emailRequired = campaign?.emailOtpRequired === true;
+  // One entry per bill: the form asks for the bill amount; another bill means scanning the QR again.
+  const perBill = campaign?.entryRule === "one_per_bill";
+  const minBill = Number(campaign?.minBillAmount) || 0;
+  const inputClass = (key) => `${s.input} ${errors[key] ? s.inputError : ""}`;
+  // The button stays grey until everything needed is filled in, as in the design.
+  const ready =
+    form.customerName.trim().length >= 2 &&
+    /^\d{10}$/.test(form.customerMobile) &&
+    (emailRequired ? isEmail(form.customerEmail) : !form.customerEmail.trim() || isEmail(form.customerEmail)) &&
+    form.consent &&
+    (!perBill || !billAmountError(form.billAmount, minBill)) &&
+    (customerFields.gender !== "required" || !!form.gender) &&
+    (customerFields.dateOfBirth !== "required" || !!form.dateOfBirth);
 
   async function participate(code) {
     const position = campaign.requiresLocation ? await getPosition() : {};
     const result = await api("/api/customer/lucky-draw/participate", {
       method: "POST",
-      body: { campaignId, accessToken: access.accessToken, ...qrEntryBody(form, { customerFields }), ...(code ? { otp: code } : {}), ...position },
+      body: { campaignId, accessToken: access.accessToken, ...qrEntryBody(form, { customerFields, perBill }), ...(code ? { otp: code } : {}), ...position },
     });
     clearAccess(campaignId);
     setEntered({ ...result, customerMobile: form.customerMobile });
-    setStatusMobile(form.customerMobile);
     window.scrollTo?.({ top: 0, behavior: "smooth" });
   }
 
   async function sendCode() {
     const sent = await api("/api/customer/lucky-draw/otp", {
       method: "POST",
-      body: { campaignId, accessToken: access.accessToken, customerMobile: form.customerMobile },
+      body: { campaignId, accessToken: access.accessToken, customerMobile: form.customerMobile, customerEmail: form.customerEmail.trim() },
     });
     setOtpSentTo(sent.sentTo);
     setResendAt(Date.now() + sent.resendInSeconds * 1000);
@@ -325,7 +283,7 @@ function EntryPage() {
     event.preventDefault();
     setError("");
     setLocationError(null);
-    const found = qrEntryFormErrors(form, { customerFields });
+    const found = qrEntryFormErrors(form, { customerFields, emailRequired, perBill, minBillAmount: minBill });
     setErrors(found);
     if (Object.keys(found).length) {
       window.requestAnimationFrame(() => focusFirstError(found, qrFieldId));
@@ -333,7 +291,7 @@ function EntryPage() {
     }
     setBusy(true);
     try {
-      if (campaign.mobileOtpRequired) {
+      if (emailRequired) {
         await sendCode();
         setOtp("");
         setOtpError("");
@@ -355,7 +313,7 @@ function EntryPage() {
     setError("");
     setLocationError(null);
     if (!/^\d{6}$/.test(otp)) {
-      setOtpError("Enter the 6-digit code we sent by SMS.");
+      setOtpError("Enter the 6-digit code we sent to your email.");
       document.getElementById("ld-otp")?.focus();
       return;
     }
@@ -386,95 +344,65 @@ function EntryPage() {
     }
   }
 
-  async function checkStatus(event) {
-    event.preventDefault();
-    setStatusError("");
-    setStatus(null);
-    if (!/^[0-9]{10}$/.test(statusMobile)) {
-      setStatusMobileError(statusMobile ? "Enter a 10-digit number." : "Enter your mobile number.");
-      document.getElementById("ld-status-mobile")?.focus();
-      return;
-    }
-    setStatusMobileError("");
-    setChecking(true);
-    try {
-      setStatus(await api("/api/customer/lucky-draw/status", { method: "POST", body: { campaignId, customerMobile: statusMobile } }));
-    } catch (err) {
-      setStatusError(err.message);
-    } finally {
-      setChecking(false);
-    }
-  }
-
   if (loadError) {
     return (
-      <div className={styles.page}>
-        <div className={styles.card}>
-          <section className={ui.summaryCard}>
-            <h1 className={styles.title}>We couldn&rsquo;t open this Lucky Draw</h1>
-            <ErrorBanner message={loadError} />
-            <p className={ui.muted}>Scan the store&rsquo;s QR code again, or ask the staff.</p>
-          </section>
+      <div className={s.page}>
+        <div className={s.sheet} style={{ marginTop: 0, paddingTop: 32 }}>
+          <h1 className={s.title}>We couldn&rsquo;t open this Lucky Draw</h1>
+          <div style={{ marginTop: 16 }}><Banner message={loadError} /></div>
+          <p className={s.lead}>Scan the store&rsquo;s QR code again, or ask the staff.</p>
         </div>
       </div>
     );
   }
+  // A new entry: the campaign scratch card, then the confirmation with the Entry ID.
+  if (entered) return <EntryReveal entered={entered} />;
   if (!campaign) {
     return (
-      <div className={styles.page}>
-        <div className={styles.card}><p className={ui.loading}>Loading…</p></div>
+      <div className={s.page}>
+        <div className={s.sheet} style={{ marginTop: 0, paddingTop: 32 }}><p className={s.loading}>Loading…</p></div>
       </div>
     );
   }
 
-  const live = campaign.drawType === "live_online";
-  const TypeIcon = drawIcon(campaign.drawType);
-  const winners = campaign.prizes.reduce((sum, p) => sum + (p.quantity || 1), 0);
+  const totalWinners = campaign.prizes.reduce((sum, p) => sum + (p.quantity || 1), 0);
   const termsHref = `/lucky-draw/${campaignId}/terms`;
   const resendIn = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const place = store ? [store.city, store.state].filter(Boolean).join(", ") : stores.map((x) => x.city).filter(Boolean).filter((c, i, a) => a.indexOf(c) === i).join(", ");
 
   let main;
-  if (entered) {
-    main = <Registered entered={entered} campaign={campaign} contactEmail={!!form.customerEmail.trim()} />;
-  } else if (already) {
+  if (already) {
     main = (
-      <section className={`${ui.summaryCard} ${ui.resultCard}`} role="status" aria-labelledby="ld-already">
-        <span className={ui.resultIcon}><CheckCircle2 size={28} aria-hidden="true" /></span>
-        <h2 className={ui.summaryName} id="ld-already">You&rsquo;re already registered</h2>
-        <p className={styles.successLead}>You have already registered for this Lucky Draw. Your entry is already confirmed.</p>
-        <p className={ui.muted}>Each mobile number can enter once. Use &ldquo;Check my entries&rdquo; below to see your entry.</p>
+      <section className={s.success} role="status" aria-labelledby="ld-already">
+        <span className={s.successIcon}><CheckCircle2 size={28} aria-hidden="true" /></span>
+        <h2 className={s.successTitle} id="ld-already">You&rsquo;re already registered</h2>
+        <p className={s.successText}>You have already registered for this Lucky Draw. Your entry is already confirmed.</p>
       </section>
     );
-  } else if (!campaign.takesQrEntries) {
-    main = <p className={ui.notice}><AlertTriangle size={16} aria-hidden="true" /><span>This draw isn&rsquo;t taking entries by QR code. Ask at the store.</span></p>;
-  } else if (phase === "closed" || !campaign.isOpen) {
-    main = <p className={ui.notice}><AlertTriangle size={16} aria-hidden="true" /><span>{phaseMessage || closedMessage(campaign)}</span></p>;
+  } else if (!campaign.takesQrEntries || phase === "closed" || !campaign.isOpen) {
+    main = <p className={s.notice}><AlertTriangle size={16} aria-hidden="true" /><span>{phaseMessage || closedMessage(campaign)}</span></p>;
   } else if (phase === "loading" || (phase === "verified" && !access)) {
-    main = <p className={ui.loading}>Checking the QR code…</p>;
+    main = <p className={s.loading}>Checking the QR code…</p>;
   } else if (phase === "no_token" || phase === "scan_again") {
     main = (
-      <section className={ui.summaryCard} aria-labelledby="ld-scan-title">
-        <span className={styles.stepIcon}><QrCode size={22} aria-hidden="true" /></span>
-        <h2 className={ui.listTitle} id="ld-scan-title">Scan the QR code at the store</h2>
-        {phase === "scan_again" ? <ErrorBanner message={phaseMessage} /> : null}
-        <p className={ui.muted} style={{ margin: 0 }}>
-          To enter, scan the Lucky Draw QR code at one of the participating stores: the printed code at the counter, or the code on the store&rsquo;s screen.
+      <>
+        <h2 className={s.sectionTitle}>Scan to Enter</h2>
+        {phase === "scan_again" && <Banner message={phaseMessage} />}
+        <p className={s.lead} style={{ marginTop: 0 }}>
+          To register, scan the Lucky Draw QR code at the store: the printed code at the counter, or the code on the store&rsquo;s screen.
         </p>
-      </section>
+      </>
     );
   } else if (phase === "needs_code") {
     main = (
-      <form className={ui.summaryCard} onSubmit={submitStaffCode} noValidate aria-labelledby="ld-code-title">
-        <span className={styles.stepIcon}><KeyRound size={22} aria-hidden="true" /></span>
-        <h2 className={ui.listTitle} id="ld-code-title">Enter the store code</h2>
-        <p className={ui.muted} style={{ margin: 0 }}>
-          Ask the staff{scannedStore ? ` at ${scannedStore.storeName}` : ""} for a 6-digit code. It works once, for one minute.
-        </p>
-        <div className={ui.field}>
-          <label className={ui.label} htmlFor="ld-staff-code">Store code<Req /></label>
+      <form className={s.form} onSubmit={submitStaffCode} noValidate aria-labelledby="ld-code-title">
+        <h2 className={s.sectionTitle} id="ld-code-title">Enter Store Code</h2>
+        <p className={s.lead}>Ask the staff{store ? ` at ${store.storeName}` : ""} for a 6-digit code. It works once, for one minute.</p>
+        <div className={s.field}>
+          <label className={s.label} htmlFor="ld-staff-code">Store Code</label>
           <input
             id="ld-staff-code"
-            className={`${ui.input} ${styles.codeInput} ${staffCodeError ? ui.inputError : ""}`}
+            className={`${s.input} ${s.codeInput} ${staffCodeError ? s.inputError : ""}`}
             inputMode="numeric"
             autoComplete="off"
             maxLength={6}
@@ -485,31 +413,23 @@ function EntryPage() {
               setStaffCodeError("");
             }}
             aria-invalid={!!staffCodeError}
-            aria-describedby={staffCodeError ? "ld-staff-code-error" : undefined}
           />
-          <FieldError id="ld-staff-code-error" message={staffCodeError} />
+          {staffCodeError && <p className={s.error} role="alert">{staffCodeError}</p>}
         </div>
-        <button type="submit" className={`${ui.primaryButton} ${styles.block}`} disabled={busy}>{busy ? "Checking…" : "Continue"}</button>
+        <button type="submit" className={s.cta} disabled={busy || staffCode.length !== 6}>{busy ? "Checking…" : "Continue"}</button>
       </form>
     );
   } else if (step === "otp") {
     main = (
-      <form className={ui.summaryCard} onSubmit={submitOtp} noValidate aria-labelledby="ld-otp-title">
-        <span className={styles.stepIcon}><MessageSquareText size={22} aria-hidden="true" /></span>
-        <h2 className={ui.listTitle} id="ld-otp-title">Verify your mobile number</h2>
-        <p className={ui.muted} style={{ margin: 0 }}>We sent a 6-digit code by SMS to {otpSentTo || maskMobile(form.customerMobile)}.</p>
-        <ErrorBanner message={error} />
-        {locationError && (
-          <div className={`${ui.submitError} ${styles.locationError}`} role="alert">
-            <AlertCircle size={16} aria-hidden="true" />
-            <span><strong>{locationError.title}</strong><span>{locationError.body}</span><span>{locationError.tip}</span></span>
-          </div>
-        )}
-        <div className={ui.field}>
-          <label className={ui.label} htmlFor="ld-otp">SMS code<Req /></label>
+      <form className={s.form} onSubmit={submitOtp} noValidate aria-labelledby="ld-otp-title">
+        <h2 className={s.sectionTitle} id="ld-otp-title">Verify Your Email</h2>
+        <p className={s.lead}>We sent a 6-digit code to {otpSentTo || form.customerEmail}. Check your inbox (and spam).</p>
+        <Banner message={error} location={locationError} />
+        <div className={s.field}>
+          <label className={s.label} htmlFor="ld-otp">Verification Code</label>
           <input
             id="ld-otp"
-            className={`${ui.input} ${styles.codeInput} ${otpError ? ui.inputError : ""}`}
+            className={`${s.input} ${s.codeInput} ${otpError ? s.inputError : ""}`}
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={6}
@@ -521,14 +441,14 @@ function EntryPage() {
             }}
             aria-invalid={!!otpError}
           />
-          <FieldError message={otpError} />
+          {otpError && <p className={s.error} role="alert">{otpError}</p>}
         </div>
-        <button type="submit" className={`${ui.primaryButton} ${styles.block}`} disabled={busy}>{busy ? "Registering…" : "Confirm my entry"}</button>
-        <div className={styles.otpLinks}>
-          <button type="button" className={styles.linkButton} onClick={() => setStep("details")} disabled={busy}>
-            <ArrowLeft size={14} aria-hidden="true" />Change number
+        <button type="submit" className={s.cta} disabled={busy || otp.length !== 6}>{busy ? "Registering…" : "Confirm My Entry"}</button>
+        <div className={s.links}>
+          <button type="button" className={s.link} onClick={() => setStep("details")} disabled={busy}>
+            <ArrowLeft size={14} aria-hidden="true" />Change details
           </button>
-          <button type="button" className={styles.linkButton} onClick={resend} disabled={busy || resendIn > 0}>
+          <button type="button" className={s.link} onClick={resend} disabled={busy || resendIn > 0}>
             {resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
           </button>
         </div>
@@ -536,178 +456,168 @@ function EntryPage() {
     );
   } else {
     main = (
-      <form id="enter" className={`${ui.summaryCard} ${styles.anchor}`} onSubmit={submitDetails} noValidate aria-labelledby="ld-enter-title">
-        <h2 className={ui.listTitle} id="ld-enter-title">Register for the draw</h2>
-        {scannedStore && (
-          <p className={styles.verified}><ShieldCheck size={16} aria-hidden="true" /><span>QR checked at <strong>{scannedStore.storeName}</strong></span></p>
-        )}
-        <ErrorBanner message={error} />
-        {locationError && (
-          <div className={`${ui.submitError} ${styles.locationError}`} role="alert">
-            <AlertCircle size={16} aria-hidden="true" />
-            <span><strong>{locationError.title}</strong><span>{locationError.body}</span><span>{locationError.tip}</span></span>
+      <form id="enter" className={s.form} onSubmit={submitDetails} noValidate aria-labelledby="ld-enter-title">
+        <h2 className={s.sectionTitle} id="ld-enter-title">Register Your Entry</h2>
+        <Banner message={error} location={locationError} />
+        <div className={s.field}>
+          <label className={s.label} htmlFor={qrFieldId("customerName")}>Full Name</label>
+          <input id={qrFieldId("customerName")} className={inputClass("customerName")} value={form.customerName} onChange={(e) => set("customerName", e.target.value)} maxLength={80} autoComplete="name" placeholder="Your full name" aria-invalid={!!errors.customerName} />
+          {errors.customerName && <p className={s.error} role="alert">{errors.customerName}</p>}
+        </div>
+        <div className={s.field}>
+          <label className={s.label} htmlFor={qrFieldId("customerMobile")}>WhatsApp Number</label>
+          <div className={`${s.phone} ${errors.customerMobile ? s.inputError : ""}`}>
+            <span className={s.dial}>
+              <select aria-label="Country code" defaultValue="+91">
+                <option value="+91">+91</option>
+              </select>
+              <ChevronDown size={14} aria-hidden="true" />
+            </span>
+            <input id={qrFieldId("customerMobile")} type="tel" inputMode="numeric" maxLength={10} placeholder="Your phone number" value={form.customerMobile} onChange={(e) => set("customerMobile", e.target.value.replace(/\D/g, ""))} autoComplete="tel-national" aria-invalid={!!errors.customerMobile} />
+          </div>
+          {errors.customerMobile && <p className={s.error} role="alert">{errors.customerMobile}</p>}
+        </div>
+        <div className={s.field}>
+          <label className={s.label} htmlFor={qrFieldId("customerEmail")}>Email</label>
+          <input id={qrFieldId("customerEmail")} className={inputClass("customerEmail")} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} placeholder="your@email.com" value={form.customerEmail} onChange={(e) => set("customerEmail", e.target.value)} aria-invalid={!!errors.customerEmail} />
+          {errors.customerEmail && <p className={s.error} role="alert">{errors.customerEmail}</p>}
+        </div>
+        {perBill && (
+          <div className={s.field}>
+            <label className={s.label} htmlFor={qrFieldId("billAmount")}>Bill Amount</label>
+            <div className={`${s.phone} ${errors.billAmount ? s.inputError : ""}`}>
+              <span className={s.dial} aria-hidden="true">₹</span>
+              <input
+                id={qrFieldId("billAmount")}
+                inputMode="decimal"
+                autoComplete="off"
+                maxLength={10}
+                placeholder="Amount on your bill"
+                value={form.billAmount}
+                onChange={(e) => set("billAmount", e.target.value.replace(/[^\d.]/g, ""))}
+                onBlur={() => form.billAmount && showFieldError("billAmount", billAmountError(form.billAmount, minBill))}
+                aria-invalid={!!errors.billAmount}
+                aria-describedby="ld-bill-hint"
+              />
+            </div>
+            {errors.billAmount ? (
+              <p className={s.error} role="alert">{errors.billAmount}</p>
+            ) : (
+              <p className={s.hint} id="ld-bill-hint">
+                Each bill is one entry{minBill > 0 ? ` (bills of ₹${minBill.toLocaleString("en-IN")} or more)` : ""}. Shop again? Scan the store QR with your new bill.
+              </p>
+            )}
           </div>
         )}
-        <div className={ui.field}>
-          <label className={ui.label} htmlFor={qrFieldId("customerName")}>Full name<Req /></label>
-          <input id={qrFieldId("customerName")} className={fieldClass("customerName")} value={form.customerName} onChange={(e) => set("customerName", e.target.value)} maxLength={80} autoComplete="name" aria-invalid={!!errors.customerName} />
-          <FieldError message={errors.customerName} />
-        </div>
-        <div className={ui.field}>
-          <label className={ui.label} htmlFor={qrFieldId("customerMobile")}>Mobile number<Req /></label>
-          <div className={styles.phoneRow}>
-            <span className={styles.countryCode} aria-hidden="true">+91</span>
-            <input id={qrFieldId("customerMobile")} className={fieldClass("customerMobile")} type="tel" inputMode="numeric" maxLength={10} placeholder="10 digits" value={form.customerMobile} onChange={(e) => set("customerMobile", e.target.value.replace(/\D/g, ""))} autoComplete="tel-national" aria-invalid={!!errors.customerMobile} aria-describedby="ld-mobile-hint" />
-          </div>
-          <p className={ui.hint} id="ld-mobile-hint" style={{ margin: 0 }}>
-            {campaign.mobileOtpRequired ? "We’ll send a code by SMS to confirm it’s yours." : "Indian mobile number."}
-          </p>
-          <FieldError message={errors.customerMobile} />
-        </div>
-        <div className={ui.field}>
-          <label className={ui.label} htmlFor={qrFieldId("customerEmail")}>Email<Optional /></label>
-          <input id={qrFieldId("customerEmail")} className={fieldClass("customerEmail")} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} placeholder="name@example.com" value={form.customerEmail} onChange={(e) => set("customerEmail", e.target.value)} aria-invalid={!!errors.customerEmail} />
-          <FieldError message={errors.customerEmail} />
-        </div>
         {customerFields.gender && customerFields.gender !== "off" && (
-          <div className={ui.field}>
-            <label className={ui.label} htmlFor={qrFieldId("gender")}>Gender{customerFields.gender === "required" ? <Req /> : <Optional />}</label>
-            <SelectMenu id={qrFieldId("gender")} value={form.gender} placeholder="Choose" options={GENDER_OPTIONS} invalid={!!errors.gender} onChange={(value) => set("gender", value)} />
-            <FieldError message={errors.gender} />
+          <div className={s.field}>
+            <label className={s.label} htmlFor={qrFieldId("gender")}>Gender{customerFields.gender === "required" ? "" : " (optional)"}</label>
+            <select id={qrFieldId("gender")} className={inputClass("gender")} value={form.gender} onChange={(e) => set("gender", e.target.value)} aria-invalid={!!errors.gender}>
+              <option value="">Choose</option>
+              {GENDER_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+            {errors.gender && <p className={s.error} role="alert">{errors.gender}</p>}
           </div>
         )}
         {customerFields.dateOfBirth && customerFields.dateOfBirth !== "off" && (
-          <div className={ui.field}>
-            <label className={ui.label} htmlFor={qrFieldId("dateOfBirth")}>Date of birth{customerFields.dateOfBirth === "required" ? <Req /> : <Optional />}</label>
-            <input id={qrFieldId("dateOfBirth")} className={fieldClass("dateOfBirth")} type="date" max={new Date().toISOString().slice(0, 10)} value={form.dateOfBirth} onChange={(e) => set("dateOfBirth", e.target.value)} autoComplete="bday" aria-invalid={!!errors.dateOfBirth} />
-            <FieldError message={errors.dateOfBirth} />
+          <div className={s.field}>
+            <label className={s.label} htmlFor={qrFieldId("dateOfBirth")}>Date of Birth{customerFields.dateOfBirth === "required" ? "" : " (optional)"}</label>
+            <input id={qrFieldId("dateOfBirth")} className={inputClass("dateOfBirth")} type="date" max={new Date().toISOString().slice(0, 10)} value={form.dateOfBirth} onChange={(e) => set("dateOfBirth", e.target.value)} autoComplete="bday" aria-invalid={!!errors.dateOfBirth} />
+            {errors.dateOfBirth && <p className={s.error} role="alert">{errors.dateOfBirth}</p>}
           </div>
         )}
-        <div className={ui.publishCheck}>
-          <label id={qrFieldId("consent")} tabIndex={-1} className={`${ui.plainCheck} ${errors.consent ? ui.plainCheckError : ""}`}>
-            <input type="checkbox" checked={form.consent} onChange={(e) => set("consent", e.target.checked)} aria-invalid={!!errors.consent} />
-            <span>
-              I agree to the <Link className={styles.inlineLink} href={termsHref} target="_blank" rel="noopener">participation terms</Link>, and to my details being used to run this draw and contact me about my entry.<Req />
-            </span>
-          </label>
-          <FieldError message={errors.consent} />
-          <label className={ui.plainCheck}>
-            <input type="checkbox" checked={form.marketingConsent} onChange={(e) => set("marketingConsent", e.target.checked)} />
-            <span>Send me offers and updates from this store by SMS and email. (Optional; you can enter without this.)</span>
-          </label>
-        </div>
-        <p className={styles.legal}>
-          See how we use your details in the <Link href={`${termsHref}#privacy`} target="_blank" rel="noopener">privacy notice</Link>.
-        </p>
-        <button type="submit" className={`${ui.primaryButton} ${styles.block}`} disabled={busy}>
-          {busy ? (campaign.mobileOtpRequired ? "Sending code…" : "Registering…") : campaign.mobileOtpRequired ? "Send verification code" : "Register"}
+        <label id={qrFieldId("consent")} className={`${s.consent} ${errors.consent ? s.consentError : ""}`}>
+          <input type="checkbox" checked={form.consent} onChange={(e) => set("consent", e.target.checked)} aria-invalid={!!errors.consent} />
+          <span className={s.box} aria-hidden="true">{form.consent && <Check size={14} strokeWidth={3} />}</span>
+          <span>
+            I agree to the Lucky Draw <Link href={termsHref} target="_blank" rel="noopener">participation terms</Link> and use of my details to manage this entry.
+          </span>
+        </label>
+        <button type="submit" className={s.cta} disabled={busy || !ready}>
+          {busy ? (emailRequired ? "Sending Code…" : "Registering…") : emailRequired ? "Send Verification Code" : "Register"}
         </button>
-        {campaign.requiresLocation && <p className={ui.hint} style={{ textAlign: "center", margin: 0 }}>We&rsquo;ll also check your location to confirm you&rsquo;re at the store.</p>}
+        {emailRequired && <p className={s.ctaNote}>You&rsquo;ll receive a 6-digit code by Email.</p>}
       </form>
     );
   }
 
   return (
-    <div className={styles.page}>
-      <div className={styles.card}>
-        <section className={ui.summaryCard} aria-labelledby="ld-draw-name">
-          {campaign.bannerUrl && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className={styles.banner} src={campaign.bannerUrl} alt="" />
-          )}
-          <div className={ui.summaryTitle}>
-            <h1 className={styles.title} id="ld-draw-name">{campaign.name}</h1>
-            <span className={ui.typeChip}><TypeIcon size={14} aria-hidden="true" />{DRAW_TYPE_LABEL[campaign.drawType]}</span>
-          </div>
-          {scannedStore && (
-            <p className={styles.storeLine}><MapPin size={16} aria-hidden="true" /><span>{scannedStore.storeName}{scannedStore.city ? `, ${scannedStore.city}` : ""}</span></p>
-          )}
-          {campaign.description && <p className={styles.description}>{campaign.description}</p>}
-          <DrawDate drawDate={campaign.drawDate} previousDrawDate={campaign.previousDrawDate} live={live} />
-          {!entered && campaign.isOpen && <p className={styles.dateNote}>Entries close {formatDateTime(campaign.endDate)}. {campaign.notice}</p>}
-        </section>
+    <div className={s.page}>
+      {campaign.bannerUrl ? (
+        // The owner's banner (New lucky draw → Basics), shown whole whatever its shape: the picture
+        // itself in the middle, over a soft blurred copy that fills the sides.
+        <div className={`${s.hero} ${s.heroCustom}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className={s.heroBackdrop} src={campaign.bannerUrl} alt="" aria-hidden="true" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className={s.heroImage} src={campaign.bannerUrl} alt={campaign.name} />
+        </div>
+      ) : (
+        <div className={s.hero}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={DEFAULT_HERO} alt="" />
+        </div>
+      )}
+      <main className={s.sheet}>
+        <div className={s.storeCard}>
+          <span className={s.storeIcon}><Store size={20} aria-hidden="true" /></span>
+          <span>
+            <strong className={s.storeName}>{store ? store.storeName : stores.length > 1 ? `${stores.length} participating stores` : "Lucky Draw"}</strong>
+            {place && <span className={s.storePlace}>{place}</span>}
+          </span>
+        </div>
 
-        {main}
-
-        <section aria-labelledby="ld-prizes-title">
-          <div className={ui.listHead}>
-            <h2 className={ui.listTitle} id="ld-prizes-title">Prizes</h2>
-            <span className={ui.listCount}>{formatNumber(winners)} winner{winners === 1 ? "" : "s"}</span>
+        <h1 className={s.title}>{campaign.name}</h1>
+        <div className={s.stats}>
+          <div className={s.stat}>
+            <span className={s.statIcon}><Users size={16} aria-hidden="true" /></span>
+            <span className={s.statText}>
+              <span className={s.statLabel}>Total</span>
+              <strong className={s.statValue}>{formatNumber(totalWinners)} Winner{totalWinners === 1 ? "" : "s"}</strong>
+            </span>
           </div>
-          <ul className={ui.rowList}>
+          <span className={s.statDivider} aria-hidden="true" />
+          <div className={s.stat}>
+            <span className={s.statIcon}><Megaphone size={16} aria-hidden="true" /></span>
+            <span className={s.statText}>
+              <span className={s.statLabel}>Draw Date</span>
+              <strong className={s.statValue}>{drawDay(campaign.revealDate || campaign.drawDate)}</strong>
+            </span>
+          </div>
+        </div>
+
+        <section className={s.section}>{main}</section>
+
+        <section className={`${s.section} ${s.prizeSection}`} aria-labelledby="ld-prizes-title">
+          <h2 className={s.sectionTitle} id="ld-prizes-title">Win Exciting Prizes</h2>
+          <ul className={s.prizes}>
             {campaign.prizes.map((prize) => {
               const Icon = levelIcon(prize.rank);
+              const quantity = prize.quantity || 1;
               return (
-                <li key={prize.rank} className={ui.row}>
-                  {prize.imageUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img className={ui.rowIcon} src={prize.imageUrl} alt={prize.prizeDescription} />
-                  ) : (
-                    <span className={ui.rowIcon}><Icon size={20} aria-hidden="true" /></span>
-                  )}
-                  <span className={ui.rowMain}>
-                    <strong>{prize.prizeDescription}</strong>
-                    <span>{prize.level}</span>
+                <li key={prize.rank} className={s.prize}>
+                  <span className={s.prizeImage}>
+                    {prize.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={prize.imageUrl} alt={prize.prizeDescription} />
+                    ) : (
+                      <Icon size={20} aria-hidden="true" />
+                    )}
                   </span>
-                  <span className={ui.rowSide}>
-                    <strong>{prize.prizeValue ? formatINR(prize.prizeValue) : "—"}</strong>
-                    <span>{prize.quantity > 1 ? `${formatNumber(prize.quantity)} winners` : "1 winner"}</span>
+                  <span>
+                    <strong className={s.prizeName}>{prize.prizeDescription}</strong>
+                    <span className={s.prizeLevel}>{prize.level}</span>
+                  </span>
+                  <span className={s.prizeSide}>
+                    <strong className={s.prizeValue}>{prize.prizeValue ? formatINR(prize.prizeValue) : "—"}</strong>
+                    <span className={s.prizeCount}>{formatNumber(quantity)} winner{quantity === 1 ? "" : "s"}</span>
                   </span>
                 </li>
               );
             })}
           </ul>
         </section>
-
-        <section className={ui.summaryCard} aria-label="Dates and how to enter">
-          <dl className={ui.factGrid} style={{ borderTop: 0, paddingTop: 0 }}>
-            <div><dt>Entries open</dt><dd>{formatDayTime(campaign.startDate)}</dd></div>
-            <div><dt>Entries close</dt><dd>{formatDayTime(campaign.endDate)}</dd></div>
-            <div><dt>{live ? "Winners revealed live" : "Draw date"}</dt><dd>{formatDayTime(campaign.revealDate || campaign.drawDate)}</dd></div>
-            <div><dt>Stores</dt><dd>{campaign.stores.map((s) => s.storeName).join(", ") || "—"}</dd></div>
-          </dl>
-          <p className={styles.howTo}>
-            {campaign.entryRule === "one_per_bill" ? `${describeMinBill(campaign.minBillAmount)}.` : "One entry per mobile number."}{" "}
-            {!campaign.takesQrEntries ? "Ask the staff to add it when you pay." : "Scan the QR code at a participating store to enter."}
-          </p>
-          <p className={styles.legal}>
-            <Link href={termsHref}>Participation terms</Link> · <Link href={`${termsHref}#privacy`}>Privacy notice</Link>
-          </p>
-          <Link className={`${ui.secondaryButton} ${styles.block}`} href={`/lucky-draw/${campaignId}/reveal`}>
-            {live ? <Radio size={16} aria-hidden="true" /> : <Trophy size={16} aria-hidden="true" />}
-            {live ? "Watch the live reveal" : "See the winners"}
-          </Link>
-        </section>
-
-        <form className={ui.summaryCard} onSubmit={checkStatus} noValidate aria-labelledby="ld-check-title">
-          <h2 className={ui.listTitle} id="ld-check-title">Check my entries</h2>
-          <div className={ui.field}>
-            <label className={ui.label} htmlFor="ld-status-mobile">Mobile number</label>
-            <input id="ld-status-mobile" className={`${ui.input} ${statusMobileError ? ui.inputError : ""}`} type="tel" inputMode="numeric" maxLength={10} placeholder="10 digits" value={statusMobile} onChange={(e) => { setStatusMobile(e.target.value.replace(/\D/g, "")); setStatusMobileError(""); }} aria-invalid={!!statusMobileError} />
-            <FieldError message={statusMobileError} />
-          </div>
-          <button type="submit" className={`${ui.secondaryButton} ${styles.block}`} disabled={checking}>{checking ? "Checking…" : "Show my entries"}</button>
-          <ErrorBanner message={statusError} />
-          {status && (
-            <div role="status" className={styles.result}>
-              <p className={styles.resultLine}>
-                {status.totalEntries === 0 ? "No entry for this number yet." : <><strong>{status.totalEntries}</strong> {status.totalEntries === 1 ? "entry" : "entries"} in this draw.</>}
-              </p>
-              <DrawDate drawDate={status.drawDate} previousDrawDate={status.previousDrawDate} live={live} />
-              {status.wins.map((win, i) => (
-                <p key={i} className={styles.win}>
-                  <Trophy size={16} aria-hidden="true" />
-                  <span>You won the {prizeLevelLabel(win.rank).toLowerCase()}: {win.prizeDescription}. {win.status === "redeemed" ? "Collected." : win.status === "expired" ? "Claim period ended." : `Show your code at the store by ${formatDateTime(win.expiresAt)}.`}</span>
-                </p>
-              ))}
-              {status.revealInProgress && <p className={styles.resultLine}>Winners are being revealed live.</p>}
-              {status.campaignStatus === "ended" && !status.revealInProgress && status.totalEntries > 0 && status.wins.length === 0 && (
-                <p className={styles.resultLine}>No prize this time.</p>
-              )}
-            </div>
-          )}
-        </form>
-      </div>
+      </main>
     </div>
   );
 }

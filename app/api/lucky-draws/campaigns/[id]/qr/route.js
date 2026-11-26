@@ -1,4 +1,4 @@
-import qrcode from 'qrcode';
+import { brandedQrImage } from '@/lib/luckyDraw/brandedQr';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { ok, errorResponse, requireMerchant } from '@/lib/luckyDraw/http';
 import { getOwnedCampaign } from '@/lib/services/luckyDraw/campaignService';
@@ -31,8 +31,9 @@ export async function GET(request, { params }) {
     }
 
     const url = printedQrUrl(requestUrl.origin, campaign._id, store.storeId);
-    const dataUrl = await qrcode.toDataURL(url, { width: 512, margin: 2 });
-    return ok({ url, dataUrl, storeId: String(store.storeId), storeName: store.storeName, mode: 'staff_otp' });
+    // ScratchX-branded (navy, orange eyes, logo in the middle), as a PNG for printing.
+    const { dataUrl, format } = await brandedQrImage(url, { size: 1024 });
+    return ok({ url, dataUrl, format, storeId: String(store.storeId), storeName: store.storeName, mode: 'staff_otp' });
   } catch (err) {
     return errorResponse(err);
   }

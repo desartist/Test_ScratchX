@@ -3,7 +3,7 @@ jest.mock('@/lib/subscriptionAccessGuard', () => ({ checkPlanAccess: jest.fn() }
 import { checkPlanAccess } from '@/lib/subscriptionAccessGuard';
 import Store from '@/models/storeModel';
 import LuckyDraw from '@/models/luckyDrawModel';
-import { createCampaign, setCampaignStatus, listCampaigns, getCampaignDetail } from '@/lib/services/luckyDraw/campaignService';
+import { createCampaign, setCampaignStatus, listCampaigns, getCampaignDetail, updateCampaign } from '@/lib/services/luckyDraw/campaignService';
 import LuckyDrawWinner from '@/models/luckyDrawWinnerModel';
 import * as fixtures from '../../helpers/luckyDrawFixtures';
 import { newId, DAY } from '../../helpers/luckyDrawFixtures';
@@ -48,6 +48,21 @@ describe('createCampaign (v2)', () => {
     ]);
     expect(campaign.prizeTiers[0].imageUrl).toBe(image);
     expect(campaign.prizeTiers[1].imageUrl).toBeNull();
+  });
+
+  it('keeps an optional entry target, which can still change after publishing', async () => {
+    const merchantId = newId();
+    const store = await seedStore(merchantId);
+    const none = await createCampaign(String(merchantId), onlineInput(store._id));
+    expect(none.entryTarget).toBeNull();
+    await expect(createCampaign(String(merchantId), onlineInput(store._id, { entryTarget: 0 }))).rejects.toThrow(/entry target/);
+    await expect(createCampaign(String(merchantId), onlineInput(store._id, { entryTarget: 12.5 }))).rejects.toThrow(/entry target/);
+
+    const campaign = await createCampaign(String(merchantId), onlineInput(store._id, { entryTarget: 750 }));
+    expect(campaign.entryTarget).toBe(750);
+    await setCampaignStatus(String(merchantId), String(campaign._id), 'active');
+    expect((await updateCampaign(String(merchantId), String(campaign._id), { entryTarget: 1000 })).entryTarget).toBe(1000);
+    expect((await updateCampaign(String(merchantId), String(campaign._id), { entryTarget: null })).entryTarget).toBeNull();
   });
 
   it('reveals when entries close if no reveal date is given', async () => {

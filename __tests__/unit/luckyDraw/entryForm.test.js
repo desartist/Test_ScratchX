@@ -1,4 +1,4 @@
-import { blankEntryForm, blankQrEntryForm, entryBody, entryFieldId, entryFormErrors, isEmail, qrEntryBody, qrEntryFormErrors, qrFieldId } from '@/lib/luckyDraw/entryForm';
+import { billAmountError, blankEntryForm, blankQrEntryForm, entryBody, entryFieldId, entryFormErrors, isEmail, qrEntryBody, qrEntryFormErrors, qrFieldId } from '@/lib/luckyDraw/entryForm';
 
 const filled = (o = {}) => ({
   ...blankEntryForm('s1'),
@@ -45,7 +45,7 @@ describe('entryFormErrors', () => {
 describe('qrEntryFormErrors', () => {
   const ok = { ...blankQrEntryForm(), customerName: 'Rina Kapoor', customerMobile: '9822012345', consent: true };
 
-  it('asks for the full name, mobile and the tick; email is optional; never a bill', () => {
+  it('asks for the full name, mobile and the tick; email is optional; no bill unless the draw is per bill', () => {
     expect(qrEntryFormErrors(blankQrEntryForm())).toEqual({
       customerName: 'Enter the full name.',
       customerMobile: 'Enter the mobile number.',
@@ -53,9 +53,20 @@ describe('qrEntryFormErrors', () => {
     });
     expect(qrEntryFormErrors(ok)).toEqual({});
     expect(qrEntryFormErrors({ ...ok, customerEmail: 'rina@' })).toHaveProperty('customerEmail');
-    expect(blankQrEntryForm()).not.toHaveProperty('billAmount');
+    expect(qrEntryBody(ok)).not.toHaveProperty('billAmount');
     expect(blankQrEntryForm()).toMatchObject({ consent: false, marketingConsent: false });
     expect(qrFieldId('customerEmail')).toBe('ld-qr-customerEmail');
+  });
+
+  it('asks for the bill amount in a one-entry-per-bill draw, at least the minimum', () => {
+    const perBill = { perBill: true, minBillAmount: 500 };
+    expect(qrEntryFormErrors(ok, perBill)).toEqual({ billAmount: 'Enter the bill amount.' });
+    expect(qrEntryFormErrors({ ...ok, billAmount: 'abc' }, perBill)).toEqual({ billAmount: 'Enter the amount in rupees, like 1500.' });
+    expect(qrEntryFormErrors({ ...ok, billAmount: '0' }, perBill)).toEqual({ billAmount: 'Enter the amount on your bill.' });
+    expect(qrEntryFormErrors({ ...ok, billAmount: '499' }, perBill)).toEqual({ billAmount: 'Bills of ₹500 or more can enter this draw.' });
+    expect(qrEntryFormErrors({ ...ok, billAmount: '1,500' }, perBill)).toEqual({});
+    expect(qrEntryBody({ ...ok, billAmount: '1,500' }, { perBill: true })).toMatchObject({ billAmount: 1500 });
+    expect(billAmountError('750.50', 500)).toBe('');
   });
 
   it('asks for gender and date of birth only when the owner made them required', () => {

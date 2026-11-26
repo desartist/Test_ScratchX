@@ -1,0 +1,104 @@
+/* Pick winners (physical draws): the draw detail page's background and cards — a progress header,
+   one card per prize with a row per winner, an inline entry search and a footer bar. */
+
+.page { min-height: 100vh; box-sizing: border-box; padding: 20px 14px 40px; font-family: var(--font-afacad), system-ui, sans-serif; color: #010f44; background: linear-gradient(135deg, #f5f6ff 0%, #fafbff 60%, #fff8ee 100%); }
+@media (min-width: 768px) { .page { padding: 28px 24px 56px; } }
+.shell { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+@media (max-width: 560px) { .shell { padding-bottom: 96px; } }
+
+.back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 6px 12px 6px 8px; background: #fff; border: 1.5px solid #e0e4ff; border-radius: 12px; color: #637080; font-size: 0.88rem; font-weight: 600; text-decoration: none; }
+.back:hover { background: #f0f2ff; border-color: #010f44; color: #010f44; }
+
+.head { display: flex; flex-direction: column; gap: 4px; }
+.head h1 { margin: 0; font-size: 1.85rem; font-weight: 800; letter-spacing: -0.3px; line-height: 1.2; }
+.head > p { margin: 0; color: #637080; font-size: 0.95rem; }
+@media (max-width: 480px) { .head h1 { font-size: 1.5rem; } }
+
+.progressCard { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: #fff; border: 1.5px solid #e8eaff; border-radius: 16px; box-shadow: 0 4px 16px rgba(1, 15, 68, 0.05); }
+.progressTop { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; font-size: 0.95rem; color: #4a5468; }
+.progressTop strong { color: #010f44; font-size: 1.1rem; font-weight: 800; }
+.facts { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.facts > span { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: #f5f6ff; color: #4a5468; font-size: 0.8rem; font-weight: 700; }
+.facts svg { color: #9ba8b8; }
+.progressBar { height: 8px; border-radius: 999px; background: #eef1f6; overflow: hidden; }
+.progressBar > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ef9e1b, #f5b23a); transition: width 0.3s; }
+
+.warn { margin: 0; display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: #fff8e8; border: 1px solid #f3d99b; color: #5c4200; font-size: 0.9rem; line-height: 1.45; }
+.warn svg { flex: none; margin-top: 2px; color: #b7791f; }
+
+/* A prize and its winner slots. */
+.prize { background: #fff; border: 1.5px solid #e8eaff; border-radius: 18px; box-shadow: 0 4px 16px rgba(1, 15, 68, 0.05); overflow: hidden; }
+.prizeHead { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid #eef0f8; background: linear-gradient(180deg, #fcfcff, #fff); }
+.prizeIcon { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; }
+.prizeTitle { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.prizeTitle strong { font-size: 1.05rem; font-weight: 800; overflow-wrap: anywhere; }
+.prizeValue { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.prizeValue strong { font-size: 1.05rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.prizeValue span { font-size: 0.78rem; font-weight: 600; color: #8a95a8; }
+.levelTag { display: inline-flex; padding: 2px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+.tier1 { background: #fff4dc; color: #b7791f; }
+.tier2 { background: #eef1f6; color: #5b6b82; }
+.tier3 { background: #fdeee4; color: #b4642d; }
+.tier4 { background: #eef0ff; color: #5b55e6; }
+
+.slots { list-style: none; margin: 0; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+@media (min-width: 768px) { .slots { padding: 16px 18px 18px; } }
+.slotItem { display: flex; flex-direction: column; gap: 4px; }
+.slot { border-radius: 14px; outline: none; }
+.slotError { box-shadow: 0 0 0 2px #e5484d; }
+.slotRow, .choose { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 14px; border-radius: 14px; }
+.slotPicked { background: #f3fbf6; border: 1.5px solid #bfe6cc; }
+.slotOff { background: #f6f7fa; border: 1.5px solid #eceef3; opacity: 0.75; }
+.choose { width: 100%; text-align: left; background: #fafbff; border: 1.5px dashed #c5cbfa; font-family: inherit; color: inherit; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.choose:hover { background: #fff8ee; border-color: #ef9e1b; }
+.choose:focus-visible, .change:focus-visible, .result:focus-visible { outline: 2px solid #01188e; outline-offset: 2px; }
+.slotNo { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #eef0ff; color: #3d4bb8; font-size: 0.9rem; font-weight: 800; }
+.avatar { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #eef0ff; color: #3d4bb8; font-size: 0.85rem; font-weight: 800; }
+.avatarPicked { background: #0b7a34; color: #fff; }
+.who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.who strong { font-size: 0.98rem; font-weight: 800; color: #010f44; overflow-wrap: anywhere; }
+.who > span { font-size: 0.84rem; color: #637080; overflow-wrap: anywhere; }
+.slotFacts { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.slotFacts > span { display: inline-flex; align-items: center; gap: 4px; }
+.slotFacts svg { color: #9ba8b8; }
+.chooseTag { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px; background: #ef9e1b; color: #fff; font-size: 0.85rem; font-weight: 700; }
+.change { flex: none; padding: 7px 12px; border-radius: 10px; border: 1.5px solid #e0e4ff; background: #fff; color: #3d4bb8; font-family: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+.change:hover { background: #f0f2ff; border-color: #c5cbfa; }
+
+/* Inline entry search. */
+.search { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 14px; background: #fff; border: 1.5px solid #ef9e1b; box-shadow: 0 0 0 4px rgba(239, 158, 27, 0.12); }
+.searchRow { display: flex; align-items: center; gap: 10px; padding: 0 4px 0 12px; height: 46px; border-radius: 12px; background: #fafbff; border: 1.5px solid #e0e4ff; }
+.searchRow > svg { flex: none; color: #9ba8b8; }
+.searchRow input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font: inherit; font-size: 0.95rem; color: #010f44; outline: none; }
+.searchClose { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; color: #637080; cursor: pointer; }
+.searchClose:hover { background: #f0f2ff; color: #010f44; }
+.searchNote { margin: 0; padding: 8px 4px; color: #8a95a8; font-size: 0.88rem; }
+.results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow-y: auto; }
+.result { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid #eef0f8; background: #fff; font-family: inherit; color: inherit; text-align: left; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.result:hover:not(:disabled) { background: #fff8ee; border-color: #f3d6a4; }
+.result:disabled { cursor: not-allowed; opacity: 0.6; }
+.pickTag { flex: none; padding: 5px 11px; border-radius: 999px; background: #fff5e6; color: #c07107; font-size: 0.8rem; font-weight: 800; }
+.takenTag { flex: none; padding: 5px 11px; border-radius: 999px; background: #f1f2f5; color: #6b7280; font-size: 0.78rem; font-weight: 700; }
+
+/* Can't pick (wrong type, already saved, entries open, nobody entered). */
+.stop { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 36px 20px; text-align: center; background: #fff; border: 1.5px solid #e8eaff; border-radius: 18px; box-shadow: 0 4px 16px rgba(1, 15, 68, 0.05); }
+.stop strong { font-size: 1.15rem; font-weight: 800; }
+.stop > span:not(.stopIcon) { color: #637080; font-size: 0.95rem; max-width: 420px; margin-bottom: 8px; }
+.stopIcon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: #fff5e6; color: #ef9e1b; margin-bottom: 4px; }
+.secondary { display: inline-flex; align-items: center; justify-content: center; padding: 10px 18px; border-radius: 12px; border: 1.5px solid #e0e4ff; background: #fff; color: #3d4bb8; font-weight: 700; text-decoration: none; }
+.secondary:hover { background: #f0f2ff; }
+
+.skeleton { display: flex; flex-direction: column; gap: 14px; }
+.skeleton > span { display: block; height: 160px; border-radius: 18px; background: linear-gradient(90deg, #eef0f8 0%, #f7f8fd 50%, #eef0f8 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+.skeleton > span:first-child { height: 90px; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton > span { animation: none; } }
+
+/* Footer: a card on wider screens (phones keep the pinned bar from luckyDraws.module.css). */
+@media (min-width: 561px) {
+  .foot { padding: 14px 16px; border: 1.5px solid #e8eaff; border-radius: 18px; background: #fff; box-shadow: 0 4px 16px rgba(1, 15, 68, 0.05); }
+}
+
+.confirmList { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.confirmList li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.92rem; color: #4a5468; }
+.confirmList strong { color: #010f44; }

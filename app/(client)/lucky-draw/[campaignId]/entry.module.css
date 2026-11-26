@@ -1,0 +1,156 @@
+/* Customer Lucky Draw entry page — the "Customer_LD02" Figma: hero banner, store sheet, title and
+   two stats, "Register Your Entry" form, "Win Exciting Prizes". Mobile first, centred on wider screens. */
+
+.page {
+  --ld-navy: #0b1442;
+  --ld-text: #1b2349;
+  --ld-muted: #7a839c;
+  --ld-line: #e7e9f3;
+  --ld-field: #f7f8fd;
+  --ld-lavender: #eef0ff;
+  --ld-purple: #5b55e6;
+  --ld-cream: #fff4e3;
+  --ld-orange: #f0a22e;
+  --ld-orange-dark: #e08e14;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #fff;
+  color: var(--ld-text);
+  font-family: var(--font-poppins), 'Poppins', system-ui, -apple-system, sans-serif;
+}
+
+/* ── Hero + store sheet ─────────────────────────────────────────── */
+.hero { position: relative; width: 100%; max-width: 480px; margin: 0 auto; aspect-ratio: 3 / 1; overflow: hidden; background: #3b2bd0; }
+.hero img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* The owner's banner: taller than the default art, the whole picture shown (never cropped), over a
+   blurred copy of itself. The bottom 14px sits under the sheet's rounded top, so the picture stops above it. */
+.heroCustom { aspect-ratio: 16 / 10; background: #10153a; }
+.hero .heroBackdrop { position: absolute; inset: -24px; width: calc(100% + 48px); height: calc(100% + 48px); object-fit: cover; filter: blur(22px) saturate(1.2); opacity: 0.85; transform: scale(1.05); }
+.hero .heroImage { position: relative; width: 100%; height: calc(100% - 14px); padding: 14px 18px 4px; box-sizing: border-box; object-fit: contain; filter: drop-shadow(0 6px 18px rgba(1, 15, 68, 0.25)); }
+.sheet { position: relative; max-width: 480px; margin: -14px auto 0; padding: 0 24px 40px; box-sizing: border-box; }
+.storeCard { display: flex; align-items: center; gap: 14px; margin: 0 -2px; padding: 12px 22px 8px; background: #fff; border-radius: 18px 18px 0 0; }
+.storeIcon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--ld-lavender); color: var(--ld-purple); }
+.storeName { display: block; margin: 0; font-size: 15px; font-weight: 600; color: var(--ld-navy); line-height: 1.3; overflow-wrap: anywhere; }
+.storePlace { display: block; margin-top: 1px; font-size: 12px; color: var(--ld-muted); }
+
+.title { margin: 22px 0 0; font-size: 24px; font-weight: 500; line-height: 1.25; color: var(--ld-navy); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.description { margin: 6px 0 0; font-size: 13px; line-height: 1.5; color: var(--ld-muted); }
+
+.stats { display: flex; align-items: center; margin-top: 16px; }
+.stat { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.stat:last-child { justify-content: flex-end; }
+.statIcon { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--ld-lavender); color: var(--ld-purple); }
+.statText { display: flex; flex-direction: column; min-width: 0; }
+.statLabel { font-size: 11px; color: var(--ld-muted); line-height: 1.2; }
+.statValue { font-size: 13px; font-weight: 600; color: var(--ld-navy); line-height: 1.3; white-space: nowrap; }
+.statDivider { flex: none; width: 1px; height: 26px; margin: 0 12px; background: var(--ld-line); }
+
+/* ── Sections ──────────────────────────────────────────────────── */
+.section { margin-top: 44px; }
+/* The prizes sit further down, as in the design. */
+.prizeSection { margin-top: 64px; }
+.sectionTitle { margin: 0 0 14px; font-size: 16px; font-weight: 600; color: var(--ld-navy); }
+.lead { margin: -6px 0 16px; font-size: 13px; line-height: 1.5; color: var(--ld-muted); }
+
+/* ── Form ──────────────────────────────────────────────────────── */
+.form { display: flex; flex-direction: column; }
+.field { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.label { font-size: 13px; font-weight: 500; color: var(--ld-text); }
+.input,
+.phone {
+  width: 100%;
+  height: 46px;
+  box-sizing: border-box;
+  border: 1px solid var(--ld-line);
+  border-radius: 9px;
+  background: var(--ld-field);
+  font: inherit;
+  font-size: 14px;
+  color: var(--ld-text);
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+.input { padding: 0 14px; }
+.input::placeholder,
+.phone input::placeholder { color: #b5bcd0; }
+.input:focus,
+.phone:focus-within { outline: none; border-color: #b9bff0; background: #fff; box-shadow: 0 0 0 3px rgba(91, 85, 230, 0.12); }
+.inputError,
+.inputError:focus,
+.phone.inputError { border-color: #e5484d; }
+select.input { appearance: none; background-image: linear-gradient(45deg, transparent 50%, #6b7280 50%), linear-gradient(135deg, #6b7280 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 36px; }
+.phone { display: flex; align-items: center; padding: 0; }
+.dial { position: relative; display: flex; align-items: center; height: 100%; padding: 0 10px 0 14px; border-right: 1px solid var(--ld-line); }
+.dial select { appearance: none; border: 0; background: transparent; font: inherit; font-size: 14px; color: var(--ld-text); padding-right: 18px; cursor: pointer; }
+.dial svg { position: absolute; right: 8px; pointer-events: none; color: #6b7280; }
+.phone input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; padding: 0 14px; font: inherit; font-size: 14px; color: var(--ld-text); }
+.phone input:focus { outline: none; }
+.codeInput { text-align: center; font-size: 22px; letter-spacing: 0.4em; font-variant-numeric: tabular-nums; font-weight: 600; }
+.error { margin: 0; font-size: 12px; color: #d4383d; }
+.hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ld-muted); }
+.banner { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 16px; padding: 10px 12px; border-radius: 10px; background: #fdecec; color: #a3262c; font-size: 13px; line-height: 1.4; }
+.banner svg { flex: none; margin-top: 1px; }
+.banner strong { display: block; }
+
+.consent { display: flex; gap: 10px; align-items: flex-start; margin: 26px 0 0; font-size: 12px; line-height: 1.6; color: var(--ld-muted); cursor: pointer; }
+.consent input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.box { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; border: 1.5px solid #c9cfe2; border-radius: 5px; background: #fff; color: #fff; transition: background 0.15s, border-color 0.15s; }
+.consent input:checked + .box { background: var(--ld-orange); border-color: var(--ld-orange); }
+.consent input:focus-visible + .box { outline: 2px solid var(--ld-purple); outline-offset: 2px; }
+.consentError .box { border-color: #e5484d; }
+.consent a { color: var(--ld-text); font-weight: 600; text-decoration: none; }
+.consent a:hover { text-decoration: underline; }
+
+.cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 88%;
+  height: 54px;
+  margin: 22px auto 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--ld-orange);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(240, 162, 46, 0.32);
+  transition: background 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+.cta:hover:not(:disabled) { background: var(--ld-orange-dark); }
+.cta:active:not(:disabled) { transform: translateY(1px); }
+.cta:disabled { background: #c9c9c9; box-shadow: none; cursor: not-allowed; }
+.cta:focus-visible { outline: 2px solid var(--ld-purple); outline-offset: 3px; }
+.ctaNote { margin: 10px 0 0; text-align: center; font-size: 12px; color: var(--ld-text); }
+.links { display: flex; justify-content: space-between; gap: 12px; margin-top: 14px; }
+.link { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--ld-purple); cursor: pointer; }
+.link:disabled { color: var(--ld-muted); cursor: default; }
+
+/* ── Notices, success ──────────────────────────────────────────── */
+.notice { display: flex; gap: 10px; align-items: flex-start; padding: 14px; border-radius: 12px; background: var(--ld-cream); color: #6b4510; font-size: 13px; line-height: 1.5; }
+.notice svg { flex: none; margin-top: 2px; color: var(--ld-orange-dark); }
+.loading { margin: 0; color: var(--ld-muted); font-size: 13px; }
+.success { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px 18px; border: 1px solid var(--ld-line); border-radius: 16px; text-align: center; }
+.successIcon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #e7f6ec; color: #16a34a; }
+.successTitle { margin: 0; font-size: 18px; font-weight: 600; color: var(--ld-navy); }
+.successText { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ld-muted); }
+.successText strong { color: var(--ld-navy); font-weight: 600; }
+
+/* ── Prizes ────────────────────────────────────────────────────── */
+.prizes { list-style: none; margin: 0; padding: 4px 16px; border: 1px solid var(--ld-line); border-radius: 16px; box-shadow: 0 2px 10px rgba(11, 20, 66, 0.04); }
+.prize { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 0; }
+.prize + .prize { border-top: 1px solid #eef0f6; }
+.prizeImage { display: grid; place-items: center; width: 52px; height: 38px; border-radius: 9px; overflow: hidden; background: var(--ld-lavender); color: var(--ld-purple); }
+.prize:nth-child(even) .prizeImage { background: var(--ld-cream); color: var(--ld-orange-dark); }
+.prizeImage img { width: 100%; height: 100%; object-fit: contain; }
+.prizeName { display: block; font-size: 14px; font-weight: 600; color: var(--ld-navy); line-height: 1.3; overflow-wrap: anywhere; }
+.prizeLevel { display: block; font-size: 12px; color: var(--ld-muted); }
+.prizeSide { text-align: right; }
+.prizeValue { display: block; font-size: 14px; font-weight: 700; color: var(--ld-navy); white-space: nowrap; }
+.prizeCount { display: block; font-size: 12px; color: var(--ld-muted); white-space: nowrap; }
+
+@media (min-width: 481px) {
+  .hero { border-radius: 0 0 18px 18px; }
+}

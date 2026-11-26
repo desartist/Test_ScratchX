@@ -1,0 +1,70 @@
+/* Lucky Draw terms & privacy: the customer entry page's look (../entry.module.css) — Poppins, navy
+   and orange on white, lavender accents — with numbered terms and icon rows for privacy. */
+
+.page {
+  --ld-navy: #0b1442;
+  --ld-text: #1b2349;
+  --ld-muted: #7a839c;
+  --ld-line: #e7e9f3;
+  --ld-lavender: #eef0ff;
+  --ld-purple: #5b55e6;
+  --ld-cream: #fff4e3;
+  --ld-orange: #f0a22e;
+  --ld-orange-dark: #e08e14;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: linear-gradient(180deg, #f6f7fd 0%, #fff 40%);
+  color: var(--ld-text);
+  font-family: var(--font-poppins), 'Poppins', system-ui, -apple-system, sans-serif;
+}
+.shell { max-width: 520px; margin: 0 auto; padding: 18px 20px 40px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; }
+
+.back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px 7px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--ld-line); color: var(--ld-navy); font-size: 13px; font-weight: 600; text-decoration: none; box-shadow: 0 2px 8px rgba(11, 20, 66, 0.04); }
+.back:hover { border-color: #c9cdf2; }
+
+/* Header. */
+.header { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 18px 18px; text-align: center; border-radius: 20px; color: #fff; background: radial-gradient(circle at 15% 10%, rgba(240, 162, 46, 0.35), transparent 45%), linear-gradient(140deg, #0b1442 0%, #24207a 60%, #3b2bd0 100%); box-shadow: 0 12px 30px rgba(11, 20, 66, 0.18); }
+.headerIcon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 4px; border-radius: 14px; background: rgba(255, 255, 255, 0.14); color: #ffd98a; }
+.title { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+.drawName { margin: 0; font-size: 14px; color: rgba(255, 255, 255, 0.82); overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); font-size: 12px; font-weight: 500; }
+.chip svg { color: #ffd98a; flex: none; }
+
+/* Key points. */
+.keyPoints { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.keyPoints li { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 8px; text-align: center; border-radius: 14px; background: #fff; border: 1px solid var(--ld-line); }
+.keyPoints strong { font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--ld-navy); }
+.keyIcon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--ld-cream); color: var(--ld-orange-dark); }
+
+/* Jump links. */
+.jump { display: flex; gap: 8px; }
+.jump a { flex: 1; padding: 10px 12px; border-radius: 12px; background: var(--ld-lavender); color: var(--ld-purple); font-size: 13px; font-weight: 600; text-align: center; text-decoration: none; transition: background 0.15s; }
+.jump a:hover { background: #e2e5ff; }
+
+/* Sections. */
+.card { padding: 18px; border-radius: 18px; background: #fff; border: 1px solid var(--ld-line); box-shadow: 0 2px 12px rgba(11, 20, 66, 0.04); scroll-margin-top: 16px; }
+.cardTitle { margin: 0 0 14px; font-size: 17px; font-weight: 700; color: var(--ld-navy); }
+.numbered, .iconList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.numbered li, .iconList li { display: flex; gap: 12px; padding: 12px 0; }
+.numbered li + li, .iconList li + li { border-top: 1px solid #f0f1f7; }
+.num { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ld-navy); color: #fff; font-size: 12px; font-weight: 700; }
+.itemIcon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--ld-lavender); color: var(--ld-purple); }
+.itemText { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-top: 3px; }
+.itemText strong { font-size: 14px; font-weight: 600; color: var(--ld-navy); }
+.itemText span { font-size: 13px; line-height: 1.6; color: #4a5470; overflow-wrap: anywhere; }
+
+.version { margin: 0; text-align: center; font-size: 12px; color: var(--ld-muted); }
+.cta { display: flex; align-items: center; justify-content: center; height: 52px; border-radius: 12px; background: var(--ld-orange); color: #fff; font-size: 15px; font-weight: 600; text-decoration: none; box-shadow: 0 6px 16px rgba(240, 162, 46, 0.32); transition: background 0.15s; }
+.cta:hover { background: var(--ld-orange-dark); }
+.back:focus-visible, .jump a:focus-visible, .cta:focus-visible { outline: 2px solid var(--ld-purple); outline-offset: 2px; }
+
+/* Loading and errors. */
+.error { margin: 0; display: flex; gap: 8px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: #fdecec; color: #a3262c; font-size: 14px; line-height: 1.45; }
+.error svg { flex: none; margin-top: 1px; }
+.skeleton { display: flex; flex-direction: column; gap: 14px; }
+.skeleton span { display: block; height: 120px; border-radius: 18px; background: linear-gradient(90deg, #eef0f8 0%, #f7f8fd 50%, #eef0f8 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+.skeleton span:nth-child(2) { height: 70px; }
+.skeleton span:nth-child(3) { height: 320px; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton span { animation: none; } }

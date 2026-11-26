@@ -1,0 +1,101 @@
+/* The New / Edit lucky draw wizard, in the Campaign detail page style: a soft page background,
+   the step bar in a card, and each group of fields in its own card. Fields, buttons and the phone
+   footer still come from app/(dashboard)/lucky-draws/luckyDraws.module.css. */
+
+.page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 20px 14px 40px;
+  font-family: var(--font-afacad), system-ui, sans-serif;
+  color: #010f44;
+  background: linear-gradient(135deg, #f5f6ff 0%, #fafbff 60%, #fff8ee 100%);
+}
+@media (min-width: 768px) { .page { padding: 28px 24px 56px; } }
+
+/* Wider than the shared 640px column, so the type tiles and date fields have room. Two classes beat
+   the single .wizard rule. */
+.page .shell { max-width: 820px; gap: 18px; }
+
+.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.headText { min-width: 0; }
+.headText h1 { margin: 0; font-size: 1.85rem; font-weight: 800; letter-spacing: -0.3px; line-height: 1.2; color: #010f44; }
+.headText p { margin: 4px 0 0; font-size: 0.92rem; color: #637080; font-family: var(--font-afacad-flux), system-ui, sans-serif; }
+@media (max-width: 480px) { .headText h1 { font-size: 1.5rem; } }
+
+.stepCard { padding: 18px 16px 6px; background: #fff; border: 1.5px solid #e8eaff; border-radius: 18px; box-shadow: 0 4px 16px rgba(1, 15, 68, 0.05); }
+
+.sections { display: flex; flex-direction: column; gap: 16px; }
+.section { background: #fff; border: 1.5px solid #e8eaff; border-radius: 18px; box-shadow: 0 4px 16px rgba(1, 15, 68, 0.05); overflow: hidden; }
+.sectionHead { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid #eef0f8; background: linear-gradient(180deg, #fcfcff, #fff); }
+.sectionTitle { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sectionHead h2 { margin: 0; font-size: 1.05rem; font-weight: 800; color: #010f44; }
+.sectionTitle > span { font-size: 0.85rem; color: #637080; line-height: 1.4; }
+.sectionIcon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: #fff5e6; color: #ef9e1b; }
+.sectionBody { display: flex; flex-direction: column; gap: 18px; padding: 18px; }
+@media (min-width: 768px) { .sectionHead { padding: 18px 22px; } .sectionBody { padding: 20px 22px 22px; } }
+
+/* Draw type: three tappable tiles instead of a dropdown. */
+.types { display: grid; grid-template-columns: 1fr; gap: 10px; border-radius: 14px; outline: none; }
+@media (min-width: 700px) { .types { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.typesError { box-shadow: 0 0 0 2px #e5484d; }
+.type { position: relative; display: flex; align-items: center; gap: 12px; padding: 14px; min-width: 0; text-align: left; background: #fafbff; border: 1.5px solid #e0e4ff; border-radius: 14px; font-family: inherit; color: inherit; cursor: pointer; transition: border-color 0.15s, background 0.15s, box-shadow 0.15s; }
+@media (min-width: 700px) { .type { flex-direction: column; align-items: flex-start; padding: 16px; } }
+.type:hover { border-color: #c5cbfa; background: #fff; }
+.type:focus-visible { outline: 2px solid #01188e; outline-offset: 2px; }
+.typeOn, .typeOn:hover { border-color: #ef9e1b; background: #fffaf2; box-shadow: 0 0 0 3px rgba(239, 158, 27, 0.15); }
+.typeIcon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #eef0ff; color: #3d4bb8; }
+.typeOn .typeIcon { background: #ef9e1b; color: #fff; }
+.typeText { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-right: 22px; }
+.typeText strong { font-size: 0.98rem; font-weight: 800; color: #010f44; }
+.typeText span { font-size: 0.82rem; color: #637080; line-height: 1.4; }
+.typeCheck { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid #d0d5e6; background: #fff; color: #fff; }
+.typeOn .typeCheck { background: #ef9e1b; border-color: #ef9e1b; }
+
+/* Footer: a card on wider screens (phones keep the pinned bar from luckyDraws.module.css). */
+@media (min-width: 561px) {
+  .foot { padding: 14px 16px; border: 1.5px solid #e8eaff; border-radius: 18px; background: #fff; box-shadow: 0 4px 16px rgba(1, 15, 68, 0.05); }
+}
+
+/* ── Editing ─────────────────────────────────────────────────── */
+.back { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 6px 12px 6px 8px; background: #fff; border: 1.5px solid #e0e4ff; border-radius: 12px; color: #637080; font-size: 0.88rem; font-weight: 600; text-decoration: none; }
+.back:hover { background: #f0f2ff; border-color: #010f44; color: #010f44; }
+
+/* Which draw is being edited, above the title. */
+.editing { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.editingName { max-width: 100%; padding: 4px 11px; border-radius: 999px; background: #fff; border: 1.5px solid #e0e4ff; font-size: 0.85rem; font-weight: 700; color: #010f44; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editingStatus { padding: 4px 10px; border-radius: 999px; background: #eef1f6; color: #5b6b82; font-size: 0.75rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; }
+.editingLive { background: #e6f5eb; color: #0b7a34; }
+
+/* A published draw: what can and can't change. */
+.rules { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; background: #fff; border: 1.5px solid #e8eaff; border-left: 4px solid #ef9e1b; border-radius: 16px; box-shadow: 0 4px 16px rgba(1, 15, 68, 0.05); }
+.rulesRow { display: flex; flex-direction: column; gap: 8px; }
+.rulesLabel { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #8a95a8; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: #f1f2f5; color: #5b6475; font-size: 0.85rem; font-weight: 700; }
+.chipOpen { background: #e6f5eb; color: #0b7a34; }
+.rulesNote { margin: 0; font-size: 0.88rem; color: #637080; }
+.rulesNote a, .lockedNote a { color: #3d4bb8; font-weight: 700; }
+
+/* Locked sections. */
+.lockTag { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: #f1f2f5; color: #5b6475; font-size: 0.75rem; font-weight: 800; }
+.typeLocked { cursor: default; max-width: 360px; }
+.typeLocked:hover { background: #fffaf2; }
+.lockedFacts { margin: 0; display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 600px) { .lockedFacts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.lockedFacts > div { padding: 12px 14px; border-radius: 12px; background: #f8f9ff; border: 1.5px solid #eef0f8; }
+.lockedFacts dt { font-size: 0.75rem; font-weight: 700; color: #9ba8b8; text-transform: uppercase; letter-spacing: 0.04em; }
+.lockedFacts dd { margin: 4px 0 0; font-size: 0.95rem; font-weight: 700; color: #010f44; }
+.lockedNote { margin: 0; font-size: 0.88rem; color: #637080; }
+.storeChip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px; background: #f5f6ff; border: 1.5px solid #e0e4ff; font-size: 0.88rem; font-weight: 700; color: #010f44; }
+.storeChip svg { color: #9ba8b8; }
+
+/* Loading and load errors. */
+.skeleton { display: flex; flex-direction: column; gap: 16px; }
+.skTitle, .skCard { display: block; border-radius: 18px; background: linear-gradient(90deg, #eef0f8 0%, #f7f8fd 50%, #eef0f8 100%); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+.skTitle { width: 220px; height: 34px; border-radius: 10px; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skTitle, .skCard { animation: none; } }
+.loadError { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px 20px; text-align: center; background: #fff; border: 1.5px solid #f5c6c6; border-radius: 18px; }
+.loadError strong { font-size: 1.1rem; color: #010f44; }
+.loadError > span:not(.loadErrorIcon) { color: #7a3b3e; font-size: 0.92rem; margin-bottom: 6px; }
+.loadErrorIcon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: #fdecec; color: #c0392b; }

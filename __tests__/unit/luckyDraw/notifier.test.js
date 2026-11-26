@@ -102,12 +102,6 @@ describe('messages', () => {
     expect(text).not.toContain('1 entry');
   });
 
-  it('words the mobile OTP with the code and a do-not-share warning', () => {
-    const text = messages.mobileOtp({ campaignName: 'Diwali Draw', code: '482913' });
-    expect(text).toMatch(/^482913 is your code to enter Diwali Draw/);
-    expect(text).toContain('Do not share');
-  });
-
   it('uses the singular for one entry', () => {
     const text = messages.entryConfirmation({ campaignName: 'X', entries: 1, drawDate: new Date() });
     expect(text).toContain('1 entry');

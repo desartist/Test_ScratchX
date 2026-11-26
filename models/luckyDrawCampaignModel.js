@@ -67,6 +67,8 @@ const luckyDrawCampaignSchema = new mongoose.Schema(
     status: { type: String, enum: CAMPAIGN_STATUSES, default: 'draft', index: true },
     // Every bill of at least this many rupees earns exactly one entry.
     minBillAmount: { type: Number, required: true, min: 0 },
+    // Optional goal for the number of entries, shown as "Entry progress" on the owner's list. Null = no target.
+    entryTarget: { type: Number, min: 1, default: null },
     // Last entry number handed out. Incremented atomically, so two counters never hand out the same number.
     entryCounter: { type: Number, default: 0, min: 0 },
     prizeTiers: { type: [prizeTierSchema], validate: nonEmpty('prize') },

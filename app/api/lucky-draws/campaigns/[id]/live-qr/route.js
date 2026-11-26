@@ -1,4 +1,4 @@
-import qrcode from 'qrcode';
+import { brandedQrSvg, svgDataUrl } from '@/lib/luckyDraw/brandedQr';
 import { errorResponse, requireEntryStaff } from '@/lib/luckyDraw/http';
 import { liveQr } from '@/lib/services/luckyDraw/verificationService';
 
@@ -19,7 +19,8 @@ export async function GET(request, { params }) {
       storeId: requestUrl.searchParams.get('store'),
       origin: requestUrl.origin,
     });
-    const dataUrl = await qrcode.toDataURL(result.url, { width: 512, margin: 2 });
+    // Branded like the printed QR. Shown on a screen only (never downloaded), so SVG: sharp at any size.
+    const dataUrl = svgDataUrl(brandedQrSvg(result.url, { size: 640 }));
     return Response.json(
       { success: true, data: { ...result, dataUrl }, error: null },
       { headers: { 'Cache-Control': 'no-store' } },

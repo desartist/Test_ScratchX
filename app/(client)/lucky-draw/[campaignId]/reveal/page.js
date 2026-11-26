@@ -2,10 +2,10 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { Check, Crown, Gift, Lock, Sparkles } from "lucide-react";
+import { Award, CalendarDays, Check, Crown, Gift, Lock, Medal, Sparkles, Trophy } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
 import { api } from "@/lib/luckyDraw/clientApi";
-import { formatINR } from "@/lib/luckyDraw/calculator";
+import { formatINR, formatNumber } from "@/lib/luckyDraw/calculator";
 import { formatDayTime } from "@/lib/luckyDraw/display";
 import styles from "./reveal.module.css";
 
@@ -78,6 +78,71 @@ function PrizeArt({ category, isGrand, size = "large" }) {
     <img className={size === "large" ? styles.heroArt : styles.rungArt} src={category.imageUrl} alt={size === "large" ? category.name : ""} />
   ) : (
     <span className={size === "large" ? styles.heroArt : styles.rungArt} aria-hidden="true"><Icon size={size === "large" ? 44 : 18} /></span>
+  );
+}
+
+/** "Rahul S." → "RS". */
+const initials = (label = "") => {
+  const parts = String(label).replace(/\./g, "").trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] || "?") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+};
+const TIER_ICON = { 1: Crown, 2: Medal, 3: Award };
+
+/** One winner: initials, masked name and number; the tier colours the avatar. */
+function WinnerCard({ winner, tier, className = "", style }) {
+  return (
+    <li className={`${styles.win} ${className}`} style={style}>
+      <span className={`${styles.winAvatar} ${styles[`tier${tier}`] || ""}`} aria-hidden="true">{initials(winner.label)}</span>
+      <span className={styles.winText}>
+        <b>{winner.label}</b>
+        {winner.sub && <small>{winner.sub}</small>}
+      </span>
+    </li>
+  );
+}
+
+/**
+ * Every prize at once, grand prize first: the results board once the draw is over, and the prizes to
+ * be won before it starts (each locked until its reveal).
+ */
+function Board({ categories, status }) {
+  const ordered = [...categories].sort((a, b) => a.rank - b.rank);
+  return (
+    <div className={styles.board}>
+      {ordered.map((c) => {
+        const tier = Math.min(c.rank, 4);
+        const Icon = TIER_ICON[c.rank] || Gift;
+        return (
+          <section key={c.rank} className={`${styles.boardPrize} ${c.rank === 1 ? styles.boardGrand : ""}`} aria-labelledby={`board-${c.rank}`}>
+            <header className={styles.boardHead}>
+              {c.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className={styles.boardArt} src={c.imageUrl} alt="" />
+              ) : (
+                <span className={`${styles.boardArt} ${styles[`tier${tier}`] || ""}`} aria-hidden="true"><Icon size={24} /></span>
+              )}
+              <span className={styles.boardTitle}>
+                <span className={`${styles.boardLevel} ${styles[`tier${tier}`] || ""}`}>{c.level}</span>
+                <strong id={`board-${c.rank}`}>{c.name}</strong>
+              </span>
+              <span className={styles.boardValue}>
+                <strong>{formatINR(c.value)}</strong>
+                <small>{c.quantity > 1 ? `${formatNumber(c.quantity)} winners` : "1 winner"}</small>
+              </span>
+            </header>
+            {status === "not_started" || !c.revealed ? (
+              <p className={styles.boardLocked}><Lock size={14} aria-hidden="true" />{status === "not_started" ? "Locked until the draw" : "Not revealed yet"}</p>
+            ) : c.winners.length ? (
+              <ul className={`${styles.winners} ${c.winners.length === 1 ? styles.winnersSolo : ""}`}>
+                {c.winners.map((w, i) => <WinnerCard key={`${w.label}-${i}`} winner={w} tier={tier} />)}
+              </ul>
+            ) : (
+              <p className={styles.boardLocked}>Nobody was eligible for this prize.</p>
+            )}
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
@@ -197,6 +262,8 @@ function RevealStage() {
   }
 
   const nextUp = view.categories[view.revealedCount];
+  const totalWinners = view.categories.reduce((sum, c) => sum + (c.quantity || 1), 0);
+  const pool = view.categories.reduce((sum, c) => sum + (c.value || 0) * (c.quantity || 1), 0);
   const isGrand = category?.rank === grandRank;
   const progress = view.totalCategories ? view.revealedCount / view.totalCategories : 0;
 
@@ -212,9 +279,14 @@ function RevealStage() {
 
         <div className={styles.head}>
           <h1 className={styles.title}>{view.name}</h1>
+          <div className={styles.chips}>
+            {view.revealDate && <span className={styles.chip}><CalendarDays size={14} aria-hidden="true" />{view.status === "done" ? "Drawn" : "Reveal"} {formatDayTime(view.revealDate)}</span>}
+            <span className={styles.chip}><Trophy size={14} aria-hidden="true" />{formatNumber(totalWinners)} winner{totalWinners === 1 ? "" : "s"}</span>
+            {pool > 0 && <span className={styles.chip}><Gift size={14} aria-hidden="true" />{formatINR(pool)} in prizes</span>}
+          </div>
           {view.status === "not_started" && (
             <>
-              <p className={styles.sub}>{formatDayTime(view.revealDate)}</p>
+              <p className={styles.sub}>The winners will be revealed in</p>
               <Countdown left={left} />
             </>
           )}
@@ -230,6 +302,13 @@ function RevealStage() {
           )}
         </div>
 
+        {view.status !== "live" ? (
+          <>
+            {view.status === "not_started" && <h2 className={styles.boardTitleMain}>Prizes to be won</h2>}
+            {view.status === "done" && <h2 className={styles.boardTitleMain}>Winners</h2>}
+            <Board categories={view.categories} status={view.status} />
+          </>
+        ) : (
         <div className={styles.stage}>
           <nav ref={ladderRef} className={styles.ladder} aria-label="Prizes, smallest prize first">
             {ladder.map((c) => {
@@ -274,10 +353,7 @@ function RevealStage() {
                 category.winners.length ? (
                   <ul className={`${styles.winners} ${category.winners.length === 1 ? styles.winnersSolo : ""}`}>
                     {category.winners.map((w, i) => (
-                      <li key={`${w.label}-${i}`} className={`${styles.win} ${freshHere && !reducedMotion ? styles.foil : ""}`} style={{ "--i": i }}>
-                        <b>{w.label}</b>
-                        {w.sub && <small>{w.sub}</small>}
-                      </li>
+                      <WinnerCard key={`${w.label}-${i}`} winner={w} tier={Math.min(category.rank, 4)} className={freshHere && !reducedMotion ? styles.foil : ""} style={{ "--i": i }} />
                     ))}
                   </ul>
                 ) : (
@@ -292,9 +368,12 @@ function RevealStage() {
             </section>
           )}
         </div>
+        )}
 
         <p className={styles.srOnly} aria-live="polite">{announcement}</p>
-        <p className={styles.foot}>{view.drawType === "physical" ? "Drawn in the store. One win per customer." : "Picked at random from every entry. One win per customer."}</p>
+        <p className={styles.foot}>
+          {view.drawType === "physical" ? "Drawn in the store." : "Picked at random from every entry."} One win per customer. Winners are contacted with a claim code to collect their prize at the store.
+        </p>
       </div>
     </div>
   );

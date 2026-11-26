@@ -35,12 +35,14 @@ const luckyDrawEntrySchema = new mongoose.Schema(
       // Separate, optional: may the store send offers later. Never bundled with participation.
       marketing: { type: consentSchema, default: () => ({}) },
     },
-    // Staff type the bill in at the counter; QR entries don't ask for it, so theirs is null.
+    // The bill this entry is for: typed by staff at the counter, or by the customer on "one entry per
+    // bill" draws. Null on one-entry-per-customer QR entries.
     billAmount: { type: Number, min: 0, default: null },
     entriesGranted: { type: Number, required: true, min: 1 },
     // Shown to the customer and written on the paper slip; unique within the campaign.
     entryNumber: { type: Number, required: true, min: 1 },
-    // Platform-wide entry id shown to the customer, e.g. LD-2026-000123. Null on entries made before it existed.
+    // Entry id shown to the customer, e.g. SX-2K26-482125 (random, unique by the index below); older entries
+    // have LD-2026-000123, and the oldest none.
     entryCode: { type: String, default: null, trim: true, uppercase: true },
     // qr: the customer scanned the store's QR code. staff: a staff member typed it in at the counter.
     source: { type: String, enum: ENTRY_SOURCES, default: 'qr' },
@@ -50,7 +52,10 @@ const luckyDrawEntrySchema = new mongoose.Schema(
     statusChangedAt: { type: Date, default: null },
     statusChangedByAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account', default: null },
     verificationMode: { type: String, enum: [...VERIFICATION_MODES, null], default: null },
+    // Older entries were checked by SMS; new QR entries are checked with a code sent to the email.
     mobileVerified: { type: Boolean, default: false },
+    emailVerified: { type: Boolean, default: false },
+    emailVerifiedAt: { type: Date, default: null },
     mobileVerifiedAt: { type: Date, default: null },
     // Set to the phone number on campaigns with one entry per customer, so the unique index below
     // stops a second entry from the same number even when two arrive at the same moment.

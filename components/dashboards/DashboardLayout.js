@@ -73,6 +73,7 @@ export default function DashboardLayout({ children, role }) {
   // hydration mismatch. It also meant the merchant dashboard chrome was never
   // server-rendered at all.
   const pathname = usePathname();
+  const onLuckyDraws = pathname === "/lucky-draws" || pathname?.startsWith("/lucky-draws/");
   const { account, logout } = useAuthContext();
   const { data: notificationsData } = useNotificationsQuery();
   const unreadNotifications = notificationsData?.unread || 0;
@@ -621,11 +622,12 @@ export default function DashboardLayout({ children, role }) {
             </div>
             <div className={styles.userInfo}>
               {canManageSubscription && (
-                <Link href="/campaign/new" className={styles.createCampaignBtn}>
+                // On the Lucky Draw pages the header button creates a lucky draw (the "LD_listpage" design).
+                <Link href={onLuckyDraws ? "/lucky-draws/new" : "/campaign/new"} className={styles.createCampaignBtn}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
                   </svg>
-                  Create Campaign
+                  {onLuckyDraws ? "Create New" : "Create Campaign"}
                 </Link>
               )}
               <Link href="/notifications" className={styles.notificationBtn} aria-label="Notifications">

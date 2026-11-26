@@ -117,7 +117,7 @@ describe('POST /api/customer/lucky-draw/participate', () => {
 
     expect(res.status).toBe(201);
     expect(data).toMatchObject({ entryNumber: 1, totalEntries: 1, campaignName: campaign.name, customerName: 'Asha Verma', storeName: 'Main Store', confirmationSent: true });
-    expect(data.entryCode).toMatch(/^LD-\d{4}-\d{6}$/);
+    expect(data.entryCode).toMatch(/^SX-2K\d{2}-\d{6}$/);
     expect(data.registeredAt).toBeTruthy();
     expect(data.notice).toBe(DATE_CHANGE_NOTICE);
     expect(data.entry).toBeUndefined();

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Afacad:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Afacad+Flux:wght@100..1000&display=swap');
+/* Afacad and Afacad Flux are loaded by a <link> in app/layout.js (a remote @import here is dropped by the build). */
 
 :root {
   --background: #ffffff;

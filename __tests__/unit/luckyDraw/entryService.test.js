@@ -6,8 +6,10 @@ import Store from '@/models/storeModel';
 import { findNearestStore } from '@/lib/services/luckyDraw/locationCheck';
 import {
   createEntry,
+  generateEntryCode,
   shouldSendConfirmation,
   getEntryStatus,
+  withUniqueEntryCode,
 } from '@/lib/services/luckyDraw/entryService';
 import { ALREADY_REGISTERED_MESSAGE, DATE_CHANGE_NOTICE } from '@/lib/luckyDraw/constants';
 import { ValidationError, ConflictError, NotFoundError } from '@/lib/errors';
@@ -52,13 +54,13 @@ describe('findNearestStore', () => {
 });
 
 describe('createEntry', () => {
-  it('grants one numbered entry with an LD entry id and attaches it to the open draw', async () => {
+  it('grants one numbered entry with an SX entry id and attaches it to the open draw', async () => {
     const campaign = await createCampaign();
 
     const result = await createEntry(submit(campaign, { verificationMode: 'dynamic_qr', mobileVerified: true }));
 
     expect(result).toMatchObject({ entriesGranted: 1, totalEntries: 1, entryNumber: 1, campaignName: campaign.name, storeName: 'Main Store' });
-    expect(result.entryCode).toMatch(/^LD-\d{4}-000001$/);
+    expect(result.entryCode).toMatch(/^SX-2K\d{2}-[1-9]\d{5}$/);
     expect(result.entry).toMatchObject({
       source: 'qr',
       entryNumber: 1,
@@ -76,12 +78,14 @@ describe('createEntry', () => {
     expect((await LuckyDrawCampaign.findById(campaign._id)).entryCounter).toBe(1);
   });
 
-  it('gives entry ids that keep counting across campaigns', async () => {
+  it('gives every entry its own random id, across campaigns too', async () => {
     const a = await createCampaign();
     const b = await createCampaign();
     const first = await createEntry(submit(a));
     const second = await createEntry(submit(b));
-    expect(Number(second.entryCode.slice(-6))).toBe(Number(first.entryCode.slice(-6)) + 1);
+    expect(first.entryCode).toMatch(/^SX-2K\d{2}-\d{6}$/);
+    expect(second.entryCode).toMatch(/^SX-2K\d{2}-\d{6}$/);
+    expect(second.entryCode).not.toBe(first.entryCode);
   });
 
   it('records marketing consent separately, only when given', async () => {
@@ -479,5 +483,51 @@ describe('getEntryStatus after the draw', () => {
     await LuckyDraw.updateOne({ _id: entry.drawId }, { $set: { 'reveal.completedAt': new Date() } });
     const after = await getEntryStatus({ campaignId: String(campaign._id), customerMobile: '9876543210' });
     expect(after).toMatchObject({ totalEntries: 1, revealInProgress: false });
+  });
+});
+
+describe('entry ids', () => {
+  it('look like SX-2K26-482125, with the year in IST and six random digits', () => {
+    expect(generateEntryCode(new Date('2026-11-25T10:00:00Z'), () => 482125)).toBe('SX-2K26-482125');
+    // 31 Dec 2026, 20:00 UTC is already 1 Jan 2027 in India.
+    expect(generateEntryCode(new Date('2026-12-31T20:00:00Z'), () => 100000)).toBe('SX-2K27-100000');
+    expect(generateEntryCode()).toMatch(/^SX-2K\d{2}-[1-9]\d{5}$/);
+  });
+
+  it('are random, not counting up', () => {
+    const codes = Array.from({ length: 50 }, () => generateEntryCode());
+    expect(new Set(codes).size).toBeGreaterThan(45);
+  });
+
+  it('draw a fresh id when one is already taken', async () => {
+    const taken = Object.assign(new Error('dup'), { code: 11000, keyPattern: { entryCode: 1 } });
+    const tried = [];
+    const ids = ['SX-2K26-111111', 'SX-2K26-222222'];
+    const result = await withUniqueEntryCode(async (code) => {
+      tried.push(code);
+      if (code === 'SX-2K26-111111') throw taken;
+      return code;
+    }, () => ids.shift());
+    expect(result).toBe('SX-2K26-222222');
+    expect(tried).toEqual(['SX-2K26-111111', 'SX-2K26-222222']);
+  });
+
+  it('pass other errors straight through, and give up after the last try', async () => {
+    const other = Object.assign(new Error('dup customer'), { code: 11000, keyPattern: { customerKey: 1 } });
+    let calls = 0;
+    await expect(withUniqueEntryCode(async () => { calls += 1; throw other; }, () => 'SX-2K26-333333')).rejects.toBe(other);
+    expect(calls).toBe(1);
+
+    const taken = Object.assign(new Error('dup'), { code: 11000, keyPattern: { entryCode: 1 } });
+    calls = 0;
+    await expect(withUniqueEntryCode(async () => { calls += 1; throw taken; }, () => 'SX-2K26-444444', 3)).rejects.toBe(taken);
+    expect(calls).toBe(3);
+  });
+
+  it('give two real entries different ids', async () => {
+    const campaign = await createCampaign();
+    const first = await createEntry(submit(campaign, { customerMobile: '9000000001' }));
+    const second = await createEntry(submit(campaign, { customerMobile: '9000000002' }));
+    expect(first.entryCode).not.toBe(second.entryCode);
   });
 });

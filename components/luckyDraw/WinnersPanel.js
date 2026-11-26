@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertCircle, ChevronDown, ChevronUp } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronUp, Hash, Store } from "lucide-react";
 import Sheet from "@/components/luckyDraw/Sheet";
 import SelectMenu from "@/components/luckyDraw/SelectMenu";
 import { levelIcon } from "@/components/luckyDraw/icons";
@@ -9,7 +9,9 @@ import { api, formatDateTime } from "@/lib/luckyDraw/clientApi";
 import { formatNumber } from "@/lib/luckyDraw/calculator";
 import { WINNER_WORKFLOW_STATUSES } from "@/lib/luckyDraw/constants";
 import { WORKFLOW_LABEL, formatDay, maskEmail, maskPhone, prizeLevelLabel } from "@/lib/luckyDraw/display";
+import tabStyles from "@/components/dashboard/FilterTabs.module.css";
 import styles from "@/app/(dashboard)/lucky-draws/luckyDraws.module.css";
+import p from "./panels.module.css";
 
 const PREVIEW = 10;
 const FILTERS = [
@@ -141,7 +143,7 @@ function WorkflowSheet({ winner, onClose, onSaved }) {
  * The Winners tab: each winner with their prize (and picture), entry ID, store, draw date and where
  * the follow-up is, with its history. Contact details are masked.
  */
-export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests = [], onChanged }) {
+export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests = [], onChanged, className = "" }) {
   const [filter, setFilter] = useState("all");
   const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState(null);
@@ -152,7 +154,12 @@ export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests
   for (const r of redrawRequests) if (!requestByWinner.has(String(r.winnerId))) requestByWinner.set(String(r.winnerId), r);
 
   if (winners.length === 0) {
-    return <p className={styles.muted}>No winners yet. They appear here once the draw has run.</p>;
+    return (
+      <section aria-labelledby="ld-winners-title" className={className}>
+        <div className={styles.listHead}><h2 className={styles.listTitle} id="ld-winners-title">Winners</h2></div>
+        <p className={styles.emptyNote}>No winners yet. They appear here once the draw has run.</p>
+      </section>
+    );
   }
 
   const imageByRank = new Map(prizes.map((p) => [p.rank, p.imageUrl]));
@@ -161,83 +168,94 @@ export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests
   const shown = showAll ? filtered : filtered.slice(0, PREVIEW);
 
   return (
-    <section aria-labelledby="ld-winners-title">
+    <section aria-labelledby="ld-winners-title" className={className}>
       <div className={styles.listHead}>
         <h2 className={styles.listTitle} id="ld-winners-title">Winners<span className={styles.listCount}> · {formatNumber(winners.filter((w) => !w.supersededAt).length)}</span></h2>
         {drawDate && <span className={styles.listCount}>Drawn {formatDateTime(drawDate)}</span>}
       </div>
-      <div className={`${styles.seg} ${styles.segFull}`} role="tablist" aria-label="Filter winners" style={{ marginBottom: 12 }}>
+      {/* The app's pill filters (as on the Campaigns list). */}
+      <div className={tabStyles.tabsContainer} role="tablist" aria-label="Filter winners" style={{ marginBottom: 12 }}>
         {FILTERS.map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={filter === key} className={`${styles.segButton} ${filter === key ? styles.segOn : ""}`} onClick={() => { setFilter(key); setShowAll(false); }}>
-            {label} <span className={styles.segCount}>{counts[key]}</span>
+          <button key={key} type="button" role="tab" aria-selected={filter === key} className={`${tabStyles.tab} ${filter === key ? tabStyles.active : ""}`} onClick={() => { setFilter(key); setShowAll(false); }}>
+            <span>{label}</span> <span className={styles.pillCount}>{counts[key]}</span>
           </button>
         ))}
       </div>
       {shown.length === 0 ? (
-        <p className={styles.muted}>No winners here.</p>
+        <p className={styles.emptyNote}>No winners here.</p>
       ) : (
-        <ul className={styles.rowList}>
+        <ul className={`${p.list} ${p.winnerList}`}>
           {shown.map((w) => {
             const Icon = levelIcon(w.rank);
             const image = imageByRank.get(w.rank);
+            const tier = p[`tier${Math.min(w.rank, 4)}`];
             const expanded = open === w._id;
             const closed = !!w.supersededAt || w.workflowStatus === "prize_delivered" || (w.status === "expired" && w.workflowStatus !== "prize_delivered");
             const request = requestByWinner.get(String(w._id));
             const canAskReplacement = !w.supersededAt && PROBLEM.includes(w.workflowStatus) && (!request || request.status === "declined");
+            const contact = [maskPhone(w.customerPhone), maskEmail(w.customerEmail)].filter(Boolean).join(" · ");
+            const notes = [
+              w.replacesWinnerId && "Replacement winner",
+              w.status === "expired" && !w.supersededAt && "Claim expired",
+              request?.status === "pending" && "Replacement requested",
+              request?.status === "declined" && !w.supersededAt && "Replacement declined",
+            ].filter(Boolean);
+            const hasHistory = (w.workflowHistory || []).length > 0;
             return (
-              <li key={w._id} className={styles.row}>
-                {image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img className={styles.rowIcon} src={image} alt="" />
-                ) : (
-                  <span className={styles.rowIcon}><Icon size={20} aria-hidden="true" /></span>
-                )}
-                <span className={styles.rowMain}>
-                  <strong>{w.customerName}</strong>
-                  <span>{prizeLevelLabel(w.rank)} · {w.prizeDescription}</span>
-                  <span>
-                    <span className={styles.mono}>{w.entryCode || "—"}</span>
-                    {w.storeName ? ` · ${w.storeName}` : ""} · {[maskPhone(w.customerPhone), maskEmail(w.customerEmail)].filter(Boolean).join(" · ")}
+              <li key={w._id} className={`${p.card} ${w.supersededAt ? p.dim : ""}`}>
+                <div className={p.head}>
+                  {image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img className={`${p.prizeMedia} ${tier}`} src={image} alt="" />
+                  ) : (
+                    <span className={`${p.prizeMedia} ${tier}`}><Icon size={22} aria-hidden="true" /></span>
+                  )}
+                  <span className={p.who}>
+                    <strong>{w.customerName}</strong>
+                    {contact && <span>{contact}</span>}
                   </span>
-                </span>
-                <span className={styles.rowSide}>
                   {w.supersededAt ? (
                     <span className={`${styles.pill} ${styles.pill_non_winner}`}>Replaced</span>
                   ) : (
                     <span className={`${styles.pill} ${styles[`pill_${w.workflowStatus}`]}`}>{WORKFLOW_LABEL[w.workflowStatus] || w.workflowStatus}</span>
                   )}
-                  {w.replacesWinnerId && <span>Replacement winner</span>}
-                  {w.status === "expired" && !w.supersededAt && <span>Claim expired</span>}
-                  {request?.status === "pending" && <span>Replacement requested</span>}
-                  {request?.status === "declined" && !w.supersededAt && <span title={request.decisionNote || ""}>Replacement declined</span>}
-                </span>
-                <span className={styles.rowFoot}>
-                  <span className={styles.rowMain}>
-                    <span>
-                      Claim code <span className={styles.mono}>{w.claimCode}</span>
-                      {w.redeemedAt ? ` · collected ${formatDay(w.redeemedAt)}` : ` · valid until ${formatDay(w.expiresAt)}`}
-                    </span>
-                  </span>
-                  <span className={styles.actions}>
-                    {(w.workflowHistory || []).length > 0 && (
-                      <button type="button" className={styles.textLink} onClick={() => setOpen(expanded ? null : w._id)} aria-expanded={expanded}>
+                </div>
+
+                <div className={p.prizeLine}>
+                  <span className={`${p.levelTag} ${tier}`}>{prizeLevelLabel(w.rank)}</span>
+                  <strong>{w.prizeDescription}</strong>
+                </div>
+
+                <div className={p.claim}>
+                  <span><small>Claim code</small><span className={p.code}>{w.claimCode}</span></span>
+                  <span>{w.redeemedAt ? `Collected ${formatDay(w.redeemedAt)}` : `Valid until ${formatDay(w.expiresAt)}`}</span>
+                </div>
+
+                <div className={p.chips}>
+                  <span className={p.chip} title="Entry ID"><Hash size={13} aria-hidden="true" /><span className={p.code}>{w.entryCode || "—"}</span></span>
+                  {w.storeName && <span className={p.chip} title="Store"><Store size={13} aria-hidden="true" /><span>{w.storeName}</span></span>}
+                </div>
+                {notes.length > 0 && <div className={p.notes}>{notes.map((n) => <span key={n} className={p.note}>{n}</span>)}</div>}
+
+                {(hasHistory || canAskReplacement || !closed) && (
+                  <div className={p.foot}>
+                    {hasHistory ? (
+                      <button type="button" className={`${p.btn} ${p.btnGhost}`} onClick={() => setOpen(expanded ? null : w._id)} aria-expanded={expanded}>
                         History{expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
                       </button>
-                    )}
-                    {canAskReplacement && (
-                      <button type="button" className={`${styles.secondaryButton} ${styles.smallButton}`} onClick={() => setReplacing(w)}>Ask for replacement</button>
-                    )}
-                    {!closed && (
-                      <button type="button" className={`${styles.secondaryButton} ${styles.smallButton}`} onClick={() => setUpdating(w)}>Update</button>
-                    )}
-                  </span>
-                </span>
+                    ) : <span />}
+                    <span className={p.actions}>
+                      {canAskReplacement && <button type="button" className={p.btn} onClick={() => setReplacing(w)}>Ask for replacement</button>}
+                      {!closed && <button type="button" className={p.btn} onClick={() => setUpdating(w)}>Update status</button>}
+                    </span>
+                  </div>
+                )}
                 {expanded && (
-                  <ol className={styles.historyList}>
+                  <ol className={p.history}>
                     {[...w.workflowHistory].reverse().map((h, i) => (
                       <li key={`${h.at}-${i}`}>
                         <strong>{WORKFLOW_LABEL[h.status] || h.status}</strong> · {formatDateTime(h.at)}
-                        {h.note ? <span className={styles.cellSub}>{h.note}</span> : null}
+                        {h.note ? <span>{h.note}</span> : null}
                       </li>
                     ))}
                   </ol>
