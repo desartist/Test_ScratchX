@@ -80,8 +80,8 @@ function CounterEntriesOff() {
     <div className={`${styles.container} ${styles.containerCentered}`}>
       <div className={styles.column}>
         <PageHead title="Lucky Draw entries" back={{ href: "/lucky-draws", label: "Lucky draws" }} />
-        <p className={styles.notice} role="note">Customers enter the lucky draw themselves by scanning the store&rsquo;s QR code.</p>
-        <Link className={styles.primaryButton} href="/lucky-draws/qr">Customer QR &amp; codes</Link>
+        <p className={styles.notice} role="note">Customers enter the lucky draw themselves by scanning the store&rsquo;s QR code. Open a draw for its Customer code or Live QR screen.</p>
+        <Link className={styles.primaryButton} href="/lucky-draws">Lucky draws</Link>
       </div>
     </div>
   );

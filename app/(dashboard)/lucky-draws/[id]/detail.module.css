@@ -61,9 +61,6 @@
 .overviewDesc { margin: -6px 0 0; color: #637080; font-size: 0.95rem; line-height: 1.5; }
 
 /* Dates and draw type as small chips under the name. */
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; background: #f5f6ff; border: 1px solid #e8eaff; border-radius: 999px; color: #4a5468; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
-.chip svg { color: #ef9e1b; flex-shrink: 0; }
 
 /* The four key numbers: 2 × 2 on phones, one row on wider cards. */
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -82,6 +79,19 @@
 .overviewFoot { display: flex; justify-content: flex-end; }
 .overviewFoot > * { min-width: 200px; }
 @media (max-width: 599px) { .overviewFoot > * { width: 100%; } }
+
+/* While entries are open: the store (when there are several), then Customer code and Live QR screen side by side. */
+.qrTools { display: flex; flex-direction: column; gap: 12px; }
+.toolStores { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.toolStores::-webkit-scrollbar { display: none; }
+.toolStore { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1.5px solid #e3e6f2; border-radius: 999px; background: #fff; color: #4b5263; font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.toolStore:hover { border-color: #c5cbfa; color: #010f44; }
+.toolStoreOn, .toolStoreOn:hover { background: #010f44; border-color: #010f44; color: #fff; }
+.toolStore:focus-visible { outline: 2px solid #ef9e1b; outline-offset: 2px; }
+.toolButtons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.toolButtons > * { width: 100%; justify-content: center; min-height: 48px; white-space: nowrap; }
+.toolLive { color: #01188e; }
+@media (max-width: 360px) { .toolButtons { grid-template-columns: 1fr; } }
 
 /* ── Tabs: the Campaigns list's pill tabs (components/dashboard/FilterTabs) ─ */
 .tabCount { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 999px; background: #fff; color: #637080; font-size: 0.7rem; font-weight: 700; line-height: 1; }

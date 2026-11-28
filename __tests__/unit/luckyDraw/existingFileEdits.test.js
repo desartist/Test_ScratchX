@@ -52,7 +52,8 @@ describe('dashboard navigation', () => {
     expect(source).toMatch(/import \{[^}]*LUCKY_DRAW_ENABLED[^}]*\} from "@\/lib\/featureFlags"/);
     // The retailer's Lucky Draw item, with the store-side pages under it.
     expect(source).toMatch(/label: "Lucky Draw",\s*href: "\/lucky-draws"/);
-    expect(source).toContain('{ label: "Customer QR & codes", href: "/lucky-draws/qr" }');
+    // Customer codes and the live QR screen are on each draw's page, not a menu item.
+    expect(source).not.toContain('"Customer QR & codes"');
     expect(source).toContain('{ label: "Redeem prizes", href: "/lucky-draws/redeem" }');
     // No Lucky Draw items in the Manager / store staff menus.
     expect(source).not.toContain('"Lucky Draw Entries"');

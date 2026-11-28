@@ -249,6 +249,8 @@ describe('GET live-qr (store screen)', () => {
     expect(body.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(body.data.dataUrl).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(body.data.poster).toMatchObject({ grandPrize: expect.any(String), totalWinners: expect.any(Number), totalValue: expect.any(Number) });
+    expect(new Date(body.data.poster.drawDate).getTime()).toBeGreaterThan(0);
     expect(new Date(body.data.refreshAt) - Date.now()).toBeLessThanOrEqual(DYNAMIC_QR_PERIOD_MS);
     const token = new URL(body.data.url).searchParams.get('token');
     expect(readQrToken(token)).toMatchObject({ kind: 'dynamic', storeId: storeIdOf(campaign) });

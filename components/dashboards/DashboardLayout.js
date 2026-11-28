@@ -288,9 +288,9 @@ export default function DashboardLayout({ children, role }) {
                     label: "Lucky Draw",
                     href: "/lucky-draws",
                     iconKey: "campaigns",
-                    // The retailer runs the store side too: customer QR codes and prize redemption.
+                    // The retailer runs the store side too: prize redemption. Customer codes and the
+                    // live QR screen are on each draw's page.
                     children: [
-                      { label: "Customer QR & codes", href: "/lucky-draws/qr" },
                       { label: "Redeem prizes", href: "/lucky-draws/redeem" },
                     ],
                   },

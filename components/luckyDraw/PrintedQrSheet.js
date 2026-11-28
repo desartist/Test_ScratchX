@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import React from "react";
-import { Download, KeyRound, MapPin, Printer, ScanLine, Store } from "lucide-react";
+import { Download, KeyRound, MapPin, MonitorSmartphone, Printer, ScanLine, Store } from "lucide-react";
 import Sheet from "@/components/luckyDraw/Sheet";
 import styles from "./printedQr.module.css";
 
@@ -42,7 +42,7 @@ function printPoster({ dataUrl, drawName, storeName }) {
  * The printed (counter) QR for one store: a store picker when the draw has several, the QR in a
  * poster frame as it will look at the counter, how customers use it, and Download / Print.
  */
-export default function PrintedQrSheet({ qr, drawName, stores, store, busy = false, fileName, codesHref, onPickStore, onClose }) {
+export default function PrintedQrSheet({ qr, drawName, stores, store, busy = false, fileName, entriesOpen = false, liveHref = "", onCustomerCode, onPickStore, onClose }) {
   const place = [store?.city].filter(Boolean).join(", ");
   return (
     <Sheet
@@ -125,14 +125,22 @@ export default function PrintedQrSheet({ qr, drawName, stores, store, busy = fal
             <li>
               <span className={styles.stepNo}>3</span>
               <span>
-                <strong>Your staff give a 6-digit code</strong> from Customer QR &amp; codes. Codes work only at this store.
+                <strong>Your staff give a 6-digit code</strong>{entriesOpen ? " (Customer code below)" : ""}. Codes work only at this store.
               </span>
             </li>
           </ol>
 
-          <Link href={codesHref} className={styles.codesLink}>
-            <KeyRound size={16} aria-hidden="true" />Open Customer QR &amp; codes
-          </Link>
+          {/* While entries are open: this store's code and live screen. */}
+          {entriesOpen && (
+            <div className={styles.tools}>
+              <button type="button" className={styles.tool} onClick={onCustomerCode} disabled={busy}>
+                <KeyRound size={17} aria-hidden="true" />Customer code
+              </button>
+              <Link href={liveHref} className={`${styles.tool} ${styles.toolBlue}`}>
+                <MonitorSmartphone size={17} aria-hidden="true" />Live QR screen
+              </Link>
+            </div>
+          )}
         </div>
       )}
     </Sheet>

@@ -18,6 +18,7 @@
   overflow: hidden;
   color: #fff;
   background:
+    radial-gradient(rgba(255, 255, 255, 0.07) 1.2px, transparent 1.4px) 0 0 / 26px 26px,
     radial-gradient(circle at 12% 18%, rgba(240, 162, 46, 0.28), transparent 42%),
     radial-gradient(circle at 88% 85%, rgba(124, 108, 255, 0.45), transparent 45%),
     linear-gradient(140deg, #0b1442 0%, #24207a 55%, #3b2bd0 100%);
@@ -32,52 +33,86 @@
 .toolButton:hover { background: rgba(255, 255, 255, 0.22); }
 .toolButton:focus-visible { outline: 2px solid #f5b23a; outline-offset: 2px; }
 
-/* Portrait: draw, QR, steps (the code stays near the top). Landscape: draw and steps left, QR right. */
-.layout { display: grid; grid-template-columns: 1fr; grid-template-areas: "intro" "qr" "steps"; gap: 24px; align-items: center; justify-items: center; width: 100%; max-width: 1100px; margin: 0 auto; }
+/* Portrait: draw, QR, then prize, steps and dates. Landscape (TV): draw and details left, QR right. */
+.layout { display: grid; grid-template-columns: 1fr; grid-template-areas: "intro" "qr" "details"; gap: 26px; align-items: center; justify-items: center; width: 100%; max-width: 1180px; margin: 0 auto; }
 .intro { grid-area: intro; }
 .qrCard { grid-area: qr; }
-.steps { grid-area: steps; }
+.details { grid-area: details; }
 @media (min-width: 900px) and (min-aspect-ratio: 1/1) {
-  .layout { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "intro qr" "steps qr"; column-gap: 56px; row-gap: 22px; justify-items: stretch; }
+  .layout { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "intro qr" "details qr"; column-gap: clamp(32px, 4vw, 64px); row-gap: 22px; justify-items: stretch; }
   .intro { align-self: end; }
-  .steps { align-self: start; }
+  .details { align-self: start; }
+  /* Leave the draw side room: the QR takes at most ~40% of the width. */
+  .qrFrame { width: min(38vw, 58vmin, 460px); }
+  .title { font-size: clamp(2rem, 4.2vw, 3.8rem); }
 }
 
-/* Left: the draw. */
+/* ── The draw ── */
 .intro { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; min-width: 0; }
 @media (min-width: 900px) and (min-aspect-ratio: 1/1) { .intro { align-items: flex-start; text-align: left; } }
-.eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: rgba(240, 162, 46, 0.18); color: #ffc46b; font-size: 0.9rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
-.title { margin: 0; font-size: clamp(2rem, 6vw, 3.6rem); font-weight: 800; line-height: 1.08; letter-spacing: -0.02em; overflow-wrap: anywhere; }
-.store { display: inline-flex; align-items: center; gap: 8px; color: rgba(255, 255, 255, 0.82); font-size: clamp(1rem, 2.2vw, 1.3rem); font-weight: 600; }
+.eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px; background: linear-gradient(135deg, #ef9e1b, #f5b23a); color: #fff; font-size: 0.85rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; box-shadow: 0 8px 22px rgba(239, 158, 27, 0.35); }
+.title { margin: 0; font-size: clamp(2.2rem, 6.4vw, 4rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; overflow-wrap: anywhere; text-shadow: 0 4px 24px rgba(5, 8, 40, 0.35); }
+.store { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.16); color: rgba(255, 255, 255, 0.9); font-size: clamp(0.95rem, 2vw, 1.15rem); font-weight: 600; }
 
-.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 440px; text-align: left; }
-.steps li { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12); }
+/* ── Prize, steps, dates ── */
+.details { display: flex; flex-direction: column; gap: 18px; width: 100%; max-width: 560px; min-width: 0; }
+
+.prize { display: flex; align-items: center; gap: 16px; padding: 18px 20px; border-radius: 22px; background: linear-gradient(135deg, rgba(240, 162, 46, 0.22), rgba(240, 162, 46, 0.08)); border: 1px solid rgba(255, 196, 107, 0.45); }
+.prizeIcon { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: linear-gradient(135deg, #ffc46b, #ef9e1b); color: #3a2300; box-shadow: 0 8px 20px rgba(239, 158, 27, 0.35); }
+.prizeText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.prizeLabel { font-size: 0.8rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #ffc46b; }
+.prizeName { font-size: clamp(1.3rem, 3vw, 1.8rem); font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.prizeWorth { font-size: 1rem; color: rgba(255, 255, 255, 0.82); font-weight: 600; }
+.prizeMore { align-self: flex-start; margin-top: 8px; padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); font-size: 0.9rem; color: rgba(255, 255, 255, 0.85); }
+.prizeMore strong { color: #fff; }
+
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 10px; text-align: left; }
+.steps li { position: relative; display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 16px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12); min-width: 0; }
 .steps li > span:last-child { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.steps strong { font-size: clamp(1rem, 2vw, 1.15rem); font-weight: 800; }
-.steps li > span:last-child > span { font-size: 0.9rem; color: rgba(255, 255, 255, 0.72); }
-.stepIcon { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, #ef9e1b, #f5b23a); color: #fff; }
+.steps strong { font-size: clamp(1rem, 1.8vw, 1.1rem); font-weight: 800; }
+.steps li > span:last-child > span { font-size: 0.88rem; color: rgba(255, 255, 255, 0.72); }
+.stepIcon { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: rgba(255, 255, 255, 0.12); color: #ffc46b; }
+.stepNo { position: absolute; top: -7px; left: -7px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #ef9e1b; color: #fff; font-size: 0.75rem; font-weight: 800; box-shadow: 0 0 0 3px #1a1c62; }
+/* Wide screens: the three steps in a row. */
+@media (min-width: 1100px) and (min-aspect-ratio: 1/1) {
+  .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .steps li { flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; }
+}
 
-/* Right: the QR card. */
-.qrCard { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 22px 22px 18px; border-radius: 28px; background: #fff; color: #0b1442; box-shadow: 0 24px 60px rgba(5, 8, 40, 0.45); }
-.call { margin: 0; font-size: clamp(1.3rem, 3vw, 1.8rem); font-weight: 800; letter-spacing: -0.01em; }
-.qrFrame { position: relative; display: grid; place-items: center; width: min(72vw, 62vmin, 440px); aspect-ratio: 1; padding: 10px; border-radius: 20px; background: #fff; box-sizing: border-box; }
-/* Orange corner brackets around the code. */
-.qrFrame::before,
-.qrFrame::after { content: ""; position: absolute; inset: 0; border-radius: 20px; pointer-events: none; }
-.qrFrame::before { border: 4px solid #f0a22e; clip-path: polygon(0 0, 22% 0, 22% 4px, 4px 4px, 4px 22%, 0 22%, 0 78%, 4px 78%, 4px calc(100% - 4px), 22% calc(100% - 4px), 22% 100%, 0 100%); }
-.qrFrame::after { border: 4px solid #f0a22e; clip-path: polygon(78% 0, 100% 0, 100% 22%, calc(100% - 4px) 22%, calc(100% - 4px) 4px, 78% 4px, 78% calc(100% - 4px), calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) 78%, 100% 78%, 100% 100%, 78% 100%); }
-.qr { width: 100%; height: 100%; image-rendering: pixelated; transition: opacity 0.3s; }
-.qrStale { opacity: 0.15; }
+.dates { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 1rem; color: rgba(255, 255, 255, 0.78); }
+.dates > span:not(.datesDot) { display: inline-flex; align-items: center; gap: 7px; }
+.dates svg { color: #ffc46b; }
+.dates strong { color: #fff; }
+.datesDot { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, 0.4); }
+@media (max-width: 899px), (max-aspect-ratio: 1/1) { .dates { justify-content: center; } }
+
+/* ── The QR card ── */
+.qrCard { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 22px 22px 20px; border-radius: 30px; background: #fff; color: #0b1442; box-shadow: 0 30px 70px rgba(5, 8, 40, 0.5), 0 0 0 6px rgba(255, 255, 255, 0.08); }
+.qrHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.call { margin: 0; font-size: clamp(1.35rem, 3vw, 1.9rem); font-weight: 800; letter-spacing: -0.01em; }
+.liveTag { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; background: #e7f8ee; color: #1f8a4c; font-size: 0.82rem; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap; }
+.liveTagWait { background: #fff3e0; color: #b86e00; }
+.liveDot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.75); } }
+
+.qrFrame { position: relative; display: grid; place-items: center; width: min(74vw, 60vmin, 460px); aspect-ratio: 1; border-radius: 20px; background: #fff; box-sizing: border-box; }
+.qr { width: 100%; height: 100%; transition: opacity 0.3s; }
+.qrStale { opacity: 0.12; }
 .qrOverlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #3d4bb8; font-weight: 800; font-size: 1.05rem; }
 .qrLoading { color: #8a95a8; font-weight: 700; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.timer { display: inline-flex; align-items: center; gap: 10px; color: #4a5468; font-size: 1rem; font-weight: 600; }
-.timer strong { color: #0b1442; font-variant-numeric: tabular-nums; }
-.ring { width: 30px; height: 30px; transform: rotate(-90deg); }
-.ringTrack { fill: none; stroke: #eef0ff; stroke-width: 4; }
-.ringFill { fill: none; stroke: #f0a22e; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 97.4; transition: stroke-dashoffset 1s linear; }
+.timer { display: flex; flex-direction: column; gap: 8px; }
+.timerText { display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: #4a5468; font-size: 1rem; font-weight: 600; }
+.timerText svg { color: #ef9e1b; }
+.timerText strong { color: #0b1442; font-variant-numeric: tabular-nums; }
+.timerBar { display: block; height: 6px; border-radius: 999px; background: #eef0fb; overflow: hidden; }
+.timerBar > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ef9e1b, #f5b23a); transition: width 1s linear; }
+
+/* ── ScratchX ── */
+.brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 4px; color: rgba(255, 255, 255, 0.55); font-size: 0.85rem; font-weight: 600; }
+.brand img { height: 22px; width: auto; opacity: 0.9; }
 
 .error { margin: 0 auto; display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: rgba(255, 90, 90, 0.18); border: 1px solid rgba(255, 140, 140, 0.45); color: #ffe1e1; font-size: 0.92rem; font-weight: 600; }
 
@@ -88,6 +123,6 @@
 .noticeIcon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: rgba(240, 162, 46, 0.2); color: #ffc46b; }
 
 @media (prefers-reduced-motion: reduce) {
-  .spin { animation: none; }
-  .ringFill, .qr { transition: none; }
+  .spin, .liveDot { animation: none; }
+  .timerBar > span, .qr { transition: none; }
 }

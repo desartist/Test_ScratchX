@@ -34,6 +34,7 @@ jest.mock('@/components/luckyDraw/wizard.module.css', () => new Proxy({}, { get:
 jest.mock('@/components/luckyDraw/panels.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/luckyDraw/entriesTable.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/luckyDraw/printedQr.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
+jest.mock('@/components/luckyDraw/customerCode.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/luckyDraw/LuckyDrawCard.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/dashboard/Badge.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/dashboard/FilterTabs.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));

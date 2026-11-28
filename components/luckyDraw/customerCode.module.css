@@ -1,0 +1,17 @@
+/* The 6-digit customer code sheet (CustomerCodeSheet), opened from a draw's page and its Printed QR popup. */
+.codeBox { display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+.codeStore { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #f5f6ff; color: #4a5468; font-size: 0.88rem; font-weight: 700; }
+.codeStore svg { color: #9ba8b8; }
+.digits { margin: 0; display: flex; justify-content: center; gap: 8px; }
+.digit { display: grid; place-items: center; width: clamp(40px, 12vw, 54px); height: clamp(52px, 15vw, 66px); border-radius: 14px; background: #fff8ee; border: 1.5px solid #f3d6a4; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: clamp(1.7rem, 8vw, 2.3rem); font-weight: 800; color: #010f44; font-variant-numeric: tabular-nums; }
+.digitGap { margin-left: 10px; }
+.digitsExpired .digit { background: #f4f5f8; border-color: #e3e7ef; color: #b4bccb; text-decoration: line-through; }
+.timer { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.meter { width: 100%; height: 8px; border-radius: 999px; background: #eef1f6; overflow: hidden; }
+.meter > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ef9e1b, #f5b23a); transition: width 1s linear; }
+.meterLow > span { background: #e5484d; }
+.timerText { margin: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: #637080; font-size: 0.9rem; }
+.timerText strong { color: #010f44; font-variant-numeric: tabular-nums; }
+.timerLow, .timerLow strong { color: #c0392b; }
+.howTo { width: 100%; box-sizing: border-box; margin: 0; padding: 12px 14px 12px 32px; border-radius: 14px; background: #f8f9ff; text-align: left; color: #4a5468; font-size: 0.88rem; line-height: 1.6; }
+.howTo strong { color: #010f44; }

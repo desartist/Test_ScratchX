@@ -213,7 +213,6 @@ function LuckyDrawList() {
         <div className={styles.column}>
           <PageHead title="Lucky draws" />
           <div className={styles.rowList}>
-            <ActionRow icon={Plus} label="Customer QR & codes" href="/lucky-draws/qr" />
             <ActionRow icon={Ticket} label="Redeem a prize" href="/lucky-draws/redeem" />
           </div>
         </div>
