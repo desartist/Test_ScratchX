@@ -15,7 +15,7 @@ import { MAX_SMALLER_PRIZES, blankLevel, blankWizardForm, buildCampaignBody, ent
 import { storeHasLocation } from "@/lib/luckyDraw/storeRules";
 import { formatINR, formatNumber, parseAmount } from "@/lib/luckyDraw/calculator";
 import { prizeLevelLabel, formatDay, formatDayTime } from "@/lib/luckyDraw/display";
-import { compressBannerImage, compressPrizeImage } from "@/lib/luckyDraw/imageCompress";
+import { compressPrizeImage } from "@/lib/luckyDraw/imageCompress";
 import { clearWizardDraft, hasProgress, readWizardDraft, writeWizardDraft } from "@/lib/luckyDraw/wizardDraft";
 import styles from "@/app/(dashboard)/lucky-draws/luckyDraws.module.css";
 import wz from "./wizard.module.css";
@@ -195,8 +195,6 @@ export default function DrawWizard({ editId = null }) {
   const [editing, setEditing] = useState(null);
   const [loadError, setLoadError] = useState("");
   const published = !!editing && editing.status !== "draft";
-  const bannerInput = useRef(null);
-  const [bannerBusy, setBannerBusy] = useState(false);
   const [step, setStep] = useState(1);
   const [stores, setStores] = useState(null);
   const [errors, setErrors] = useState({});
@@ -378,19 +376,6 @@ export default function DrawWizard({ editId = null }) {
     }
   }
 
-  async function pickBanner(file) {
-    if (!file) return;
-    setBannerBusy(true);
-    clearError("bannerUrl");
-    try {
-      set("bannerUrl", await compressBannerImage(file));
-    } catch (err) {
-      setErrors((e) => ({ ...e, bannerUrl: err.message }));
-    } finally {
-      setBannerBusy(false);
-    }
-  }
-
   const toggleStore = (storeId) => {
     setForm((f) => {
       const ids = new Set(f.storeIds.map(String));
@@ -543,7 +528,7 @@ export default function DrawWizard({ editId = null }) {
             <div className={wz.rulesRow}>
               <span className={wz.rulesLabel}><PenLine size={14} aria-hidden="true" />You can change</span>
               <span className={wz.chips}>
-                {["Name", "Description", "Target entries", "Banner", "Customer details", "Prizes"].map((t) => <span key={t} className={`${wz.chip} ${wz.chipOpen}`}>{t}</span>)}
+                {["Name", "Description", "Target entries", "Customer details", "Prizes"].map((t) => <span key={t} className={`${wz.chip} ${wz.chipOpen}`}>{t}</span>)}
               </span>
             </div>
             <div className={wz.rulesRow}>
@@ -636,37 +621,6 @@ export default function DrawWizard({ editId = null }) {
                 <FieldError message={errors.entryTarget} />
               </div>
 
-              <div className={wz.group}>
-                <span className={wz.label}>Banner picture<Optional /></span>
-                <input
-                  ref={bannerInput}
-                  id={errorFieldId("bannerUrl")}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className={styles.hiddenFile}
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    pickBanner(file);
-                  }}
-                />
-                {form.bannerUrl ? (
-                  <div className={`${wz.giftPreviewWrap} ${wz.bannerWrap}`}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img className={wz.giftPreviewImg} src={form.bannerUrl} alt="Banner" />
-                    <button type="button" className={wz.giftRemoveBtn} onClick={() => set("bannerUrl", "")} aria-label="Remove banner"><X size={14} aria-hidden="true" /></button>
-                  </div>
-                ) : (
-                  <button type="button" className={`${wz.uploadBtn} ${errors.bannerUrl ? styles.inputError : ""}`} onClick={() => bannerInput.current?.click()} disabled={bannerBusy}>
-                    <ImagePlus size={16} aria-hidden="true" />{bannerBusy ? "Adding banner…" : "Upload banner"}
-                  </button>
-                )}
-                <p className={wz.hint}>Shown at the top of the customer entry page, never cropped. A wide picture (about 16:10) fills the space best.</p>
-                <FieldError message={errors.bannerUrl} />
-              </div>
-
               <div className={wz.subHead}>
                 <h3>Optional customer details</h3>
                 <p>Name, WhatsApp number and email are always asked. Ask for more only if you need it.</p>
@@ -728,7 +682,7 @@ export default function DrawWizard({ editId = null }) {
           )}
 
           {step === 3 && (
-            <div className={styles.reviewPage} style={{ display: "contents" }}>
+            <>
               <fieldset className={wz.group}>
                 <legend className={wz.question}>How would you like to run your Lucky Draw?{!published && <Req />}</legend>
                 {published ? (
@@ -818,31 +772,31 @@ export default function DrawWizard({ editId = null }) {
                   <FieldError message={errors.confirmed} />
                 </div>
               )}
-            </div>
+            </>
           )}
-        </section>
-
-        <div className={`${styles.wizardFoot} ${wz.foot}`}>
-          {step === 1 ? (
-            <button type="button" className={`${styles.secondaryButton} ${styles.mobileOnly}`} onClick={requestLeave}>Cancel</button>
-          ) : (
-            <button type="button" className={styles.secondaryButton} onClick={() => goTo(step - 1)}><ArrowLeft size={16} aria-hidden="true" />Back</button>
-          )}
-          {step < STEP_COUNT ? (
-            <button type="button" className={styles.primaryButton} onClick={() => goTo(step + 1)}>Next step<ArrowRight size={16} aria-hidden="true" /></button>
-          ) : (
-            published ? (
-              <button type="button" className={styles.primaryButton} disabled={saving !== ""} onClick={() => save(false)}>{saving ? "Saving…" : "Save changes"}</button>
+          {/* The buttons close the form card, as on the campaign form (not pinned to the screen). */}
+          <div className={wz.buttonRow}>
+            {step === 1 ? (
+              <button type="button" className={`${styles.secondaryButton} ${styles.mobileOnly}`} onClick={requestLeave}>Cancel</button>
             ) : (
-              <div className={styles.actions}>
-                <button type="button" className={styles.secondaryButton} disabled={saving !== "" || stores === null} onClick={() => save(false)}>{saving === "draft" ? "Saving…" : editId ? "Save draft" : "Save as draft"}</button>
-                <button type="button" className={styles.primaryButton} disabled={saving !== "" || stores === null || !form.confirmed} onClick={() => save(true)}>
-                  <Send size={16} aria-hidden="true" />{saving === "publish" ? "Publishing…" : "Publish lucky draw"}
-                </button>
-              </div>
-            )
-          )}
-        </div>
+              <button type="button" className={styles.secondaryButton} onClick={() => goTo(step - 1)}><ArrowLeft size={16} aria-hidden="true" />Back</button>
+            )}
+            {step < STEP_COUNT ? (
+              <button type="button" className={styles.primaryButton} onClick={() => goTo(step + 1)}>Next step<ArrowRight size={16} aria-hidden="true" /></button>
+            ) : (
+              published ? (
+                <button type="button" className={styles.primaryButton} disabled={saving !== ""} onClick={() => save(false)}>{saving ? "Saving…" : "Save changes"}</button>
+              ) : (
+                <div className={wz.buttonGroup}>
+                  <button type="button" className={styles.secondaryButton} disabled={saving !== "" || stores === null} onClick={() => save(false)}>{saving === "draft" ? "Saving…" : editId ? "Save draft" : <>Save<span className={wz.wideOnly}> as</span> draft</>}</button>
+                  <button type="button" className={styles.primaryButton} disabled={saving !== "" || stores === null || !form.confirmed} onClick={() => save(true)}>
+                    <Send size={16} aria-hidden="true" />{saving === "publish" ? "Publishing…" : <>Publish<span className={wz.wideOnly}> lucky draw</span></>}
+                  </button>
+                </div>
+              )
+            )}
+          </div>
+        </section>
       </div>
 
       <Sheet
