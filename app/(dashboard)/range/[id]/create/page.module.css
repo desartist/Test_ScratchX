@@ -2,7 +2,7 @@
   max-width: 480px;
   margin: 0 auto;
   padding: 40px 20px;
-  font-family: var(--font-inter), sans-serif;
+  font-family: var(--font-afacad), system-ui, sans-serif;
   display: flex;
   flex-direction: column;
   min-height: calc(100vh - 80px);

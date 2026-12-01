@@ -3,7 +3,7 @@
   min-height: 100vh;
   background-color: #fcd34d;
   padding: 0;
-  font-family: "Afacad", "Afacad Flux", sans-serif;
+  font-family: "Afacad", "Afacad Flux", system-ui, sans-serif;
   transition: background-color 0.3s ease;
 }
 
@@ -76,7 +76,7 @@
   color: #010f44;
   margin: 0;
   line-height: 1.2;
-  font-family: "Afacad", sans-serif;
+  font-family: "Afacad", system-ui, sans-serif;
 }
 
 
@@ -85,7 +85,7 @@
   font-weight: 400;
   color: #637080;
   margin: 0;
-  font-family: "Afacad Flux", sans-serif;
+  font-family: "Afacad Flux", system-ui, sans-serif;
 }
 
 

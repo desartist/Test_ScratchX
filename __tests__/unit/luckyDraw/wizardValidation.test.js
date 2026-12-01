@@ -3,6 +3,8 @@ import {
   blankLevel,
   blankWizardForm,
   buildCampaignBody,
+  entryClosesIso,
+  entryOpensIso,
   errorFieldId,
   formFromCampaign,
   selectedStores,
@@ -20,22 +22,24 @@ const filled = () => ({
   ...blankWizardForm(),
   drawType: 'physical',
   name: 'Diwali Dhamaka',
-  startDate: '2026-10-13T10:00',
-  endDate: '2026-11-12T21:00',
+  startDate: '2026-10-13',
+  endDate: '2026-11-12',
   revealDate: '2026-11-14T19:00',
   minBillAmount: '1000',
+  entryTarget: '750',
   grand: { prizeDescription: 'Smart TV', prizeValue: '20,000', imageUrl: '' },
   second: { prizeDescription: 'Gold coin', prizeValue: '5,000', quantity: '2', imageUrl: '' },
   third: { prizeDescription: 'Voucher', prizeValue: '2,000', quantity: '5', imageUrl: '' },
   smaller: [],
-  typeAcknowledged: true,
   confirmed: true,
 });
 
 describe('blank form', () => {
-  it('starts with no draw type chosen, an empty 3rd prize and no smaller prizes', () => {
+  it('starts with no draw type chosen, one entry per bill, an empty 3rd prize and no smaller prizes', () => {
     const form = blankWizardForm();
     expect(form.drawType).toBe('');
+    expect(form.entryRule).toBe('one_per_bill');
+    expect(form).not.toHaveProperty('typeAcknowledged');
     expect(form.third).toEqual(blankLevel(true));
     expect(form.smaller).toEqual([]);
     expect(form.second.quantity).toBe('1');
@@ -43,52 +47,67 @@ describe('blank form', () => {
   });
 });
 
-describe('step 1: details and entry', () => {
-  it('needs a draw type, checked first', () => {
-    expect(stepErrors(1, { ...filled(), drawType: '' }, ctx)).toEqual({ drawType: 'Choose a draw type.' });
-    expect(Object.keys(stepErrors(1, blankWizardForm(), ctx))[0]).toBe('drawType');
+describe('step 1: details', () => {
+  it('passes a filled-in form, whatever the draw type and stores (they are on step 3)', () => {
     expect(stepErrors(1, filled(), ctx)).toEqual({});
+    expect(stepErrors(1, { ...filled(), drawType: '' }, { stores: [], now: NOW })).toEqual({});
   });
 
   it('reports every empty field at once, in page order', () => {
-    const errors = stepErrors(1, { ...blankWizardForm(), drawType: 'physical' }, ctx);
-    expect(Object.keys(errors)).toEqual(['name', 'startDate', 'endDate', 'revealDate', 'minBillAmount']);
+    const errors = stepErrors(1, blankWizardForm(), ctx);
+    expect(Object.keys(errors)).toEqual(['name', 'startDate', 'endDate', 'revealDate', 'minBillAmount', 'entryTarget']);
     expect(errors).toEqual({
       name: 'Enter a name for the draw.',
-      startDate: 'Pick when entries open.',
-      endDate: 'Pick when entries close.',
-      revealDate: 'Pick the draw date.',
+      startDate: 'Pick the day entries open.',
+      endDate: 'Pick the day entries close.',
+      revealDate: 'Pick the draw date and time.',
       minBillAmount: 'Enter the minimum bill amount.',
+      entryTarget: 'Enter how many entries you are aiming for.',
     });
   });
 
   it('checks name length, date order and the amount format', () => {
-    const errors = stepErrors(1, { ...filled(), name: '  ab ', endDate: '2026-10-13T09:00', revealDate: '2026-10-12T09:00', minBillAmount: '99.5' }, ctx);
+    const errors = stepErrors(1, { ...filled(), name: '  ab ', endDate: '2026-10-12', revealDate: '2026-10-12T09:00', minBillAmount: '99.5' }, ctx);
     expect(errors).toEqual({
       name: 'Use at least 3 characters.',
-      endDate: 'Entries must close after they open.',
-      revealDate: 'The draw date must be on or after entries close.',
+      endDate: 'Entries must close on or after the day they open.',
+      revealDate: 'The draw must be after the day entries close.',
       minBillAmount: 'Enter a whole number of rupees, like 1000.',
     });
   });
 
-  it('wants entries to close in the future', () => {
-    const errors = stepErrors(1, { ...filled(), startDate: '2026-10-01T10:00', endDate: '2026-10-12T21:00', revealDate: '2026-10-14T21:00' }, ctx);
-    expect(errors).toEqual({ endDate: 'Pick a time in the future.' });
+  it('lets entries open and close on the same day, with the draw after that day ends', () => {
+    const sameDay = { ...filled(), startDate: '2026-10-13', endDate: '2026-10-13' };
+    expect(stepErrors(1, { ...sameDay, revealDate: '2026-10-14T10:00' }, ctx)).toEqual({});
+    expect(stepErrors(1, { ...sameDay, revealDate: '2026-10-13T20:00' }, ctx)).toEqual({ revealDate: 'The draw must be after the day entries close.' });
   });
 
-  it('accepts a minimum of 0 and commas', () => {
+  it('wants entries to close today or later', () => {
+    const errors = stepErrors(1, { ...filled(), startDate: '2026-10-01', endDate: '2026-10-12', revealDate: '2026-10-14T21:00' }, ctx);
+    expect(errors).toEqual({ endDate: 'Pick today or a later day.' });
+  });
+
+  it('always needs a minimum bill: 0 and commas are fine', () => {
     expect(stepErrors(1, { ...filled(), minBillAmount: '0' }, ctx)).toEqual({});
     expect(stepErrors(1, { ...filled(), minBillAmount: '1,500' }, ctx)).toEqual({});
+    expect(stepErrors(1, { ...filled(), entryRule: 'one_per_customer', minBillAmount: '' }, ctx)).toHaveProperty('minBillAmount');
   });
 
-  it('checks the stores for the chosen draw type', () => {
-    expect(stepErrors(1, filled(), { stores: [], now: NOW })).toEqual({ stores: 'You have no active stores. Add a store first.' });
-    expect(stepErrors(1, { ...filled(), drawType: 'digital' }, { stores: [unlocated], now: NOW })).toEqual({});
-    expect(stepErrors(1, { ...filled(), drawType: 'digital', requireLocation: true }, { stores: [unlocated], now: NOW })).toEqual({
-      stores: 'The GPS check needs a store with a map location. Add a location to one of these stores, or turn the GPS check off.',
-    });
-    expect(stepErrors(1, filled(), { stores: [unlocated], now: NOW })).toEqual({});
+  it('needs a whole-number entry target', () => {
+    expect(stepErrors(1, { ...filled(), entryTarget: '' }, ctx)).toEqual({ entryTarget: 'Enter how many entries you are aiming for.' });
+    expect(stepErrors(1, { ...filled(), entryTarget: '0' }, ctx)).toEqual({ entryTarget: 'Enter a whole number, like 500.' });
+    expect(stepErrors(1, { ...filled(), entryTarget: '7.5' }, ctx)).toHaveProperty('entryTarget');
+    expect(stepErrors(1, { ...filled(), entryTarget: '1,500' }, ctx)).toEqual({});
+  });
+});
+
+describe('entry period days', () => {
+  it('opens at the start of the first day and closes at the end of the last, India time', () => {
+    expect(entryOpensIso('2026-10-13')).toBe('2026-10-12T18:30:00.000Z');
+    expect(entryClosesIso('2026-11-12')).toBe('2026-11-12T18:29:00.000Z');
+    // Older drafts kept a time: only the day counts.
+    expect(entryOpensIso('2026-10-13T10:00')).toBe('2026-10-12T18:30:00.000Z');
+    expect(entryOpensIso('')).toBeNull();
   });
 });
 
@@ -138,19 +157,21 @@ describe('step 2: prizes', () => {
   });
 });
 
-describe('step 3: review', () => {
-  it('needs the confirmation ticked', () => {
-    expect(stepErrors(3, { ...filled(), confirmed: false }, ctx)).toEqual({ confirmed: 'Tick this box to confirm you will hand over the prizes.' });
+describe('step 3: draw type and stores', () => {
+  it('needs a draw type, then the stores, then the one confirmation tick', () => {
     expect(stepErrors(3, filled(), ctx)).toEqual({});
+    const errors = stepErrors(3, { ...filled(), drawType: '', confirmed: false }, ctx);
+    expect(errors).toEqual({ drawType: 'Choose how you want to run the draw.', confirmed: 'Tick this box to confirm.' });
+    expect(Object.keys(errors)[0]).toBe('drawType');
   });
 
-  it('needs the owner to tick that the draw type is fixed, before the prizes tick', () => {
-    const errors = stepErrors(3, { ...filled(), typeAcknowledged: false, confirmed: false }, ctx);
-    expect(errors).toEqual({
-      typeAcknowledged: "Tick this box to confirm the draw type can't change.",
-      confirmed: 'Tick this box to confirm you will hand over the prizes.',
+  it('checks the stores for the chosen draw type', () => {
+    expect(stepErrors(3, filled(), { stores: [], now: NOW })).toEqual({ stores: 'You have no active stores. Add a store first.' });
+    expect(stepErrors(3, { ...filled(), drawType: 'digital' }, { stores: [unlocated], now: NOW })).toEqual({});
+    expect(stepErrors(3, { ...filled(), drawType: 'digital', requireLocation: true }, { stores: [unlocated], now: NOW })).toEqual({
+      stores: 'The GPS check needs a store with a map location. Add a location to one of these stores, or turn the GPS check off.',
     });
-    expect(Object.keys(errors)[0]).toBe('typeAcknowledged');
+    expect(stepErrors(3, filled(), { stores: [unlocated], now: NOW })).toEqual({});
   });
 });
 
@@ -191,14 +212,14 @@ describe('buildCampaignBody', () => {
       drawType: 'physical',
       name: 'Diwali Dhamaka',
       description: 'Big one',
-      startDate: '2026-10-13T04:30:00.000Z',
-      endDate: '2026-11-12T15:30:00.000Z',
+      startDate: '2026-10-12T18:30:00.000Z',
+      endDate: '2026-11-12T18:29:00.000Z',
       revealDate: '2026-11-14T13:30:00.000Z',
       minBillAmount: 1000,
-      entryTarget: null,
+      entryTarget: 750,
       bannerUrl: null,
       allStores: true,
-      entryRule: 'one_per_customer',
+      entryRule: 'one_per_bill',
       requireLocation: false,
       customerFields: { gender: 'off', dateOfBirth: 'off' },
       prizes: [
@@ -219,20 +240,18 @@ describe('stores, published edits and loading a saved draw', () => {
     const form = { ...filled(), allStores: false, storeIds: ['s2'] };
     expect(selectedStores(form, stores).map((s) => s._id)).toEqual(['s2']);
     expect(buildCampaignBody(form)).toMatchObject({ allStores: false, storeIds: ['s2'] });
-    expect(stepErrors(1, { ...form, storeIds: [] }, { stores, now: NOW })).toEqual({ stores: 'Choose at least one store.' });
+    expect(stepErrors(3, { ...form, storeIds: [] }, { stores, now: NOW })).toEqual({ stores: 'Choose at least one store.' });
   });
 
-  it('checks only the name for a published draw, and sends only what can still change', () => {
-    const form = { ...filled(), name: 'X', endDate: '2020-01-01T10:00' };
+  it('checks only the name and target for a published draw, and sends only what can still change', () => {
+    const form = { ...filled(), name: 'X', endDate: '2020-01-01', minBillAmount: '' };
     expect(stepErrors(1, form, { stores: [], now: NOW, published: true })).toEqual({ name: 'Use at least 3 characters.' });
     expect(stepErrors(3, form, { published: true })).toEqual({});
     expect(Object.keys(buildCampaignBody(filled(), { published: true })).sort()).toEqual(['bannerUrl', 'customerFields', 'description', 'entryTarget', 'name', 'prizes', 'requireLocation']);
   });
 
-  it('takes an optional entry target, also on a published draw', () => {
-    expect(stepErrors(1, { ...filled(), entryTarget: '' }, { stores: [], now: NOW })).not.toHaveProperty('entryTarget');
-    expect(stepErrors(1, { ...filled(), entryTarget: '0' }, { stores: [], now: NOW, published: true })).toEqual({ entryTarget: 'Enter a whole number, like 500, or leave it empty.' });
-    expect(stepErrors(1, { ...filled(), entryTarget: '7.5' }, { stores: [], now: NOW })).toHaveProperty('entryTarget');
+  it('needs the entry target on a published draw too', () => {
+    expect(stepErrors(1, { ...filled(), entryTarget: '' }, { stores: [], now: NOW, published: true })).toEqual({ entryTarget: 'Enter how many entries you are aiming for.' });
     expect(buildCampaignBody({ ...filled(), entryTarget: '1,500' }, { published: true })).toMatchObject({ entryTarget: 1500 });
     expect(buildCampaignBody({ ...filled(), entryTarget: ' ' })).toMatchObject({ entryTarget: null });
     const saved = { endDate: '2026-11-12T15:30:00.000Z', prizeTiers: [] };
@@ -261,7 +280,8 @@ describe('stores, published edits and loading a saved draw', () => {
       ],
     });
     expect(form).toMatchObject({
-      startDate: '2026-10-13T10:00',
+      startDate: '2026-10-13',
+      endDate: '2026-11-12',
       revealDate: '2026-11-12T21:00',
       minBillAmount: '1,500',
       allStores: false,
@@ -278,17 +298,8 @@ describe('stores, published edits and loading a saved draw', () => {
 });
 
 describe('one entry per bill', () => {
-  const off = { counterEntries: false };
-
-  it('keeps the rule and the minimum bill even with counter entries off', () => {
-    expect(buildCampaignBody({ ...filled(), entryRule: 'one_per_bill', minBillAmount: '1,500' }, off)).toMatchObject({ entryRule: 'one_per_bill', minBillAmount: 1500 });
-    // One entry per customer ignores a minimum bill: customers type no bill then.
-    expect(buildCampaignBody({ ...filled(), entryRule: 'one_per_customer', minBillAmount: '1,500' }, off)).toMatchObject({ entryRule: 'one_per_customer', minBillAmount: 0 });
-  });
-
-  it('needs a minimum bill (0 for any bill) only for a per-bill draw', () => {
-    expect(stepErrors(1, { ...filled(), entryRule: 'one_per_bill', minBillAmount: '' }, { ...ctx, ...off })).toHaveProperty('minBillAmount');
-    expect(stepErrors(1, { ...filled(), entryRule: 'one_per_bill', minBillAmount: '0' }, { ...ctx, ...off })).not.toHaveProperty('minBillAmount');
-    expect(stepErrors(1, { ...filled(), entryRule: 'one_per_customer', minBillAmount: '' }, { ...ctx, ...off })).not.toHaveProperty('minBillAmount');
+  it('sends every new draw as one entry per bill, with its minimum bill', () => {
+    expect(buildCampaignBody({ ...filled(), entryRule: 'one_per_customer', minBillAmount: '1,500' })).toMatchObject({ entryRule: 'one_per_bill', minBillAmount: 1500 });
+    expect(buildCampaignBody({ ...filled(), minBillAmount: '0' })).toMatchObject({ entryRule: 'one_per_bill', minBillAmount: 0 });
   });
 });

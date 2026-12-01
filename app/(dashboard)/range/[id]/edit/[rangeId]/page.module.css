@@ -3,7 +3,7 @@
   max-width: 1200px;
   margin: 0 auto;
   padding: 40px 24px;
-  font-family: var(--font-inter), sans-serif;
+  font-family: var(--font-afacad), system-ui, sans-serif;
   display: flex;
   flex-direction: column;
   min-height: calc(100vh - 80px);
@@ -101,7 +101,7 @@
   transition: all 0.2s ease;
   background-color: #fff;
   color: #010f44;
-  font-family: var(--font-inter), sans-serif;
+  font-family: var(--font-afacad), system-ui, sans-serif;
 }
 
 .input::placeholder {
@@ -132,7 +132,7 @@
   background-color: #fff;
   appearance: none;
   color: #010f44;
-  font-family: var(--font-inter), sans-serif;
+  font-family: var(--font-afacad), system-ui, sans-serif;
   cursor: pointer;
 }
 

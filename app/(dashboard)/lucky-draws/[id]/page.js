@@ -301,7 +301,7 @@ function LuckyDrawDetail() {
   if (!detail) {
     return (
       <div className={d.container}>
-        <Link href="/lucky-draws" className={d.back}><ChevronLeft size={16} aria-hidden="true" />All lucky draws</Link>
+        <Link href="/lucky-draws" className={d.back}><ChevronLeft size={16} aria-hidden="true" />Back</Link>
         {error ? <p className={styles.submitError} role="alert"><AlertCircle size={16} aria-hidden="true" />{error}</p> : <p className={styles.loading}>Loading lucky draw…</p>}
       </div>
     );
@@ -460,7 +460,7 @@ function LuckyDrawDetail() {
 
   return (
     <div className={d.container}>
-      <Link href="/lucky-draws" className={d.back}><ChevronLeft size={16} aria-hidden="true" />All lucky draws</Link>
+      <Link href="/lucky-draws" className={d.back}><ChevronLeft size={16} aria-hidden="true" />Back</Link>
 
       <div className={d.banners}>
         {arrival?.kind === "published" && (

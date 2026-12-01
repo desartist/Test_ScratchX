@@ -297,7 +297,7 @@ function AdminLuckyDrawDetail() {
     return (
       <div className={`${styles.container} ${styles.containerCentered}`}>
         <div className={styles.column}>
-          <PageHead title="Lucky draw" back={{ href: "/admin-lucky-draws", label: "All lucky draws" }} />
+          <PageHead title="Lucky draw" back={{ href: "/admin-lucky-draws", label: "Back" }} />
           {error ? <p className={styles.submitError} role="alert"><AlertCircle size={16} aria-hidden="true" />{error}</p> : <p className={styles.loading}>Loading…</p>}
         </div>
       </div>
@@ -314,7 +314,7 @@ function AdminLuckyDrawDetail() {
       <div className={styles.column} style={{ maxWidth: 1100 }}>
         <PageHead
           title={campaign.name}
-          back={{ href: "/admin-lucky-draws", label: "All lucky draws" }}
+          back={{ href: "/admin-lucky-draws", label: "Back" }}
           aside={canSuspend && (
             <button type="button" className={campaign.status === "suspended" ? styles.primaryButton : styles.dangerButton} onClick={() => setSuspending(true)}>
               {campaign.status === "suspended" ? "Lift suspension" : "Suspend"}

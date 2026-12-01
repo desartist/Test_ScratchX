@@ -48,7 +48,7 @@ const { renderToString } = require('react-dom/server');
 
 const pages = [
   ['merchant list', '@/app/(dashboard)/lucky-draws/page', 'Search lucky draws'],
-  ['new campaign form', '@/app/(dashboard)/lucky-draws/new/page', 'New lucky draw'],
+  ['new campaign form', '@/app/(dashboard)/lucky-draws/new/page', 'Create Lucky Draw'],
   ['prize calculator', '@/app/(dashboard)/lucky-draws/calculator/page', 'Prize calculator'],
   ['live reveal (owner)', '@/app/(dashboard)/lucky-draws/[id]/live/page', 'Loading'],
   ['public reveal', '@/app/(client)/lucky-draw/[campaignId]/reveal/page', 'Loading'],

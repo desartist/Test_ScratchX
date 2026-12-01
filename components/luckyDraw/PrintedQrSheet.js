@@ -15,7 +15,9 @@ function printPoster({ dataUrl, drawName, storeName }) {
   win.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(drawName)} – QR</title>
 <style>
   @page { margin: 16mm; }
-  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #010f44; text-align: center; }
+  /* The app font, as in app/globals.css: text in Afacad, numbers in the system font. */
+  @font-face { font-family: 'Afacad'; font-style: normal; font-weight: 400 700; src: url(https://fonts.gstatic.com/s/afacad/v3/6NUX8FKMIQOGaw6agawKnu4MyQ.woff2) format('woff2'); unicode-range: U+0000-002B, U+002D, U+002F, U+003A-00FF, U+2000-206F; }
+  body { margin: 0; font-family: 'Afacad', system-ui, -apple-system, "Segoe UI", sans-serif; color: #010f44; text-align: center; }
   .poster { max-width: 520px; margin: 24px auto; padding: 32px 28px; border: 3px solid #ef9e1b; border-radius: 28px; }
   .tag { display: inline-block; padding: 6px 16px; border-radius: 999px; background: #fff3e0; color: #b86e00; font-weight: 700; font-size: 14px; letter-spacing: 1px; text-transform: uppercase; }
   h1 { margin: 16px 0 4px; font-size: 30px; }
@@ -32,7 +34,7 @@ function printPoster({ dataUrl, drawName, storeName }) {
   <p class="scan">Scan to enter</p>
   <p class="hint">Ask our staff for your 6-digit entry code</p>
 </div>
-<script>const img = document.querySelector('img'); const go = () => { window.focus(); window.print(); }; img.complete ? go() : img.addEventListener('load', go);</script>
+<script>const img = document.querySelector('img'); const go = () => (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { window.focus(); window.print(); }); img.complete ? go() : img.addEventListener('load', go);</script>
 </body></html>`);
   win.document.close();
   return true;

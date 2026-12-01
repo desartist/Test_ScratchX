@@ -16,7 +16,7 @@
   min-height: 100dvh;
   background: #fff;
   color: var(--ld-text);
-  font-family: var(--font-poppins), 'Poppins', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-afacad), system-ui, sans-serif;
 }
 
 /* ── Hero + store sheet ─────────────────────────────────────────── */

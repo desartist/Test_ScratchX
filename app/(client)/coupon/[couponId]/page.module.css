@@ -5,7 +5,7 @@
   min-height: 100vh;
   margin: 0 auto;
   background: linear-gradient(135deg, #fff9f5 0%, #ffffff 100%);
-  font-family: var(--font-inter), sans-serif;
+  font-family: var(--font-afacad), system-ui, sans-serif;
   display: flex;
   flex-direction: column;
   overflow-x: hidden;

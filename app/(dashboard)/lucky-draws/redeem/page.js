@@ -61,7 +61,7 @@ function RedeemForm() {
 
   return (
     <div className={list.container}>
-      <Link href="/lucky-draws" className={r.back}><ChevronLeft size={16} aria-hidden="true" />All lucky draws</Link>
+      <Link href="/lucky-draws" className={r.back}><ChevronLeft size={16} aria-hidden="true" />Back</Link>
       <div className={list.header}>
         <div>
           <h1 className={list.title}>Redeem prizes</h1>

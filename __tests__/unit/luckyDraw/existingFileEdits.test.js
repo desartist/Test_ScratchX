@@ -50,8 +50,10 @@ describe('dashboard navigation', () => {
 
   it('shows the Lucky Draw items only behind the feature flag', () => {
     expect(source).toMatch(/import \{[^}]*LUCKY_DRAW_ENABLED[^}]*\} from "@\/lib\/featureFlags"/);
-    // The retailer's Lucky Draw item, with the store-side pages under it.
+    // The retailer's Campaigns group: Instant Win, Lucky Draw and prize redemption under it.
+    expect(source).toContain('{ label: "Instant Win", href: "/campaign" }');
     expect(source).toMatch(/label: "Lucky Draw",\s*href: "\/lucky-draws"/);
+    expect(source).not.toMatch(/label: "Lucky Draw",\s*href: "\/lucky-draws",\s*iconKey/);
     // Customer codes and the live QR screen are on each draw's page, not a menu item.
     expect(source).not.toContain('"Customer QR & codes"');
     expect(source).toContain('{ label: "Redeem prizes", href: "/lucky-draws/redeem" }');
@@ -61,5 +63,13 @@ describe('dashboard navigation', () => {
     expect(source).toContain('label: "Lucky Draws", href: "/admin-lucky-draws"');
     // Merchant and Super Admin only, each behind the flag.
     expect(source.match(/LUCKY_DRAW_ENABLED\s*\?/g)).toHaveLength(2);
+  });
+
+  it('shows the header create button only on the campaign list pages', () => {
+    expect(source).toContain('const onCampaignList = pathname === "/campaign";');
+    expect(source).toContain('const onLuckyDrawList = pathname === "/lucky-draws";');
+    expect(source).toContain('canManageSubscription && (onCampaignList || onLuckyDrawList) &&');
+    expect(source).toContain('{onLuckyDrawList ? "Create Lucky Draw" : "Create Campaign"}');
+    expect(source).not.toContain('"Create New"');
   });
 });

@@ -21,7 +21,6 @@ const started = () => ({
   drawType: 'physical',
   name: 'Diwali Draw',
   grand: { prizeDescription: 'TV', prizeValue: '20,000', imageUrl: '' },
-  typeAcknowledged: true,
   confirmed: true,
 });
 
@@ -37,7 +36,7 @@ describe('hasProgress', () => {
 });
 
 describe('write, read and clear', () => {
-  it('round-trips the form and step, never keeping the review ticks', () => {
+  it('round-trips the form and step, never keeping the publish tick', () => {
     const storage = memoryStorage();
     expect(writeWizardDraft(storage, { form: started(), step: 3 }, NOW)).toBe(true);
 
@@ -47,8 +46,7 @@ describe('write, read and clear', () => {
     expect(draft.form.name).toBe('Diwali Draw');
     expect(draft.form.grand.prizeDescription).toBe('TV');
     expect(draft.form.confirmed).toBe(false);
-    expect(draft.form.typeAcknowledged).toBe(false);
-    expect(JSON.parse(storage.getItem(WIZARD_DRAFT_KEY)).form.typeAcknowledged).toBe(false);
+    expect(JSON.parse(storage.getItem(WIZARD_DRAFT_KEY)).form.confirmed).toBe(false);
 
     clearWizardDraft(storage);
     expect(readWizardDraft(storage)).toBeNull();
@@ -63,6 +61,12 @@ describe('write, read and clear', () => {
     expect(draft.form.third).toEqual(blankWizardForm().third);
     expect(draft.form.smaller).toEqual([]);
     expect(draft.form.minBillAmount).toBe('');
+  });
+
+  it('turns an older draft into the new form: entry days without a time, one entry per bill', () => {
+    const old = { ...started(), startDate: '2026-10-15T10:00', endDate: '2026-11-14T21:00', revealDate: '2026-11-16T18:00', entryRule: 'one_per_customer' };
+    const draft = readWizardDraft(memoryStorage({ [WIZARD_DRAFT_KEY]: JSON.stringify({ step: 1, steps: WIZARD_STEP_COUNT, form: old }) }));
+    expect(draft.form).toMatchObject({ startDate: '2026-10-15', endDate: '2026-11-14', revealDate: '2026-11-16T18:00', entryRule: 'one_per_bill' });
   });
 
   it('keeps smaller prizes, fills their missing fields and drops any beyond the limit', () => {

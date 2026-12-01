@@ -51,7 +51,7 @@
   font-weight: 800;
   color: #010f44;
   margin: 0 0 8px 0;
-  font-family: 'Afacad', sans-serif;
+  font-family: 'Afacad', system-ui, sans-serif;
   letter-spacing: -0.5px;
 }
 
@@ -124,7 +124,7 @@
   font-weight: 700;
   color: #010f44;
   margin: 0 0 12px 0;
-  font-family: 'Afacad', sans-serif;
+  font-family: 'Afacad', system-ui, sans-serif;
 }
 
 

@@ -40,7 +40,7 @@
   font-weight: 800;
   color: #010f44;
   margin: 0;
-  font-family: 'Afacad', sans-serif;
+  font-family: 'Afacad', system-ui, sans-serif;
 }
 
 /* Content */
@@ -172,7 +172,7 @@
   font-size: 20px;
   font-weight: 800;
   color: #ff6b6b;
-  font-family: 'Afacad', sans-serif;
+  font-family: 'Afacad', system-ui, sans-serif;
 }
 
 /* Warnings List */

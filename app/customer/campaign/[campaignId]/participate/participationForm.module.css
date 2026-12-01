@@ -4,7 +4,7 @@
   min-height: 100vh;
   margin: 0 auto;
   background-color: #fff;
-  font-family: var(--font-inter), sans-serif;
+  font-family: var(--font-afacad), system-ui, sans-serif;
   display: flex;
   flex-direction: column;
   box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);

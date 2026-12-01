@@ -51,6 +51,14 @@ function isNavItemActive(pathname, href) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/** The href of the sub-item that best matches the page (the longest one that matches), or null. */
+function activeChildHref(pathname, children = []) {
+  return children
+    .map((child) => child.href)
+    .filter((href) => isNavItemActive(pathname, href))
+    .sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
 function isNavGroupDefaultExpanded(pathname, item) {
   return (
     isNavItemActive(pathname, item.href) ||
@@ -73,7 +81,10 @@ export default function DashboardLayout({ children, role }) {
   // hydration mismatch. It also meant the merchant dashboard chrome was never
   // server-rendered at all.
   const pathname = usePathname();
-  const onLuckyDraws = pathname === "/lucky-draws" || pathname?.startsWith("/lucky-draws/");
+  // The header's create button shows only on the campaign list pages: "Create Campaign" on the
+  // Instant Win list, "Create Lucky Draw" on the Lucky Draw list.
+  const onCampaignList = pathname === "/campaign";
+  const onLuckyDrawList = pathname === "/lucky-draws";
   const { account, logout } = useAuthContext();
   const { data: notificationsData } = useNotificationsQuery();
   const unreadNotifications = notificationsData?.unread || 0;
@@ -281,21 +292,23 @@ export default function DashboardLayout({ children, role }) {
         return {
           primary: [
             ...baseItems,
-            { label: "Campaigns", href: "/campaign", iconKey: "campaigns" },
-            ...(LUCKY_DRAW_ENABLED
-              ? [
-                  {
-                    label: "Lucky Draw",
-                    href: "/lucky-draws",
-                    iconKey: "campaigns",
-                    // The retailer runs the store side too: prize redemption. Customer codes and the
-                    // live QR screen are on each draw's page.
+            {
+              label: "Campaigns",
+              href: "/campaign",
+              iconKey: "campaigns",
+              // Both campaign kinds sit under Campaigns: Instant Win (the scratch campaigns) and Lucky
+              // Draw, plus the Lucky Draw prize redemption the retailer runs at the counter. Customer
+              // codes and the live QR screen are on each draw's page.
+              ...(LUCKY_DRAW_ENABLED
+                ? {
                     children: [
+                      { label: "Instant Win", href: "/campaign" },
+                      { label: "Lucky Draw", href: "/lucky-draws" },
                       { label: "Redeem prizes", href: "/lucky-draws/redeem" },
                     ],
-                  },
-                ]
-              : []),
+                  }
+                : {}),
+            },
             { label: "Customers", href: "/customers", iconKey: "customers" },
             { label: "Analytics", href: "/analytics", iconKey: "analytics" },
             { label: "Stores", href: "/stores", iconKey: "stores" },
@@ -330,7 +343,7 @@ export default function DashboardLayout({ children, role }) {
           primary: [
             ...baseItems,
             { label: "Campaigns", href: "/campaign", iconKey: "campaigns" },
-            // Lucky Draw lives in the retailer panel only (customer QR & codes, redeem prizes there).
+            // Lucky Draw lives in the retailer panel only (under Campaigns there).
             { label: "Customers", href: "/customers", iconKey: "customers" },
             {
               label: "Stores Analytics",
@@ -377,7 +390,7 @@ export default function DashboardLayout({ children, role }) {
           primary: [
             ...baseItems,
             { label: "Campaigns", href: "/store-campaigns", iconKey: "campaigns" },
-            // Lucky Draw lives in the retailer panel only (customer QR & codes, redeem prizes there).
+            // Lucky Draw lives in the retailer panel only (under Campaigns there).
             // { label: "Redemptions", href: "/redemptions", iconKey: "operations" },
             // { label: "Inventory", href: "/store-inventory", iconKey: "commission" },
             { label: "Analytics", href: "/store-analytics", iconKey: "analytics" },
@@ -461,7 +474,8 @@ export default function DashboardLayout({ children, role }) {
         {hasChildren && isExpanded && (
           <div className={styles.navSubItems}>
             {item.children.map((child) => {
-              const childActive = isNavItemActive(pathname, child.href);
+              // Only the closest match is highlighted: on /lucky-draws/redeem that is "Redeem prizes", not "Lucky Draw".
+              const childActive = child.href === activeChildHref(pathname, item.children);
               return (
                 <Link
                   key={child.href}
@@ -621,13 +635,12 @@ export default function DashboardLayout({ children, role }) {
               <h1 className={styles.roleTitle}>{displayName || account?.email}</h1>
             </div>
             <div className={styles.userInfo}>
-              {canManageSubscription && (
-                // On the Lucky Draw pages the header button creates a lucky draw (the "LD_listpage" design).
-                <Link href={onLuckyDraws ? "/lucky-draws/new" : "/campaign/new"} className={styles.createCampaignBtn}>
+              {canManageSubscription && (onCampaignList || onLuckyDrawList) && (
+                <Link href={onLuckyDrawList ? "/lucky-draws/new" : "/campaign/new"} className={styles.createCampaignBtn}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
                   </svg>
-                  {onLuckyDraws ? "Create New" : "Create Campaign"}
+                  {onLuckyDrawList ? "Create Lucky Draw" : "Create Campaign"}
                 </Link>
               )}
               <Link href="/notifications" className={styles.notificationBtn} aria-label="Notifications">
