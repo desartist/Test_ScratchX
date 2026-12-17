@@ -1,3 +1,4 @@
+import { allCommissionsCsv, allPayoutsCsv } from "@/lib/services/network/networkReports";
 import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import { toCsv, csvResponse } from "@/lib/csv";
@@ -178,6 +179,9 @@ const REPORTS = {
   payments: { build: buildPaymentsReport, filename: "payments-report" },
   subscriptions: { build: buildSubscriptionsReport, filename: "subscriptions-report" },
   stores: { build: buildStoresReport, filename: "stores-report" },
+  // P1 step 14
+  commissions: { build: allCommissionsCsv, filename: "commissions-report" },
+  payouts: { build: allPayoutsCsv, filename: "payouts-report" },
 };
 
 // GET /api/admin/reports/[type] — CSV export of a core platform dataset.

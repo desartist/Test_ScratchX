@@ -9,7 +9,7 @@ import modalStyles from "@/app/(dashboard)/team/team.module.css";
 import styles from "@/components/distributor/distributorList.module.css";
 import SkeletonTableRows from "@/components/ui/SkeletonTableRows";
 
-const STATUS_COLORS = { active: "#10b981", paused: "#f59e0b", ended: "#6b7280", draft: "#6b7280" };
+const STATUS_COLORS = { active: "#10b981", paused: "#f59e0b", suspended: "#ef4444", ended: "#6b7280", cancelled: "#6b7280", draft: "#6b7280" };
 
 function formatDate(value) {
   if (!value) return "—";
@@ -20,6 +20,7 @@ export default function CampaignSupportPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const { data, isPending: loading } = useDistributorCampaignsQuery({ status: statusFilter });
   const campaigns = data?.campaigns || [];
+  const luckyDraws = data?.luckyDraws || [];
   const metrics = data?.metrics || { total: 0, active: 0, endingSoon: 0, noScans: 0 };
 
   const escalateMutation = useCreateSupportTicketMutation();
@@ -59,7 +60,7 @@ export default function CampaignSupportPage() {
       <div className={styles.header}>
         <div>
           <h1 className={styles.title}>Campaign Support</h1>
-          <p className={styles.subtitle}>Campaigns across your retailer network — read-only, escalate issues to ScratchX</p>
+          <p className={styles.subtitle}>Instant Win campaigns and Lucky Draws across your retailer network — read-only, escalate issues to ScratchX</p>
         </div>
       </div>
 
@@ -135,6 +136,65 @@ export default function CampaignSupportPage() {
         </table>
       </div>
 
+      {/* Lucky Draws in the network (read-only, counts only). */}
+      <h2 style={{ fontSize: 18, fontWeight: 700, margin: "28px 0 12px" }}>Lucky Draws</h2>
+      <div className={styles.tableWrap}>
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th>Lucky Draw</th>
+              <th>Retailer</th>
+              <th>Status</th>
+              <th>Entries close</th>
+              <th>Draw date</th>
+              <th>Entries</th>
+              <th>Winners / redeemed</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <SkeletonTableRows rows={3} cols={8} />
+            ) : luckyDraws.length === 0 ? (
+              <tr><td colSpan={8} className={styles.emptyCell}>No Lucky Draws here.</td></tr>
+            ) : (
+              luckyDraws.map((d) => (
+                <tr key={d._id}>
+                  <td className={styles.leadName}>
+                    {d.name}
+                    {d.noScans && <span className={styles.leadSub} style={{ color: "#ef4444", display: "block" }}>No entries yet</span>}
+                  </td>
+                  <td>{d.retailer.name}</td>
+                  <td>
+                    <span className={styles.statusPill} style={{ borderColor: STATUS_COLORS[d.status] || "#6b7280" }}>
+                      <span className={styles.statusDot} style={{ background: STATUS_COLORS[d.status] || "#6b7280" }} />
+                      {d.tab === "upcoming" ? "upcoming" : d.status}
+                    </span>
+                  </td>
+                  <td>{formatDate(d.endDate)}</td>
+                  <td>{formatDate(d.drawDate)}</td>
+                  <td>
+                    {d.entries}
+                    {d.entryTarget ? ` / ${d.entryTarget}` : ""}
+                  </td>
+                  <td>{d.winners} / {d.redeemed}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className={styles.kebabButton}
+                      title="Escalate to ScratchX Admin"
+                      onClick={() => setEscalatingCampaign({ ...d, campaignName: `Lucky Draw: ${d.name}`, retailerName: d.retailer.name })}
+                    >
+                      <MessageSquareWarning size={16} />
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
       {escalatingCampaign && (
         <div className={modalStyles.modalOverlay} onClick={closeModal}>
           <div className={modalStyles.modal} onClick={(e) => e.stopPropagation()}>
@@ -154,7 +214,7 @@ export default function CampaignSupportPage() {
               {sent ? (
                 <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#059669", fontSize: 14, fontWeight: 600 }}>
                   <CheckCircle2 size={18} />
-                  Ticket sent to ScratchX Admin. They&apos;ll follow up shortly.
+                  Ticket raised. Your Super Distributor (or ScratchX) will follow up. Track it under Support.
                 </div>
               ) : (
                 <>

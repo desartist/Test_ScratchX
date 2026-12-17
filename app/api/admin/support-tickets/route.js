@@ -28,6 +28,11 @@ export async function GET(request) {
   const query = {};
   if (status && status !== "all") query.status = status;
   if (priority && priority !== "all") query.priority = priority;
+  // Network tickets (P1 step 6): ?level=network|scratchx, ?escalated=true, ?priorityRequest=pending
+  const level = searchParams.get("level");
+  if (level === "network" || level === "scratchx") query.level = level;
+  if (searchParams.get("escalated") === "true") query.escalatedAt = { $ne: null };
+  if (searchParams.get("priorityRequest") === "pending") query["priorityChangeRequested.status"] = "pending";
 
   const [tickets, total, statusAgg] = await Promise.all([
     SupportTicket.find(query)
@@ -40,6 +45,10 @@ export async function GET(request) {
     SupportTicket.countDocuments(query),
     SupportTicket.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
   ]);
+  const [pendingPriorityRequests, escalatedOpen] = await Promise.all([
+    SupportTicket.countDocuments({ "priorityChangeRequested.status": "pending" }),
+    SupportTicket.countDocuments({ escalatedAt: { $ne: null }, status: { $nin: ["Resolved", "Closed"] } }),
+  ]);
 
   const metrics = { Open: 0, "In Progress": 0, Waiting: 0, Resolved: 0, Closed: 0 };
   for (const row of statusAgg) {
@@ -47,7 +56,7 @@ export async function GET(request) {
   }
 
   return Response.json(
-    { success: true, tickets, total, page, limit, metrics },
+    { success: true, tickets, total, page, limit, metrics: { ...metrics, pendingPriorityRequests, escalatedOpen } },
     { status: 200 },
   );
 }

@@ -1,3 +1,4 @@
+import { recordLicenceOverride } from "@/lib/services/network/commissionLedger";
 import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import Account from "@/models/accountModel";
@@ -8,6 +9,8 @@ import CustomerParticipation from "@/models/customerParticipationModel";
 import bcrypt from "bcrypt";
 import { inventoryService } from "@/lib/services/distributor";
 import scratchEntitlementService from "@/lib/scratchEntitlementService";
+import { childNetworkFields } from "@/lib/services/network/hierarchyService";
+import { auditNetworkWrite } from "@/lib/services/network/networkAudit";
 
 function distributorOrAdmin(account) {
   if (!["Super_Admin", "Distributor"].includes(account.role)) {
@@ -204,6 +207,7 @@ export async function PATCH(request) {
     return Response.json({ success: false, error: "Merchant not found" }, { status: 404 });
   }
 
+  await auditNetworkWrite({ account, module: 'Retailers', action: `Changed retailer status → ${status}`, request, targetType: 'Account', targetId: merchant._id, targetLabel: merchant.profile?.storeName || merchant.name, after: { status } });
   return Response.json({ success: true, merchant }, { status: 200 });
 }
 
@@ -261,6 +265,8 @@ export async function POST(request) {
       role: "Merchant",
       createdBy: account._id,
       parentId: account.role === "Distributor" ? account._id : null,
+      // Joins the Distributor's Super Distributor network, if it has one.
+      ...(account.role === "Distributor" ? await childNetworkFields(account._id) : {}),
       profile: { storeName, storeAddress, businessType, businessModel, countryCode, phoneNumber, storeLocation },
     });
 
@@ -293,11 +299,21 @@ export async function POST(request) {
         planPurchaseDate: now,
       });
 
+      // The Super Distributor's override on a licence-assigned plan (list price before GST).
+      if (account.role === "Distributor") {
+        try {
+          await recordLicenceOverride(subscription._id);
+        } catch (commissionError) {
+          console.error("[Licence] Override commission not recorded:", commissionError);
+        }
+      }
+
       // Re-fetch so the response reflects the post-activation state
       // (activateUnlimitedScratches updates the DB directly, not this in-memory doc)
       subscription = await Subscription.findById(subscription._id);
     }
 
+    await auditNetworkWrite({ account, module: 'Retailers', action: 'Created retailer', request, targetType: 'Account', targetId: merchant._id, targetLabel: storeName || name, after: { planType: planType || null } });
     return Response.json(
       {
         success: true,

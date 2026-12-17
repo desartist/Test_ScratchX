@@ -8,6 +8,7 @@ import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/connectDB';
 import { requireAuth } from '@/lib/auth';
 import { purchaseService, notificationService } from '@/lib/services/distributor';
+import { auditNetworkWrite } from '@/lib/services/network/networkAudit';
 
 export async function GET(request, { params }) {
   try {
@@ -76,6 +77,8 @@ export async function POST(request, { params }) {
         account._id
       );
 
+      await auditNetworkWrite({ account, module: 'Payments', action: 'Confirmed licence order payment', request, targetType: 'DistributorOrder', targetId: order._id, targetLabel: order.orderNumber, after: { status: order.orderStatus } });
+
       // Send notification
       await notificationService.notifyPurchaseSuccess(account._id, {
         orderNumber: order.orderNumber,
@@ -101,6 +104,8 @@ export async function POST(request, { params }) {
         account._id,
         body.reason
       );
+
+      await auditNetworkWrite({ account, module: 'Payments', action: 'Cancelled licence order', request, targetType: 'DistributorOrder', targetId: order._id, targetLabel: order.orderNumber, reason: body.reason || null });
 
       return NextResponse.json(
         {

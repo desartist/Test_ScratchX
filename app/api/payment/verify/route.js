@@ -3,11 +3,11 @@ import { requireAuth } from "@/lib/auth";
 import Payment from "@/models/paymentModel";
 import Subscription from "@/models/subscriptionModel";
 import Account from "@/models/accountModel";
-import Commission from "@/models/commissionModel";
 import scratchEntitlementService from "@/lib/scratchEntitlementService";
 import notificationService from "@/lib/services/notificationService";
 import mockPaymentService from "@/lib/mockPaymentService";
-import { getEffectiveDefaultCommissionRate } from "@/lib/services/platformSettingsService";
+import { recordPlanPaymentCommissions } from "@/lib/services/network/commissionLedger";
+import { consumeDiscount } from "@/lib/services/network/specialDiscountService";
 import { createHmac } from "crypto";
 import { cookies } from "next/headers";
 import { authCookieOptions } from '@/lib/authCookieOptions';
@@ -16,8 +16,8 @@ import { authCookieOptions } from '@/lib/authCookieOptions';
  * POST /api/payment/verify
  *
  * Called by the frontend after Razorpay checkout completes.
- * Verifies the payment signature, activates the subscription,
- * and creates a commission record if a distributor is linked.
+ * Verifies the payment signature, activates the subscription, then records commission
+ * (lib/services/network/commissionLedger.js) — last, and never able to fail the payment.
  *
  * Body: { razorpay_order_id, razorpay_payment_id, razorpay_signature }
  */
@@ -138,25 +138,6 @@ export async function POST(request) {
       { new: true }
     );
 
-    // — Create commission for distributor if linked —
-    if (payment.distributorId) {
-      const distributor = await Account.findById(payment.distributorId).select(
-        "profile.commissionRate",
-      );
-      const rate = distributor?.profile?.commissionRate ?? (await getEffectiveDefaultCommissionRate());
-      const commissionAmount = Math.round((payment.totalAmount * rate) / 100);
-
-      await Commission.create({
-        distributorId: payment.distributorId,
-        merchantId: account._id,
-        paymentId: payment._id,
-        commissionRate: rate,
-        commissionAmount,
-        currency: payment.currency,
-        status: "pending",
-      });
-    }
-
     // Send plan purchase notification (email + in-app)
     // Non-blocking - don't throw if notification fails
     notificationService.sendPlanPurchaseNotification(
@@ -172,6 +153,21 @@ export async function POST(request) {
       const cookieStore = await cookies();
       cookieStore.set('merchantHasSub', '1', authCookieOptions({ httpOnly: false }));
     } catch (_) {}
+
+    // — A special discount this checkout held is now used (single use). Never fails the payment.
+    try {
+      await consumeDiscount(payment);
+    } catch (discountError) {
+      console.error("[Payment Verify] Discount not marked used:", discountError);
+    }
+
+    // — Commission (direct + Super Distributor override). The retailer's plan is already
+    // active, so a problem here is logged, never returned: the backfill can write it later.
+    try {
+      await recordPlanPaymentCommissions(payment._id);
+    } catch (commissionError) {
+      console.error("[Payment Verify] Commission not recorded (plan is active):", commissionError);
+    }
 
     return Response.json(
       {

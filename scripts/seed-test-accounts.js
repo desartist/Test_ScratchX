@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import Account from '../models/accountModel.js';
 import Subscription from '../models/subscriptionModel.js';
 import SubscriptionPlan from '../models/subscriptionPlanModel.js';
+import Region from '../models/regionModel.js';
+import AreaClaim from '../models/areaClaimModel.js';
 import { connectDB } from '../lib/connectDB.js';
 import bcrypt from 'bcrypt';
 
@@ -134,6 +136,75 @@ async function seedTestAccounts() {
       console.log('  ✓ Created subscription for distributor:', smartPlan.name);
     }
 
+    // Test Super Distributor, at the top of the test network:
+    // Super Distributor -> test Distributor -> test Merchant.
+    const superDistributorPassword = await bcrypt.hash('TestSuperDistributor@123', 10);
+    let superDistributor = await Account.findOne({ email: 'test-super-distributor@scratchx.local' });
+    if (!superDistributor) {
+      superDistributor = await Account.create({
+        email: 'test-super-distributor@scratchx.local',
+        firstName: 'Test',
+        lastName: 'Super Distributor',
+        name: 'Test Super Distributor',
+        phone: '9876543212',
+        password: superDistributorPassword,
+        role: 'Super_Distributor',
+        status: 'active',
+        isEmailVerified: true,
+        emailVerifiedAt: new Date(),
+        source: 'Internal',
+        profile: {
+          companyName: 'Test Regional Partners',
+          appointmentStart: new Date(),
+        },
+      });
+      console.log('  ✓ Created test super distributor:', superDistributor.email);
+    }
+
+    // Link the network only where nothing is linked yet, so re-running never
+    // moves accounts that were reassigned by hand.
+    if (!distributor.parentId) {
+      await Account.updateOne(
+        { _id: distributor._id },
+        { $set: { parentId: superDistributor._id, superDistributorId: superDistributor._id } }
+      );
+      console.log('  ✓ Placed test distributor under the test super distributor');
+    }
+    if (!merchant.parentId) {
+      await Account.updateOne(
+        { _id: merchant._id },
+        { $set: { parentId: distributor._id, superDistributorId: superDistributor._id } }
+      );
+      console.log('  ✓ Placed test merchant under the test distributor');
+    }
+
+    // A test region for the test Super Distributor. Written the same way
+    // lib/services/network/territoryService.js does (Region + its AreaClaim);
+    // skipped if another region already holds Karnataka.
+    const hasRegion = await Region.exists({ superDistributorId: superDistributor._id });
+    if (!hasRegion) {
+      const taken = await AreaClaim.exists({ kind: 'region_state', value: 'karnataka' });
+      if (taken || (await Region.exists({ code: 'TEST-SOUTH' }))) {
+        console.log('  - Skipped test region: Karnataka or TEST-SOUTH is already used');
+      } else {
+        const region = await Region.create({
+          name: 'Test South',
+          code: 'TEST-SOUTH',
+          states: ['Karnataka'],
+          superDistributorId: superDistributor._id,
+        });
+        await AreaClaim.create({
+          kind: 'region_state',
+          value: 'karnataka',
+          ownerType: 'Region',
+          ownerId: region._id,
+          regionId: region._id,
+        });
+        await Account.updateOne({ _id: superDistributor._id }, { $set: { 'profile.regionId': region._id } });
+        console.log('  ✓ Created test region TEST-SOUTH (Karnataka) for the test super distributor');
+      }
+    }
+
     console.log('\n[SEED] Test account seeding completed!');
     console.log('\nTest Credentials:');
     console.log('  Merchant:');
@@ -144,6 +215,9 @@ async function seedTestAccounts() {
     console.log('    Email: test-distributor@scratchx.local');
     console.log('    Password: TestDistributor@123');
     console.log('    Plan: Smart (₹2,999/month)');
+    console.log('\n  Super Distributor:');
+    console.log('    Email: test-super-distributor@scratchx.local');
+    console.log('    Password: TestSuperDistributor@123');
 
     process.exit(0);
   } catch (error) {

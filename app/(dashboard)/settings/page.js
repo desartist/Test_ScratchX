@@ -19,6 +19,8 @@ import styles from "./settings.module.css";
 // Business Info and Subscription are Merchant concepts (profile.businessModel,
 // businessInfo.*, plan billing) — meaningless for a store-scoped account.
 const STORE_ROLES = ["Store_Manager", "Store_Staff"];
+// Distributor-side accounts have no plan of their own.
+const NETWORK_ROLES = ["Distributor", "Super_Distributor", "Sales_Executive"];
 
 export default function SettingsPage() {
   const { account, logout } = useAuthContext();
@@ -63,12 +65,12 @@ export default function SettingsPage() {
           <SettingsProfileCard merchant={merchant} />
 
           {/* Business Information Card - not applicable to store accounts */}
-          {!isStoreRole && <SettingsBusinessCard merchant={merchant} />}
+          {!isStoreRole && merchant?.role !== "Sales_Executive" && <SettingsBusinessCard merchant={merchant} />}
 
           {/* Payment Details Card — Distributor fills this in so the
               retailers/wholesalers they manage can pay them directly */}
-          {merchant?.role === "Distributor" && (
-            <SettingsPaymentDetailsCard paymentDetails={merchant?.paymentDetails} />
+          {["Distributor", "Super_Distributor"].includes(merchant?.role) && (
+            <SettingsPaymentDetailsCard paymentDetails={merchant?.paymentDetails} forPayoutsOnly={merchant?.role === "Super_Distributor"} />
           )}
         </div>
 
@@ -81,8 +83,8 @@ export default function SettingsPage() {
               Merchant (retailer/wholesaler) so they know how to pay them */}
           {merchant?.role === "Merchant" && <DistributorPaymentInfoCard />}
 
-          {/* Subscription Card - not applicable to distributor or store accounts */}
-          {merchant?.role !== "Distributor" && !isStoreRole && (
+          {/* Subscription Card - not applicable to network (distributor) or store accounts */}
+          {!NETWORK_ROLES.includes(merchant?.role) && !isStoreRole && (
             <SettingsSubscriptionCard merchant={merchant} />
           )}
 

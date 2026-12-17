@@ -96,6 +96,9 @@ export async function GET(request) {
             amount: c.totalEarning,
             percentage: c.commissionRate,
             status: c.status,
+            kind: c.kind || 'direct', // direct | reversal | adjustment (P1 step 7)
+            notes: c.notes || null,
+            period: c.period || null,
             earnedAt: c.createdAt,
             approvedAt: c.approvedAt,
             paidAt: c.paidAt,

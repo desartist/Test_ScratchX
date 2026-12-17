@@ -1,7 +1,12 @@
 import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import Account from "@/models/accountModel";
-import Lead, { LEAD_STATUSES, LEAD_INTEREST_LEVELS } from "@/models/leadModel";
+import Lead, { LEAD_INTEREST_LEVELS } from "@/models/leadModel";
+import { MANUAL_LEAD_STATUSES, WON_LEAD_STATUSES, LOST_NOT_INTERESTED, currentLeadStatus } from "@/lib/leadStages";
+import { auditNetworkWrite } from "@/lib/services/network/networkAudit";
+import { syncLeadFollowUp, reassignLeadFollowUp } from "@/lib/services/network/taskService";
+import { checkTerritory } from "@/lib/services/network/territoryTools";
+import { notifyLeadAssigned } from "@/lib/services/network/businessNotify";
 
 const ALLOWED_ROLES = ["Super_Admin", "Distributor", "Sales_Executive"];
 
@@ -41,7 +46,8 @@ export async function GET(request, { params }) {
     return Response.json({ success: false, error: "Lead not found" }, { status: 404 });
   }
 
-  return Response.json({ success: true, lead }, { status: 200 });
+  // Leads not migrated yet are shown under their new stage.
+  return Response.json({ success: true, lead: { ...lead.toObject(), status: currentLeadStatus(lead.status) } }, { status: 200 });
 }
 
 // PATCH /api/distributor/leads/[id] — update status/assignment/interest/demo/follow-up/lost reason
@@ -62,6 +68,7 @@ export async function PATCH(request, { params }) {
   const {
     status, assignedTo, interestLevel, demoDate, nextFollowUpDate, lostReason,
     businessName, ownerName, phone, email, businessCategory, city, state, territory,
+    pincode, estimatedValue, source,
   } = body;
 
   // Reassignment is a Distributor/Admin-only action — a Sales_Executive
@@ -73,23 +80,39 @@ export async function PATCH(request, { params }) {
     );
   }
 
+  // For the lead's follow-up task (lib/services/network/taskService.js).
+  const statusBefore = currentLeadStatus(lead.status);
+  const assigneeBefore = String(lead.assignedTo || "");
+
   const timelineAdds = [];
 
-  if (status !== undefined && status !== lead.status) {
-    if (!LEAD_STATUSES.includes(status)) {
-      return Response.json({ success: false, error: "Invalid status" }, { status: 400 });
+  // Old stage names (from a page loaded before the pipeline changed) are translated.
+  const nextStatus = status !== undefined ? currentLeadStatus(status) : undefined;
+  if (nextStatus !== undefined && nextStatus !== currentLeadStatus(lead.status)) {
+    // Converted comes from the convert action and Activated is automatic; neither is picked by hand.
+    if (!MANUAL_LEAD_STATUSES.includes(nextStatus)) {
+      return Response.json({ success: false, error: "Choose one of the pipeline stages" }, { status: 400 });
     }
-    lead.status = status;
+    if (WON_LEAD_STATUSES.includes(currentLeadStatus(lead.status))) {
+      return Response.json({ success: false, error: "This lead is already a retailer" }, { status: 409 });
+    }
+    if (nextStatus === "Lost") {
+      const reason = (lostReason || (status === "Not Interested" ? LOST_NOT_INTERESTED : "")).trim();
+      if (!reason) {
+        return Response.json({ success: false, error: "Give a reason the lead was lost" }, { status: 400 });
+      }
+      lead.lostReason = reason;
+      timelineAdds.push({ event: "lost", detail: reason, actorId: account._id, actorName: account.name });
+    } else {
+      lead.lostReason = null;
+    }
+    lead.status = nextStatus;
     timelineAdds.push({
       event: "status_changed",
-      detail: status,
+      detail: nextStatus,
       actorId: account._id,
       actorName: account.name,
     });
-    if (status === "Not Interested") {
-      lead.lostReason = lostReason || lead.lostReason;
-      timelineAdds.push({ event: "lost", detail: lostReason || null, actorId: account._id, actorName: account.name });
-    }
   }
 
   if (assignedTo !== undefined) {
@@ -157,13 +180,36 @@ export async function PATCH(request, { params }) {
   if (businessCategory !== undefined) lead.businessCategory = businessCategory;
   if (city !== undefined) lead.city = city;
   if (state !== undefined) lead.state = state;
+  if (pincode !== undefined) lead.pincode = pincode || null;
+  if (estimatedValue !== undefined) lead.estimatedValue = estimatedValue === "" || estimatedValue === null ? null : Number(estimatedValue);
+  if (source !== undefined) lead.source = source || null;
   if (territory !== undefined) lead.territory = territory;
 
   if (timelineAdds.length) {
     lead.timeline.push(...timelineAdds);
   }
 
-  await lead.save();
+  try {
+    await lead.save();
+  } catch (err) {
+    if (err?.name === "ValidationError") {
+      return Response.json({ success: false, error: Object.values(err.errors)[0]?.message || "Check the lead details" }, { status: 400 });
+    }
+    throw err;
+  }
 
-  return Response.json({ success: true, lead }, { status: 200 });
+  // A stage change is logged activity: it completes the open follow-up. A new date alone
+  // reschedules it. A new assignee takes it over.
+  if (String(lead.assignedTo || "") !== assigneeBefore) {
+    await reassignLeadFollowUp(lead);
+    // The Sales Executive it now belongs to is told (P1 step 14).
+    if (lead.assignedTo) await notifyLeadAssigned({ _id: lead.assignedTo, role: "Sales_Executive" }, lead, account.name || account.email);
+  }
+  await syncLeadFollowUp(lead, { actor: account, activity: currentLeadStatus(lead.status) !== statusBefore });
+
+  await auditNetworkWrite({ account, module: 'Leads', action: 'Updated lead', request, targetType: 'Lead', targetId: lead._id, targetLabel: lead.businessName, after: { status: lead.status, assignedTo: lead.assignedTo || null } });
+  // A new pincode in another distributor's territory is saved, with a warning.
+  const territoryWarningInfo =
+    pincode !== undefined ? await checkTerritory({ pincode: lead.pincode, distributorId: lead.distributorId, subject: { type: 'Lead', id: lead._id, label: lead.businessName } }) : null;
+  return Response.json({ success: true, lead, ...(territoryWarningInfo ? { territoryWarning: territoryWarningInfo } : {}) }, { status: 200 });
 }

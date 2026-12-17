@@ -1,6 +1,7 @@
 import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import SupportTicket from "@/models/supportTicketModel";
+import { decidePriorityRequest, recordAdminAction, notifyAdminUpdate } from "@/lib/services/network/supportService";
 
 function superAdminOnly(account) {
   if (account.role !== "Super_Admin") {
@@ -31,7 +32,10 @@ export async function GET(request, { params }) {
 }
 
 // PATCH /api/admin/support-tickets/[id] — assign / change status / reply /
-// escalate (escalate = bump priority to Critical). One action per call.
+// escalate (escalate = bump priority to Critical) / priority_decision (accept or decline a
+// Super Distributor's priority request: { accept: true|false }). One action per call.
+// Every action goes in the ticket's history; a reply or resolution tells the requester
+// (and, for an escalated network ticket, its Super Distributor).
 export async function PATCH(request, { params }) {
   await connectDB();
   const { account, error } = await requireAuth();
@@ -46,7 +50,14 @@ export async function PATCH(request, { params }) {
     return Response.json({ success: false, error: "Ticket not found" }, { status: 404 });
   }
 
-  if (body.action === "assign") {
+  let notifyWhat = null;
+  if (body.action === "priority_decision") {
+    try {
+      await decidePriorityRequest(account, ticket, body.accept === true);
+    } catch (err) {
+      return Response.json({ success: false, error: err.message }, { status: err.statusCode || 500 });
+    }
+  } else if (body.action === "assign") {
     ticket.assignedTo = body.assignedTo || null;
   } else if (body.action === "status") {
     const VALID = ["Open", "In Progress", "Waiting", "Resolved", "Closed"];
@@ -54,7 +65,10 @@ export async function PATCH(request, { params }) {
       return Response.json({ success: false, error: "Invalid status" }, { status: 400 });
     }
     ticket.status = body.status;
-    if (body.status === "Resolved") ticket.resolvedAt = new Date();
+    if (body.status === "Resolved") {
+      ticket.resolvedAt = new Date();
+      notifyWhat = "resolved";
+    }
     if (body.status === "Closed") ticket.closedAt = new Date();
     if (body.status === "Open" || body.status === "In Progress") {
       ticket.resolvedAt = null;
@@ -71,16 +85,22 @@ export async function PATCH(request, { params }) {
       authorName: account.name || account.email,
       message: body.message,
       isInternalNote: !!body.isInternalNote,
+      authorRole: account.role,
     });
+    if (!body.isInternalNote) notifyWhat = "replied";
     if (ticket.status === "Open") ticket.status = "In Progress";
   } else {
     return Response.json(
-      { success: false, error: "action must be one of: assign, status, escalate, reply" },
+      { success: false, error: "action must be one of: assign, status, escalate, reply, priority_decision" },
       { status: 400 },
     );
   }
 
-  await ticket.save();
+  if (body.action !== "priority_decision") {
+    recordAdminAction(ticket, account, body.action, body.action === "status" ? body.status : body.action === "reply" && body.isInternalNote ? "Internal note" : null);
+    await ticket.save();
+  }
+  if (notifyWhat) await notifyAdminUpdate(ticket, notifyWhat);
   await ticket.populate([
     { path: "requesterId", select: "name email profile.storeName profile.companyName" },
     { path: "assignedTo", select: "name email" },

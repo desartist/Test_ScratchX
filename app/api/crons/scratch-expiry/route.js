@@ -1,3 +1,4 @@
+import { bearerMatches } from "@/lib/cronAuth";
 import { scratchExpiryCronJob } from "@/lib/crons/scratchExpiryCron";
 
 /**
@@ -12,21 +13,13 @@ import { scratchExpiryCronJob } from "@/lib/crons/scratchExpiryCron";
 export async function GET(request) {
   try {
     // ========== SECURITY: Verify Cron Token ==========
-    const authHeader = request.headers.get("authorization");
-    const expectedToken = process.env.CRON_SECRET;
-
-    if (!expectedToken) {
-      console.warn(
-        "[CRON] CRON_SECRET not configured - cron endpoint is open (dev only)"
-      );
-    } else if (!authHeader || authHeader !== `Bearer ${expectedToken}`) {
-      return Response.json(
-        {
-          success: false,
-          error: "Unauthorized",
-        },
-        { status: 401 }
-      );
+    // Fail closed: with no CRON_SECRET configured nobody can run it (it used to be open).
+    if (!process.env.CRON_SECRET) {
+      console.error("[CRON] CRON_SECRET is not set - refusing to run scratch expiry");
+      return Response.json({ success: false, error: "Server configuration error" }, { status: 500 });
+    }
+    if (!bearerMatches(request, process.env.CRON_SECRET)) {
+      return Response.json({ success: false, error: "Unauthorized" }, { status: 401 });
     }
 
     // ========== EXECUTE CRON JOB ==========

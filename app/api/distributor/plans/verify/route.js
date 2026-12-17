@@ -16,6 +16,7 @@ import Account from '@/models/accountModel';
 import mockPaymentService from '@/lib/mockPaymentService';
 import { sendDistributorOrderConfirmationEmail, sendAdminPurchaseAlertEmail } from '@/lib/emailService';
 import { createHmac } from 'crypto';
+import { auditNetworkWrite } from '@/lib/services/network/networkAudit';
 
 export async function POST(request) {
   try {
@@ -114,6 +115,8 @@ export async function POST(request) {
     } catch (emailError) {
       console.error('[Distributor Plans] Failed to send admin purchase alert email:', emailError);
     }
+
+    await auditNetworkWrite({ account, module: 'Payments', action: 'Paid for licences', request, targetType: 'DistributorOrder', targetId: confirmedOrder._id, targetLabel: confirmedOrder.orderNumber, after: { grandTotal: confirmedOrder.pricing.grandTotal } });
 
     return NextResponse.json(
       {

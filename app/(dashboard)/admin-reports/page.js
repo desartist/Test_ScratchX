@@ -50,6 +50,18 @@ const REPORTS = [
     title: 'Subscription Report',
     description: 'Every subscription: owner, plan, distributor, status, and entitlement expiry.',
   },
+  {
+    type: 'commissions',
+    icon: <Wallet size={22} />,
+    title: 'Commission Report',
+    description: 'Every commission line: earner, type, retailer, amount before GST, rate, earning, status.',
+  },
+  {
+    type: 'payouts',
+    icon: <CreditCard size={22} />,
+    title: 'Payout Report',
+    description: 'Every payout: earner, amounts, account paid to, status and bank reference.',
+  },
 ];
 
 export default function AdminReportsPage() {

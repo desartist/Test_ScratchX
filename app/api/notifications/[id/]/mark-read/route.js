@@ -1,6 +1,7 @@
 import { requireAuth } from "@/lib/auth";
 import { connectDB } from "@/lib/connectDB";
 import Notification from "@/models/notificationModel";
+import { notificationOwnerType } from "@/lib/ownerType";
 
 /**
  * POST /api/notifications/[id]/mark-read
@@ -14,7 +15,7 @@ export async function POST(request, { params }) {
     if (error) return error;
 
     const { id } = params;
-    const ownerType = account.role === "Distributor" ? "distributor" : "merchant";
+    const ownerType = notificationOwnerType(account.role);
 
     await Notification.findByIdAndUpdate(
       id,

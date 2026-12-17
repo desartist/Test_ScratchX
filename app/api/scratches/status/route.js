@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import scratchEntitlementService from "@/lib/scratchEntitlementService";
+import { billingOwnerType } from "@/lib/ownerType";
 
 export async function GET(request) {
   await connectDB();
@@ -16,7 +17,7 @@ export async function GET(request) {
 
   try {
     const ownerId = account._id;
-    const ownerType = account.role?.toLowerCase().includes("distributor") ? "distributor" : "merchant";
+    const ownerType = billingOwnerType(account.role);
 
     // Get detailed dashboard status
     const status = await scratchEntitlementService.getDashboardStatus(ownerId, ownerType);

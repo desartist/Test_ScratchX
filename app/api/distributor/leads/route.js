@@ -2,7 +2,11 @@ import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import Account from "@/models/accountModel";
 import Lead, { LEAD_STATUSES } from "@/models/leadModel";
+import { WON_LEAD_STATUSES, CLOSED_LEAD_STATUSES, currentLeadStatus, expandLeadStatusFilter } from "@/lib/leadStages";
 import { SALES_EXECUTIVE_ENABLED } from "@/lib/featureFlags";
+import { auditNetworkWrite } from "@/lib/services/network/networkAudit";
+import { checkTerritory } from "@/lib/services/network/territoryTools";
+import { notifyLeadAssigned } from "@/lib/services/network/businessNotify";
 
 const ALLOWED_ROLES = ["Super_Admin", "Distributor", "Sales_Executive"];
 
@@ -38,12 +42,11 @@ export async function GET(request) {
 
   const baseScope = scopeFor(account);
   const query = { ...baseScope };
-  // status accepts a single value or a comma-separated list — the latter
-  // powers the "Demo Follow-ups" queue (Demo Scheduled + Follow-up Pending
-  // leads in one view) without a second, near-duplicate endpoint.
+  // status: one stage, a comma-separated list, or "open" (every open stage, used by the
+  // Follow-ups queue). Old stage names and leads not migrated yet both still match.
   if (status && status !== "all") {
     const statuses = status.split(",").map((s) => s.trim()).filter(Boolean);
-    query.status = statuses.length > 1 ? { $in: statuses } : statuses[0];
+    query.status = { $in: expandLeadStatusFilter(statuses) };
   }
   // Distributor/Admin may further filter by a specific exec; a Sales_Executive's
   // scope is already pinned to themselves above, so this filter is a no-op for them.
@@ -64,7 +67,7 @@ export async function GET(request) {
 
   const sortSpec = sortBy === "followUp" ? { nextFollowUpDate: 1 } : { createdAt: -1 };
 
-  const [leads, total, statusCounts] = await Promise.all([
+  const [leads, total, statusCounts, followUpsPending] = await Promise.all([
     Lead.find(query)
       .select("-notes -timeline")
       .populate("assignedTo", "name email")
@@ -77,19 +80,24 @@ export async function GET(request) {
       { $match: baseScope },
       { $group: { _id: "$status", count: { $sum: 1 } } },
     ]),
+    Lead.countDocuments({ ...baseScope, status: { $nin: CLOSED_LEAD_STATUSES }, nextFollowUpDate: { $ne: null } }),
   ]);
 
   const countsByStatus = Object.fromEntries(LEAD_STATUSES.map((s) => [s, 0]));
+  // Leads not migrated yet still carry old stage names; count them under the new stage.
   for (const row of statusCounts) {
-    if (row._id) countsByStatus[row._id] = row.count;
+    if (row._id) {
+      const stage = currentLeadStatus(row._id);
+      countsByStatus[stage] = (countsByStatus[stage] || 0) + row.count;
+    }
   }
   const totalLeads = Object.values(countsByStatus).reduce((a, b) => a + b, 0);
-  const converted = countsByStatus["Converted"] || 0;
+  const converted = WON_LEAD_STATUSES.reduce((n, st) => n + (countsByStatus[st] || 0), 0);
 
   return Response.json(
     {
       success: true,
-      leads,
+      leads: leads.map((l) => ({ ...l, status: currentLeadStatus(l.status) })),
       total,
       page,
       limit,
@@ -97,39 +105,28 @@ export async function GET(request) {
         total: totalLeads,
         byStatus: countsByStatus,
         conversionRate: totalLeads > 0 ? Math.round((converted / totalLeads) * 100) : 0,
-        followUpsPending: countsByStatus["Follow-up Pending"] || 0,
-        demosScheduled: countsByStatus["Demo Scheduled"] || 0,
+        // Open leads with a follow-up date (a date, not a stage, in the new pipeline).
+        followUpsPending: followUpsPending,
+        demosScheduled: countsByStatus["Meeting Scheduled"] || 0,
       },
     },
     { status: 200 },
   );
 }
 
-// POST /api/distributor/leads — create a new lead
-//
-// Deliberately Sales_Executive-only for now (Super_Admin also allowed, for
-// platform-level seeding/support) — Distributor is view/manage only
-// (assign, status, notes, convert), not creation. This is a temporary
-// product decision communicated by the team; Distributor-side lead
-// creation is planned for later, so don't "fix" this by re-widening it.
+// POST /api/distributor/leads: a Distributor or Sales Executive adds a lead (Super_Admin for a named distributor).
 export async function POST(request) {
   await connectDB();
   const { account, error } = await requireAuth();
   if (error) return error;
-  // Creation was scoped to Sales_Executive while that feature was being built.
-  // It's hidden for now (see lib/featureFlags.js), and leaving the rule in
-  // place would mean nobody could create a lead at all — so Distributors do it
-  // themselves until the feature ships. The UI check reads the same flag.
-  const creatorRoles = SALES_EXECUTIVE_ENABLED
-    ? ["Sales_Executive", "Super_Admin"]
-    : ["Distributor", "Super_Admin"];
+  // Distributors always create leads; Sales Executives too while that feature is on
+  // (lib/featureFlags.js). Super_Admin may, for a named distributor.
+  const creatorRoles = ["Distributor", "Super_Admin", ...(SALES_EXECUTIVE_ENABLED ? ["Sales_Executive"] : [])];
   if (!creatorRoles.includes(account.role)) {
     return Response.json(
       {
         success: false,
-        error: SALES_EXECUTIVE_ENABLED
-          ? "Only Sales Executives can create leads right now"
-          : "Only Distributors can create leads right now",
+        error: "Your role can't create leads",
       },
       { status: 403 },
     );
@@ -139,6 +136,7 @@ export async function POST(request) {
   const {
     businessName, ownerName, phone, email, businessCategory,
     city, state, territory, assignedTo, distributorId: bodyDistributorId,
+    pincode, estimatedValue, source,
   } = body;
 
   if (!businessName || !ownerName || !phone) {
@@ -180,25 +178,44 @@ export async function POST(request) {
     }
   }
 
-  const lead = await Lead.create({
-    distributorId,
-    businessName,
-    ownerName,
-    phone,
-    email: email || null,
-    businessCategory: businessCategory || null,
-    city: city || null,
-    state: state || null,
-    territory: territory || null,
-    assignedTo: effectiveAssignedTo,
-    createdBy: account._id,
-    timeline: [
-      { event: "created", detail: "Lead created", actorId: account._id, actorName: account.name },
-      ...(effectiveAssignedTo
-        ? [{ event: "assigned", detail: "Assigned on creation", actorId: account._id, actorName: account.name }]
-        : []),
-    ],
-  });
+  let lead;
+  try {
+    lead = await Lead.create({
+      distributorId,
+      businessName,
+      ownerName,
+      phone,
+      email: email || null,
+      businessCategory: businessCategory || null,
+      city: city || null,
+      state: state || null,
+      territory: territory || null,
+      pincode: pincode || null,
+      estimatedValue: estimatedValue === undefined || estimatedValue === "" || estimatedValue === null ? null : Number(estimatedValue),
+      source: source || null,
+      assignedTo: effectiveAssignedTo,
+      createdBy: account._id,
+      timeline: [
+        { event: "created", detail: "Lead created", actorId: account._id, actorName: account.name },
+        ...(effectiveAssignedTo
+          ? [{ event: "assigned", detail: "Assigned on creation", actorId: account._id, actorName: account.name }]
+          : []),
+      ],
+    });
+  } catch (err) {
+    if (err?.name === "ValidationError") {
+      return Response.json({ success: false, error: Object.values(err.errors)[0]?.message || "Check the lead details" }, { status: 400 });
+    }
+    throw err;
+  }
 
-  return Response.json({ success: true, lead }, { status: 201 });
+  await auditNetworkWrite({ account, module: 'Leads', action: 'Created lead', request, targetType: 'Lead', targetId: lead._id, targetLabel: lead.businessName, after: { status: lead.status, assignedTo: lead.assignedTo || null } });
+  // Assigned to someone else (a Sales Executive) on creation: they're told (P1 step 14).
+  if (lead.assignedTo && String(lead.assignedTo) !== String(account._id)) {
+    await notifyLeadAssigned({ _id: lead.assignedTo, role: "Sales_Executive" }, lead, account.name || account.email);
+  }
+
+  // Saved either way; a pincode in another distributor's territory comes back as a warning.
+  const territoryWarningInfo = await checkTerritory({ pincode: lead.pincode, distributorId: lead.distributorId, subject: { type: 'Lead', id: lead._id, label: lead.businessName } });
+  return Response.json({ success: true, lead, ...(territoryWarningInfo ? { territoryWarning: territoryWarningInfo } : {}) }, { status: 201 });
 }

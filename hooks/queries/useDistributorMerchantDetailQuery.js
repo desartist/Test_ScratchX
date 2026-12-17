@@ -79,3 +79,25 @@ export function useUpdateMerchantStatusMutation() {
     },
   });
 }
+
+/** Sets (or clears, with null) the Sales Executive who owns a retailer. mutate({ id, salesExecutiveId }). */
+export function useAssignSalesExecutiveMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, salesExecutiveId }) => {
+      const res = await fetch(`/api/distributor/merchants/${id}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assignedSalesExecutiveId: salesExecutiveId || null }),
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error || "Could not change the Sales Executive");
+      return json;
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: distributorMerchantDetailQueryKey(variables.id) });
+      queryClient.invalidateQueries({ queryKey: ["distributor-merchants"] });
+    },
+  });
+}

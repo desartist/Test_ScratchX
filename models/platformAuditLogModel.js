@@ -41,6 +41,13 @@ const platformAuditLogSchema = new mongoose.Schema(
         "Reports",
         "Team",
         "Settings",
+        // Super Distributor network (docs/super-distributor.md)
+        "Network",
+        "Leads",
+        "Regions",
+        "Approvals",
+        "Targets",
+        "Tasks",
       ],
       required: true,
       index: true,

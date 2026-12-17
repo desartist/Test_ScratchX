@@ -15,7 +15,7 @@ const notificationSchema = new mongoose.Schema(
     // ========== OWNERSHIP ==========
     ownerType: {
       type: String,
-      enum: ["merchant", "distributor"],
+      enum: ["merchant", "distributor", "super_distributor", "sales_executive"],
       required: true,
       index: true,
     },
@@ -46,6 +46,19 @@ const notificationSchema = new mongoose.Schema(
         "retailer_activated",
         "team_seat_requested",
         "team_seat_resolved",
+        // Super Distributor network approval requests (lib/services/approvals)
+        "approval_update",
+        // Network tasks and follow-ups (lib/services/network/taskService.js)
+        "task_assigned",
+        "task_reminder",
+        // Plan renewal reminders to retailers (lib/services/network/renewalService.js)
+        "renewal_reminder",
+        // Support tickets: replies, resolutions, escalations (lib/services/network/supportService.js)
+        "support_update",
+        // Compliance flags (lib/services/network/complianceService.js)
+        "compliance_flag",
+        // A lead given to someone (lib/services/network/businessNotify.js)
+        "lead_assigned",
         "other",
       ],
       required: true,
@@ -101,10 +114,11 @@ const notificationSchema = new mongoose.Schema(
     },
 
     // ========== EXPIRY ==========
+    // Indexed by the TTL index below (a second plain index on the same key made
+    // db:sync-indexes fail). scripts/migrations/fixTtlIndexes.js swaps an old plain index.
     expiresAt: {
       type: Date,
       default: null,
-      index: true,
     },
 
     // ========== GROUPING ==========

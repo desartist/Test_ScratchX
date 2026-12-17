@@ -9,6 +9,8 @@ export default function LineAreaChart({
   color = "#6d5df6",
   highlightIndex,
   ariaLabel = "Line area chart",
+  // Text for the highlighted point's value. Defaults to the merchant dashboard's scratch count.
+  valueFormatter = (v) => `${v} Scratches`,
 }) {
   const reactId = React.useId();
 
@@ -75,8 +77,9 @@ export default function LineAreaChart({
     highlightIndex < points.length;
   const hp = hasHighlight ? points[highlightIndex] : null;
 
-  // Tooltip box geometry (clamped within viewBox).
-  const tipW = 84;
+  // Tooltip box geometry (clamped within viewBox), wide enough for its text.
+  const tipText = hp ? `${hp.label} ${valueFormatter(hp.value)}` : "";
+  const tipW = Math.max(84, Math.round(tipText.length * 5.4 + 14));
   const tipH = 20;
   let tipX = hp ? hp.x - tipW / 2 : 0;
   if (tipX < 2) tipX = 2;
@@ -159,7 +162,7 @@ export default function LineAreaChart({
               y={tipY + tipH / 2 + 3.5}
               textAnchor="middle"
             >
-              {hp.label} {hp.value} Scratches
+              {tipText}
             </text>
           </g>
         )}
@@ -179,4 +182,5 @@ LineAreaChart.propTypes = {
   color: PropTypes.string,
   highlightIndex: PropTypes.number,
   ariaLabel: PropTypes.string,
+  valueFormatter: PropTypes.func,
 };

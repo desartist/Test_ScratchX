@@ -2,10 +2,11 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronDown, Wrench } from "lucide-react";
+import { ChevronDown, Wrench, LayoutDashboard, Network, Store, IndianRupee, MoreHorizontal } from "lucide-react";
 import { useAuthContext } from "@/components/auth/AuthContext";
 import { useNotificationsQuery } from "@/hooks/queries/useNotificationsQuery";
 import { usePlatformSettingsQuery } from "@/hooks/queries/usePlatformSettingsQuery";
+import { useApprovalCountsQuery } from "@/hooks/queries/useApprovalsQuery";
 import {
   getAccountDisplayName,
   getAccountInitials,
@@ -66,6 +67,13 @@ function isNavGroupDefaultExpanded(pathname, item) {
   );
 }
 
+const SD_TABS = [
+  { label: "Overview", href: "/sd-overview", icon: LayoutDashboard },
+  { label: "Network", href: "/sd-network", icon: Network },
+  { label: "Retailers", href: "/sd-retailers", icon: Store },
+  { label: "Revenue", href: "/sd-revenue", icon: IndianRupee },
+];
+
 export default function DashboardLayout({ children, role }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // NOTE: store-ownership is NOT checked here. app/(dashboard)/layout.js is a
@@ -90,6 +98,9 @@ export default function DashboardLayout({ children, role }) {
   const unreadNotifications = notificationsData?.unread || 0;
   const { data: platformSettingsData } = usePlatformSettingsQuery();
   const maintenanceMode = platformSettingsData?.maintenanceMode;
+  // What is waiting in the approval system, for the menu badges (network roles only).
+  const { data: approvalCounts } = useApprovalCountsQuery(["Super_Admin", "Super_Distributor", "Distributor"].includes(role));
+  const approvalBadge = approvalCounts?.total || 0;
   // Gate only applies post-hydration — the server render never has this
   // query's data, so gating on it during the initial client render (which
   // must match the server) would throw a hydration mismatch.
@@ -120,6 +131,8 @@ export default function DashboardLayout({ children, role }) {
     switch (role) {
       case "Merchant":
         return "/merchant-overview";
+      case "Super_Distributor":
+        return "/sd-overview";
       case "Distributor":
         return "/distributor-overview";
       case "Sales_Executive":
@@ -145,6 +158,23 @@ export default function DashboardLayout({ children, role }) {
           primary: [
             ...baseItems,
             { label: "Distributors", href: "/distributors", iconKey: "users" },
+            {
+              // Super Distributor regional network (docs/super-distributor.md)
+              label: "Network",
+              href: "/admin-network",
+              iconKey: "users",
+              badge: approvalBadge,
+              children: [
+                { label: "Overview", href: "/admin-network" },
+                { label: "Super Distributors", href: "/admin-super-distributors" },
+                { label: "Regions", href: "/admin-regions" },
+                { label: "Approvals", href: "/admin-approvals", badge: approvalBadge },
+                { label: "Scorecard settings", href: "/admin-network-settings" },
+                { label: "Commission and payouts", href: "/admin-payouts" },
+                { label: "Compliance", href: "/admin-compliance" },
+                { label: "Feedback", href: "/admin-feedback" },
+              ],
+            },
             { label: "Retailers", href: "/retailers", iconKey: "merchants" },
             { label: "Stores", href: "/admin-stores", iconKey: "stores" },
             {
@@ -207,6 +237,33 @@ export default function DashboardLayout({ children, role }) {
           ],
           secondary: [],
         };
+      case "Super_Distributor":
+        // Regional supervisor: read-only over their network, plus Requests and
+        // their distributors' targets.
+        return {
+          primary: [
+            ...baseItems,
+            { label: "Network", href: "/sd-network", iconKey: "users" },
+            { label: "Territories", href: "/sd-territories", iconKey: "stores" },
+            { label: "Leads", href: "/sd-leads", iconKey: "customers" },
+            { label: "Tasks", href: "/tasks", iconKey: "campaigns" },
+            { label: "Retailers", href: "/sd-retailers", iconKey: "merchants" },
+            { label: "Campaigns", href: "/sd-campaigns", iconKey: "campaigns" },
+            { label: "Revenue", href: "/sd-revenue", iconKey: "analytics" },
+            { label: "Earnings", href: "/sd-earnings", iconKey: "commission" },
+            { label: "Scorecard", href: "/sd-scorecard", iconKey: "commission" },
+            { label: "Targets", href: "/sd-targets", iconKey: "campaigns" },
+            { label: "Requests", href: "/requests", iconKey: "operations", badge: approvalBadge },
+            { label: "Support", href: "/tickets", iconKey: "support" },
+            { label: "Compliance", href: "/sd-compliance", iconKey: "operations" },
+            { label: "Feedback", href: "/feedback", iconKey: "support" },
+            { label: "Reports", href: "/sd-reports", iconKey: "studio" },
+          ],
+          secondary: [
+            { label: "Notifications", href: "/notifications", iconKey: "operations" },
+            { label: "Settings", href: "/settings", iconKey: "settings" },
+          ],
+        };
       case "Distributor":
         // Each group below is one L2 dropdown — same pattern as Merchant's
         // "ScratchX Studio" > "WhatsApp Templates": the row itself is a
@@ -223,6 +280,7 @@ export default function DashboardLayout({ children, role }) {
               children: [
                 { label: "Leads", href: "/leads" },
                 { label: "Demo Follow-ups", href: "/demo-follow-ups" },
+                { label: "Tasks", href: "/tasks" },
                 // Hidden until the Sales Executive feature is finished.
                 ...(SALES_EXECUTIVE_ENABLED
                   ? [{ label: "Sales Executives", href: "/sales-executives" }]
@@ -267,12 +325,17 @@ export default function DashboardLayout({ children, role }) {
               iconKey: "studio",
               children: [
                 { label: "Reports", href: "/distributor-reports" },
-                { label: "Support", href: "/support" },
+                { label: "Performance reviews", href: "/performance" },
+                { label: "Feedback", href: "/feedback" },
+                // Tickets go to the Super Distributor first (P1 step 6).
+                { label: "Support", href: "/tickets" },
                 { label: "Settings", href: "/settings" },
               ],
             },
           ],
           secondary: [
+            // Requests that only ScratchX can approve (lib/services/approvals).
+            { label: "Requests", href: "/requests", iconKey: "transactions", badge: approvalBadge },
             {
               label: "Notifications",
               href: "/notifications",
@@ -281,8 +344,16 @@ export default function DashboardLayout({ children, role }) {
           ],
         };
       case "Sales_Executive":
+        // The Sales Executive's working menu (spec KRA 04). Home is My Leads.
         return {
-          primary: [...baseItems],
+          primary: [
+            { label: "My Leads", href: "/my-leads", iconKey: "customers" },
+            { label: "Follow-ups", href: "/demo-follow-ups", iconKey: "campaigns" },
+            { label: "Tasks", href: "/tasks", iconKey: "operations" },
+            { label: "My Retailers", href: "/my-retailers", iconKey: "merchants" },
+            { label: "My Performance", href: "/my-performance", iconKey: "analytics" },
+            { label: "Support", href: "/tickets", iconKey: "support" },
+          ],
           secondary: [
             { label: "Notifications", href: "/notifications", iconKey: "operations" },
             { label: "Settings", href: "/settings", iconKey: "settings" },
@@ -412,7 +483,8 @@ export default function DashboardLayout({ children, role }) {
   const getRoleLabel = () => {
     const roleMap = {
       Super_Admin: "Super Admin",
-      Distributor: "Admin",
+      Super_Distributor: "Super Distributor",
+      Distributor: "Distributor",
       Sales_Executive: "Sales Executive",
       Merchant: "Merchant",
       Manager: "Manager",
@@ -449,6 +521,7 @@ export default function DashboardLayout({ children, role }) {
           >
             <span className={styles.navIcon}><Icon /></span>
             {item.label}
+            {item.badge ? <span className={styles.navBadge}>{item.badge}</span> : null}
           </Link>
           {hasChildren && (
             <button
@@ -485,6 +558,7 @@ export default function DashboardLayout({ children, role }) {
                   onClick={() => setSidebarOpen(false)}
                 >
                   {child.label}
+                  {child.badge ? <span className={styles.navBadge}>{child.badge}</span> : null}
                 </Link>
               );
             })}
@@ -575,6 +649,7 @@ export default function DashboardLayout({ children, role }) {
                     >
                       <span className={styles.navIcon}><Icon /></span>
                       {item.label}
+                      {item.badge ? <span className={styles.navBadge}>{item.badge}</span> : null}
                     </Link>
                   );
                 })}
@@ -671,8 +746,30 @@ export default function DashboardLayout({ children, role }) {
           </div>
         </header>
 
-        <div className={styles.content}>{children}</div>
+        <div className={`${styles.content} ${role === "Super_Distributor" ? styles.contentWithTabBar : ""}`}>{children}</div>
       </main>
+
+      {/* Super Distributor on a phone: bottom tab bar (the screens were designed for it).
+          "More" opens the usual drawer with everything else. Hidden above 480px. */}
+      {role === "Super_Distributor" && (
+        <nav className={styles.tabBar} aria-label="Main">
+          {SD_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = isNavItemActive(pathname, tab.href);
+            return (
+              <Link key={tab.href} href={tab.href} className={`${styles.tabBarItem} ${active ? styles.tabBarItemActive : ""}`} aria-current={active ? "page" : undefined}>
+                <Icon size={20} />
+                <span>{tab.label}</span>
+              </Link>
+            );
+          })}
+          <button type="button" className={styles.tabBarItem} onClick={() => setSidebarOpen(true)}>
+            <MoreHorizontal size={20} />
+            <span>More</span>
+            {approvalBadge > 0 && <span className={styles.tabBarBadge}>{approvalBadge}</span>}
+          </button>
+        </nav>
+      )}
     </div>
   );
 }

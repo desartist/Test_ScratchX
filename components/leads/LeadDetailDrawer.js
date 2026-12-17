@@ -11,7 +11,7 @@ import {
 import { useSalesExecutivesQuery } from "@/hooks/queries/useSalesExecutivesQuery";
 import { useAuthContext } from "@/components/auth/AuthContext";
 import AddBusinessModal from "@/components/distributor/AddBusinessModal";
-import { LEAD_STATUSES, LEAD_INTEREST_LEVELS, STATUS_COLORS } from "@/lib/leadDisplay";
+import { MANUAL_LEAD_STATUSES, WON_LEAD_STATUSES, LEAD_INTEREST_LEVELS, STATUS_COLORS } from "@/lib/leadDisplay";
 // Base drawer chrome reused verbatim from the Customer detail drawer so this
 // feels like the same application, not a bolted-on CRM screen.
 import drawerStyles from "@/components/customers/CustomerDetailDrawer.module.css";
@@ -30,7 +30,8 @@ export default function LeadDetailDrawer({ isOpen, onClose, leadId }) {
   const isDistributorOrAdmin = ["Distributor", "Super_Admin"].includes(account?.role);
 
   const { data: lead, isPending: loading } = useLeadDetailQuery(leadId);
-  const { data: execData } = useSalesExecutivesQuery();
+  // Only a Distributor (or Super_Admin) reassigns; the list would 403 for a Sales Executive.
+  const { data: execData } = useSalesExecutivesQuery({ enabled: isDistributorOrAdmin });
   const executives = execData?.executives || [];
 
   const updateMutation = useUpdateLeadMutation();
@@ -39,7 +40,11 @@ export default function LeadDetailDrawer({ isOpen, onClose, leadId }) {
 
   const [noteText, setNoteText] = useState("");
   const [error, setError] = useState(null);
+  // A pincode in another distributor's territory is saved, with this notice (P1 step 10).
+  const [territoryNotice, setTerritoryNotice] = useState(null);
   const [showConvertModal, setShowConvertModal] = useState(false);
+  // Choosing "Lost" asks for a reason before it is saved.
+  const [lostReasonDraft, setLostReasonDraft] = useState(null);
   const [isAnimating, setIsAnimating] = useState(false);
 
   useEffect(() => {
@@ -60,7 +65,8 @@ export default function LeadDetailDrawer({ isOpen, onClose, leadId }) {
   const handleFieldUpdate = async (updates) => {
     setError(null);
     try {
-      await updateMutation.mutateAsync({ leadId, ...updates });
+      const saved = await updateMutation.mutateAsync({ leadId, ...updates });
+      if (updates.pincode !== undefined) setTerritoryNotice(saved?.territoryWarning?.message || null);
     } catch (err) {
       setError(err.message);
     }
@@ -103,6 +109,11 @@ export default function LeadDetailDrawer({ isOpen, onClose, leadId }) {
             <p className={styles.emptyText}>Loading...</p>
           ) : (
             <>
+              {territoryNotice && (
+                <div className={styles.errorBanner} style={{ background: "#fef9c3", color: "#854d0e", borderColor: "#fde68a" }} role="status">
+                  {territoryNotice}
+                </div>
+              )}
               {error && (
                 <div className={styles.errorBanner}>
                   <AlertCircle size={16} style={{ marginRight: 6, verticalAlign: "text-bottom" }} />
@@ -149,11 +160,18 @@ export default function LeadDetailDrawer({ isOpen, onClose, leadId }) {
                     <label className={styles.fieldLabel}>Status</label>
                     <select
                       className={styles.fieldSelect}
-                      value={lead.status}
-                      disabled={lead.status === "Converted"}
-                      onChange={(e) => handleFieldUpdate({ status: e.target.value })}
+                      value={lostReasonDraft !== null ? "Lost" : lead.status}
+                      // Converted and Activated aren't picked by hand (convert / first live campaign).
+                      disabled={WON_LEAD_STATUSES.includes(lead.status)}
+                      onChange={(e) => {
+                        if (e.target.value === "Lost") setLostReasonDraft(lead.lostReason || "");
+                        else {
+                          setLostReasonDraft(null);
+                          handleFieldUpdate({ status: e.target.value });
+                        }
+                      }}
                     >
-                      {LEAD_STATUSES.map((s) => (
+                      {(WON_LEAD_STATUSES.includes(lead.status) ? [lead.status] : MANUAL_LEAD_STATUSES).map((s) => (
                         <option key={s} value={s}>{s}</option>
                       ))}
                     </select>
@@ -209,6 +227,62 @@ export default function LeadDetailDrawer({ isOpen, onClose, leadId }) {
                   </div>
                 </div>
 
+                {lostReasonDraft !== null && (
+                  <div className={styles.fieldGroup} style={{ marginTop: 12 }}>
+                    <label className={styles.fieldLabel} htmlFor="lead-lost-reason">Why was it lost?</label>
+                    <input
+                      id="lead-lost-reason"
+                      className={styles.fieldInput}
+                      value={lostReasonDraft}
+                      placeholder="e.g. Not interested, chose a competitor, closed down"
+                      autoFocus
+                      onChange={(e) => setLostReasonDraft(e.target.value)}
+                    />
+                    <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                      <button
+                        type="button"
+                        className={styles.convertBtn}
+                        disabled={!lostReasonDraft.trim()}
+                        onClick={async () => {
+                          await handleFieldUpdate({ status: "Lost", lostReason: lostReasonDraft.trim() });
+                          setLostReasonDraft(null);
+                        }}
+                      >
+                        Mark lost
+                      </button>
+                      <button type="button" className={styles.fieldSelect} style={{ width: "auto" }} onClick={() => setLostReasonDraft(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className={styles.actionsRow} style={{ marginTop: 12 }}>
+                  <div className={styles.fieldGroup}>
+                    <label className={styles.fieldLabel} htmlFor="lead-pincode">Pincode</label>
+                    <input
+                      key={`${lead._id}-pincode`}
+                      id="lead-pincode"
+                      className={styles.fieldInput}
+                      inputMode="numeric"
+                      maxLength={6}
+                      defaultValue={lead.pincode || ""}
+                      onBlur={(e) => e.target.value !== (lead.pincode || "") && handleFieldUpdate({ pincode: e.target.value.trim() || null })}
+                    />
+                  </div>
+                  <div className={styles.fieldGroup}>
+                    <label className={styles.fieldLabel} htmlFor="lead-value">Estimated value (₹ a year)</label>
+                    <input
+                      key={`${lead._id}-value`}
+                      id="lead-value"
+                      className={styles.fieldInput}
+                      inputMode="numeric"
+                      defaultValue={lead.estimatedValue ?? ""}
+                      onBlur={(e) => String(e.target.value) !== String(lead.estimatedValue ?? "") && handleFieldUpdate({ estimatedValue: e.target.value.replace(/\D/g, "") || null })}
+                    />
+                  </div>
+                </div>
+
                 <div style={{ marginTop: 14 }}>
                   <span
                     className={drawerStyles.statusBadge}
@@ -217,9 +291,12 @@ export default function LeadDetailDrawer({ isOpen, onClose, leadId }) {
                     <span className={drawerStyles.statusDot} style={{ background: STATUS_COLORS[lead.status] }} />
                     {lead.status}
                   </span>
+                  {lead.status === "Lost" && lead.lostReason && (
+                    <span className={styles.emptyText} style={{ marginLeft: 10 }}>Reason: {lead.lostReason}</span>
+                  )}
                 </div>
 
-                {isDistributorOrAdmin && lead.status !== "Converted" && (
+                {isDistributorOrAdmin && !WON_LEAD_STATUSES.includes(lead.status) && (
                   <button
                     type="button"
                     className={styles.convertBtn}
@@ -229,10 +306,15 @@ export default function LeadDetailDrawer({ isOpen, onClose, leadId }) {
                     Convert to Retailer
                   </button>
                 )}
-                {lead.status === "Converted" && lead.convertedRetailerId && (
+                {WON_LEAD_STATUSES.includes(lead.status) && lead.convertedRetailerId && (
                   <p className={styles.emptyText} style={{ marginTop: 10 }}>
                     Converted to <strong>{lead.convertedRetailerId.name}</strong> on{" "}
                     {new Date(lead.convertedAt).toLocaleDateString("en-IN")}
+                    {lead.status === "Activated" && lead.activatedAt
+                      ? `; first campaign live on ${new Date(lead.activatedAt).toLocaleDateString("en-IN")}`
+                      : lead.status === "Converted"
+                        ? "; becomes Activated when their first campaign goes live"
+                        : ""}
                   </p>
                 )}
               </section>

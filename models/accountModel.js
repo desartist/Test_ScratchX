@@ -35,7 +35,7 @@ const accountSchema = new mongoose.Schema(
 
     role: {
       type: String,
-      enum: ["Super_Admin", "Admin", "Distributor", "Sales_Executive", "Merchant", "Manager", "Store_Manager", "Store_Staff"],
+      enum: ["Super_Admin", "Admin", "Super_Distributor", "Distributor", "Sales_Executive", "Merchant", "Manager", "Store_Manager", "Store_Staff"],
       required: true,
       index: true,
     },
@@ -54,11 +54,31 @@ const accountSchema = new mongoose.Schema(
       default: null,
     },
 
-    // Immediate parent: Distributor for Merchant/Sales_Executive, Merchant for Manager, Manager for Store_Manager/Store_Staff
+    // Immediate parent: Super_Distributor for Distributor (null when unassigned),
+    // Distributor for Merchant/Sales_Executive, Merchant for Manager, Manager for
+    // Store_Manager/Store_Staff
     parentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Account",
       default: null,
+    },
+
+    // The Super Distributor at the top of this account's network, copied down onto
+    // Distributors, Sales Executives and Merchants so network queries need no chained
+    // lookups. Only lib/services/network/hierarchyService.js writes it.
+    superDistributorId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Account",
+      default: null,
+      index: true,
+    },
+
+    // Merchant only: the Sales Executive (under the same Distributor) who owns this retailer.
+    assignedSalesExecutiveId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Account",
+      default: null,
+      index: true,
     },
 
     // Store reference for Store_Manager and Store_Staff roles
@@ -118,6 +138,20 @@ const accountSchema = new mongoose.Schema(
       region: { type: String, default: null },
       // Commission % earned per merchant payment (falls back to DISTRIBUTOR_COMMISSION_RATE env)
       commissionRate: { type: Number, default: null, min: 0, max: 100 },
+
+      // Super Distributor fields (companyName above is shared with Distributors)
+      regionId: { type: mongoose.Schema.Types.ObjectId, ref: "Region", default: null },
+      appointmentStart: { type: Date, default: null },
+      appointmentEnd: { type: Date, default: null },
+      // % of commissionable network revenue, set by Super_Admin (used from P1)
+      overrideCommissionRate: { type: Number, default: null, min: 0, max: 100 },
+      // The "if authorized" switch for registering retailers directly
+      canRegisterRetailers: { type: Boolean, default: false },
+      agreementDocUrl: { type: String, default: null },
+      // "Authorized" (P1 step 14), set by Super_Admin with a reason (audited): unmasked retailer
+      // and lead contacts across their network, and outstanding plan payments.
+      canViewContacts: { type: Boolean, default: false },
+      canViewOutstandingPayments: { type: Boolean, default: false },
 
       // Internal Admin team sub-role (role === 'Admin' only) — gates which
       // modules/actions this staff account can use (see lib/adminPermissions.js)
@@ -213,7 +247,16 @@ const accountSchema = new mongoose.Schema(
       ifscCode: { type: String, trim: true, uppercase: true, default: null },
       upiId: { type: String, trim: true, default: null },
       qrCodeImage: { type: String, default: null },
+      // Payouts (P1 step 8): ScratchX checks the details before paying commission into them.
+      // Any change to the bank or UPI fields clears `verified` (app/api/settings/payment-details).
+      bankName: { type: String, trim: true, default: null },
+      verified: { type: Boolean, default: false },
+      verifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Account', default: null },
+      verifiedAt: { type: Date, default: null },
     },
+
+    // Stores beyond the plan's limit granted by an approved ADD_STORE request (P1 step 12).
+    extraStoreAllowance: { type: Number, default: 0, min: 0 },
 
     // Notification Preferences
     notificationPreferences: {

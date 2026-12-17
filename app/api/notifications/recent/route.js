@@ -7,13 +7,14 @@ import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import Notification from "@/models/notificationModel";
 import { NextResponse } from "next/server";
+import { notificationOwnerType } from "@/lib/ownerType";
 
 export async function GET(request) {
   await connectDB();
   const { account, error } = await requireAuth();
   if (error) return error;
   try {
-    const ownerType = account.role === "Distributor" ? "distributor" : "merchant";
+    const ownerType = notificationOwnerType(account.role);
     const ownerId =
       account.role === "Manager" && account.parentId
         ? account.parentId

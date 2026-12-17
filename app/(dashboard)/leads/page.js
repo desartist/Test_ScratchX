@@ -8,7 +8,7 @@ import { useAuthContext } from "@/components/auth/AuthContext";
 import StatCard from "@/components/dashboard/shared/StatCard";
 import LeadDetailDrawer from "@/components/leads/LeadDetailDrawer";
 import { sanitizeNameInput } from "@/lib/nameInput";
-import { LEAD_STATUSES, LEAD_INTEREST_LEVELS, STATUS_COLORS, INTEREST_CLASS } from "@/lib/leadDisplay";
+import { LEAD_STATUSES, CLOSED_LEAD_STATUSES, LEAD_INTEREST_LEVELS, STATUS_COLORS, INTEREST_CLASS } from "@/lib/leadDisplay";
 // Cross-import Team Access's modal/form styles — see sales-executives/page.js
 // for the same reuse rationale.
 import modalStyles from "@/app/(dashboard)/team/team.module.css";
@@ -27,15 +27,9 @@ const LEAD_COLUMNS = SALES_EXECUTIVE_ENABLED ? 7 : 6;
 export default function LeadsPage() {
   const { account } = useAuthContext();
   const isDistributorOrAdmin = ["Distributor", "Super_Admin"].includes(account?.role);
-  // Lead creation is Sales_Executive-only for now — Distributor is
-  // view/manage (assign, status, notes, convert) but not creation. This is
-  // a deliberate, temporary product decision; Distributor-side creation is
-  // planned for later, not a gap to "fix" by reverting this.
-  // While Sales Executive is hidden, Distributors create leads themselves —
-  // otherwise nobody could, since creation was scoped to that role.
-  const canCreateLead = SALES_EXECUTIVE_ENABLED
-    ? account?.role === "Sales_Executive"
-    : isDistributorOrAdmin;
+  // Distributors (and Super_Admin) always add leads; Sales Executives too while that
+  // feature is on. The API checks the same rule.
+  const canCreateLead = isDistributorOrAdmin || (SALES_EXECUTIVE_ENABLED && account?.role === "Sales_Executive");
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -54,7 +48,8 @@ export default function LeadsPage() {
   const metrics = data?.metrics || { total: 0, conversionRate: 0, followUpsPending: 0, demosScheduled: 0 };
   const totalPages = data ? Math.max(1, Math.ceil(data.total / limit)) : 1;
 
-  const { data: execData } = useSalesExecutivesQuery();
+  // Only a Distributor (or Super_Admin) manages Sales Executives; the list would 403 for others.
+  const { data: execData } = useSalesExecutivesQuery({ enabled: isDistributorOrAdmin });
   const executives = execData?.executives || [];
 
   const createMutation = useCreateLeadMutation();
@@ -106,7 +101,7 @@ export default function LeadsPage() {
   const handleMarkLost = async (leadId) => {
     setOpenMenuId(null);
     try {
-      await updateMutation.mutateAsync({ leadId, status: "Not Interested" });
+      await updateMutation.mutateAsync({ leadId, status: "Lost", lostReason: "Not interested" });
     } catch (err) {
       alert(`Error: ${err.message}`);
     }
@@ -239,9 +234,9 @@ export default function LeadsPage() {
                             <button className={styles.kebabMenuItem} onClick={() => { setOpenMenuId(null); handleRowClick(lead._id); }}>
                               <Eye size={14} /> View Details
                             </button>
-                            {SALES_EXECUTIVE_ENABLED && isDistributorOrAdmin && lead.status !== "Not Interested" && lead.status !== "Converted" && (
+                            {SALES_EXECUTIVE_ENABLED && isDistributorOrAdmin && !CLOSED_LEAD_STATUSES.includes(lead.status) && (
                               <button className={`${styles.kebabMenuItem} ${styles.kebabMenuDanger}`} onClick={() => handleMarkLost(lead._id)}>
-                                <X size={14} /> Mark Not Interested
+                                <X size={14} /> Mark lost (not interested)
                               </button>
                             )}
                           </div>

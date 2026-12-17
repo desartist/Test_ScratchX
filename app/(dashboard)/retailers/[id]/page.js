@@ -20,6 +20,7 @@ import {
   Megaphone,
   Users,
   Ticket,
+  UserCheck,
 } from 'lucide-react';
 import {
   useDistributorMerchantDetailQuery,
@@ -33,7 +34,8 @@ import StatCard from '@/components/dashboard/shared/StatCard';
 import CustomerDetailDrawer from '@/components/customers/CustomerDetailDrawer';
 import styles from './retailerDetail.module.css';
 // Revealed is folded into Claimed while there is no cashier (lib/redemptionStatus.js).
-import { CASHIER_REDEMPTION_ENABLED } from '@/lib/featureFlags';
+import { CASHIER_REDEMPTION_ENABLED, SALES_EXECUTIVE_ENABLED } from '@/lib/featureFlags';
+import SalesExecutivePicker from '@/components/network/SalesExecutivePicker';
 
 const STATUS_COLORS = {
   initiated: '#6b7280',
@@ -292,6 +294,30 @@ export default function RetailerDetailPage() {
               {businessType || 'Not provided'}
             </p>
           </div>
+
+          {/* Retailer ownership: which of the Distributor's Sales Executives looks after it. */}
+          {SALES_EXECUTIVE_ENABLED && (
+            <div className={styles.infoItem}>
+              <div className={`${styles.infoIcon} ${styles['icon-purple']}`}>
+                <UserCheck size={18} />
+              </div>
+              {account?.role === 'Distributor' ? (
+                <SalesExecutivePicker
+                  merchantId={merchant._id}
+                  current={merchant.salesExecutive}
+                  className={styles.ownerSelect}
+                  labelClassName={styles.infoLabel}
+                />
+              ) : (
+                <>
+                  <p className={styles.infoLabel}>Sales Executive</p>
+                  <p className={`${styles.infoValue} ${!merchant.salesExecutive ? styles.infoValueEmpty : ''}`}>
+                    {merchant.salesExecutive?.name || 'Not assigned'}
+                  </p>
+                </>
+              )}
+            </div>
+          )}
 
           <div className={`${styles.infoItem} ${styles.infoItemWide}`}>
             <div className={`${styles.infoIcon} ${styles['icon-pink']}`}>

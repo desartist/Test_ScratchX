@@ -6,6 +6,8 @@ import Store from "@/models/storeModel";
 import Campaign from "@/models/campaignModel";
 import CustomerParticipation from "@/models/customerParticipationModel";
 import { logAdminAction } from "@/lib/services/platformAuditService";
+import { auditNetworkWrite } from "@/lib/services/network/networkAudit";
+import { assignRetailerSalesExecutive } from "@/lib/services/network/retailerOwnershipService";
 
 function distributorOrAdmin(account) {
   if (!["Super_Admin", "Distributor"].includes(account.role)) {
@@ -106,10 +108,15 @@ export async function GET(request, { params }) {
     };
   }
 
+  // The Sales Executive who owns this retailer, by name, for the detail page.
+  const salesExecutive = merchant.assignedSalesExecutiveId
+    ? await Account.findById(merchant.assignedSalesExecutiveId).select("name email status").lean()
+    : null;
+
   return Response.json(
     {
       success: true,
-      merchant: { ...merchant.toObject(), subscription: subscription ?? null },
+      merchant: { ...merchant.toObject(), subscription: subscription ?? null, salesExecutive },
       stores: storesWithDetails,
       campaigns: campaignsWithDetails,
       team: teamWithDetails,
@@ -119,7 +126,10 @@ export async function GET(request, { params }) {
   );
 }
 
-// PATCH /api/distributor/merchants/[id] — Super_Admin only: activate/suspend
+// PATCH /api/distributor/merchants/[id]
+//  - { assignedSalesExecutiveId }: the retailer's Distributor (or Super_Admin) sets which of its
+//    Sales Executives owns the retailer, or null to clear (lib/services/network/retailerOwnershipService.js).
+//  - { status }: Super_Admin only: activate/suspend
 // a single retailer from their 360 detail page (Distributor already has this
 // via the list PATCH endpoint; this mirrors it scoped to one id).
 // Deliberately NOT delegated to internal Admin accounts — lib/adminPermissions.js
@@ -129,12 +139,41 @@ export async function PATCH(request, { params }) {
   await connectDB();
   const { account, error } = await requireAuth();
   if (error) return error;
+
+  const { id } = await params;
+  const body = await request.json();
+
+  // Retailer ownership: the Distributor (or Super_Admin) sets which Sales Executive owns it.
+  if (body.assignedSalesExecutiveId !== undefined) {
+    try {
+      const result = await assignRetailerSalesExecutive(account, id, body.assignedSalesExecutiveId);
+      await auditNetworkWrite({
+        account,
+        module: "Retailers",
+        action: result.executive ? `Assigned retailer to Sales Executive ${result.executive.name || result.executive.email}` : "Removed retailer's Sales Executive",
+        request,
+        targetType: "Account",
+        targetId: result.merchant._id,
+        targetLabel: result.label,
+        before: result.before,
+        after: result.after,
+      });
+      return Response.json(
+        { success: true, assignedSalesExecutiveId: result.after.assignedSalesExecutiveId, salesExecutive: result.executive },
+        { status: 200 },
+      );
+    } catch (err) {
+      const status = err?.statusCode || 500;
+      if (status >= 500) console.error("[merchants/:id] assign Sales Executive failed:", err);
+      return Response.json({ success: false, error: status >= 500 ? "Something went wrong" : err.message }, { status });
+    }
+  }
+
+  // Status (activate / suspend) stays Super_Admin only.
   if (account.role !== "Super_Admin") {
     return Response.json({ success: false, error: "Forbidden" }, { status: 403 });
   }
-
-  const { id } = await params;
-  const { status } = await request.json();
+  const { status } = body;
   if (!["active", "inactive", "suspended"].includes(status)) {
     return Response.json({ success: false, error: "Valid status is required" }, { status: 400 });
   }

@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth";
 import TeamSeatRequest from "@/models/teamSeatRequestModel";
 import Store from "@/models/storeModel";
 import Notification from "@/models/notificationModel";
+import { auditNetworkWrite } from "@/lib/services/network/networkAudit";
 
 const ROLE_LABELS = { Store_Manager: "Store Manager", Store_Staff: "Store Staff" };
 const SEAT_FIELD = { Store_Manager: "teamSeatAddons.extraManagerSeats", Store_Staff: "teamSeatAddons.extraStaffSeats" };
@@ -66,6 +67,7 @@ export async function PATCH(request, { params }) {
       severity: status === "paid" ? "info" : "medium",
     }).catch((err) => console.error("[distributor/seat-requests/:id] notification error:", err));
 
+    await auditNetworkWrite({ account, module: 'Team', action: `Resolved team seat request: ${status}`, request, targetType: 'TeamSeatRequest', targetId: seatRequest._id, targetLabel: String(seatRequest.merchantId), after: { status } });
     return Response.json({ success: true, request: seatRequest }, { status: 200 });
   } catch (err) {
     console.error("Error resolving seat request:", err);

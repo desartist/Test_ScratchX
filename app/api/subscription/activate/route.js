@@ -13,11 +13,14 @@ import razorpay from "@/lib/razorpay";
 import mockPaymentService from "@/lib/mockPaymentService";
 import Payment from "@/models/paymentModel";
 import SubscriptionPlan from "@/models/subscriptionPlanModel";
+import { refuseSupervisor } from '@/lib/network/http';
 
 export async function POST(request) {
   await connectDB();
   const { account, error: authError } = await requireAuth();
   if (authError) return authError;
+  const supervisorRefused = refuseSupervisor(account);
+  if (supervisorRefused) return supervisorRefused;
 
   try {
     const body = await request.json();

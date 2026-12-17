@@ -3,6 +3,8 @@ import { requireAuth } from "@/lib/auth";
 import Account from "@/models/accountModel";
 import Campaign from "@/models/campaignModel";
 import CustomerParticipation from "@/models/customerParticipationModel";
+import { getNetworkScope } from "@/lib/services/network/scope";
+import { listNetworkCampaigns } from "@/lib/services/network/campaignMonitor";
 
 // GET /api/distributor/campaigns — read-only campaign summary across every
 // retailer in this distributor's network. Powers "Campaign Support": a
@@ -30,9 +32,20 @@ export async function GET(request) {
 
   if (retailerIds.length === 0) {
     return Response.json(
-      { success: true, campaigns: [], metrics: { total: 0, active: 0, endingSoon: 0, noScans: 0 } },
+      { success: true, campaigns: [], luckyDraws: [], metrics: { total: 0, active: 0, endingSoon: 0, noScans: 0, luckyDraws: 0 } },
       { status: 200 },
     );
+  }
+
+  // The network's Lucky Draws (P1 step 5), counts only, following the same status filter:
+  // all = live, upcoming and paused; active = live and upcoming; ended = completed.
+  // A Distributor sees its own retailers; Super_Admin keeps the Instant Win list only.
+  let luckyDraws = [];
+  if (account.role === "Distributor") {
+    const scope = await getNetworkScope(account);
+    const tabs = { all: ["active", "upcoming", "paused"], active: ["active", "upcoming"], paused: ["paused"], ended: ["completed"] }[status || "all"] || [];
+    const lists = await Promise.all(tabs.map((tab) => listNetworkCampaigns(scope, { tab, kind: "lucky_draw", q: search, limit: 100 })));
+    luckyDraws = lists.flatMap((l) => l.campaigns);
   }
 
   const query = { merchantId: { $in: retailerIds } };
@@ -84,7 +97,9 @@ export async function GET(request) {
         active: enriched.filter((c) => c.status === "active").length,
         endingSoon: enriched.filter((c) => c.endingSoon).length,
         noScans: enriched.filter((c) => c.needsAttention).length,
+        luckyDraws: luckyDraws.length,
       },
+      luckyDraws,
     },
     { status: 200 },
   );

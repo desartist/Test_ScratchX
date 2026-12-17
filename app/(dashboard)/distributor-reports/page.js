@@ -13,6 +13,8 @@ const REPORTS = [
   { type: "leads", label: "Lead Report", description: "Full lead pipeline with status, interest, and assignment", icon: ClipboardList },
   { type: "payments", label: "Payment Report", description: "Retailer payments attributed to your network", icon: Wallet },
   { type: "campaigns", label: "Campaign Report", description: "Campaign performance across your retailers", icon: Megaphone },
+  { type: "earnings", label: "Earnings Report", description: "Your commission lines, month by month, with status", icon: Wallet },
+  { type: "tasks", label: "Tasks Report", description: "Your and your Sales Executives' tasks and follow-ups", icon: CheckCircle2 },
 ];
 
 export default function DistributorReportsPage() {

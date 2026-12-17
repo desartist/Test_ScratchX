@@ -7,6 +7,7 @@ import { checkScratchEntitlement } from "@/lib/guards/scratchEntitlementGuard";
 import platformAccessService from "@/lib/services/platformAccessService";
 import Campaign from "@/models/campaignModel.js";
 import { NextResponse } from "next/server";
+import { markRetailerActivated } from '@/lib/services/network/leadLifecycle';
 
 export async function GET() {
   await connectDB();
@@ -116,6 +117,7 @@ export async function POST(request) {
     ...campaignData,
     merchantId: account._id,
   });
+  if (campaign.status === 'active') await markRetailerActivated(account._id);
 
   // Create in-app notification
   try {

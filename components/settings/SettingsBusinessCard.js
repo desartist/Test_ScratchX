@@ -157,7 +157,7 @@ export default function SettingsBusinessCard({ merchant }) {
       {/* Business Type (Retailer/Wholesaler) — a merchant concept set by the
           distributor at creation time; meaningless on the distributor's own
           settings page, so hide it there. */}
-      {merchant?.role !== "Distributor" && (
+      {!["Distributor", "Super_Distributor"].includes(merchant?.role) && (
         <div className={styles.infoItem} style={{ marginBottom: 16 }}>
           <span className={styles.label}>Business Type</span>
           <span className={styles.value}>{businessModelLabel}</span>

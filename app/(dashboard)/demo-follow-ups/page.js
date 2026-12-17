@@ -8,12 +8,11 @@ import StatCard from "@/components/dashboard/shared/StatCard";
 import styles from "@/components/distributor/distributorList.module.css";
 import SkeletonTableRows from "@/components/ui/SkeletonTableRows";
 
-// A focused work-queue view of the same Lead data as /leads — every lead
-// currently in "Demo Scheduled" or "Follow-up Pending", soonest
-// next-follow-up first. Deliberately reuses the Leads API/model (with its
-// multi-status + sortBy=followUp support) rather than a parallel dataset —
-// this is a filtered lens on the same pipeline, not a different one.
-const QUEUE_PARAMS = { status: "Demo Scheduled,Follow-up Pending", sortBy: "followUp", limit: 50 };
+// A work queue over the same Lead data as /leads: every open lead with a meeting booked
+// or a follow-up date, soonest first. Reuses the Leads API (status "open" = every open
+// stage in lib/leadStages.js) rather than a parallel dataset.
+const QUEUE_PARAMS = { status: "open", sortBy: "followUp", limit: 100 };
+const dueAt = (lead) => lead.nextFollowUpDate || lead.demoDate || null;
 
 function formatDateTime(value) {
   if (!value) return "—";
@@ -22,7 +21,9 @@ function formatDateTime(value) {
 
 export default function DemoFollowUpsPage() {
   const { data, isPending: loading } = useLeadsQuery(QUEUE_PARAMS);
-  const leads = data?.leads || [];
+  const leads = (data?.leads || [])
+    .filter((l) => dueAt(l) || l.status === "Meeting Scheduled")
+    .sort((a, b) => (dueAt(a) ? new Date(dueAt(a)) : Infinity) - (dueAt(b) ? new Date(dueAt(b)) : Infinity));
 
   const now = new Date();
   const overdueCount = leads.filter((l) => l.nextFollowUpDate && new Date(l.nextFollowUpDate) < now).length;
@@ -32,7 +33,7 @@ export default function DemoFollowUpsPage() {
       <div className={styles.header}>
         <div>
           <h1 className={styles.title}>Demo Follow-ups</h1>
-          <p className={styles.subtitle}>Leads with a scheduled demo or a pending follow-up, soonest first</p>
+          <p className={styles.subtitle}>Open leads with a meeting booked or a follow-up due, soonest first</p>
         </div>
       </div>
 
@@ -59,7 +60,7 @@ export default function DemoFollowUpsPage() {
               <tr>
                 <td colSpan={5} className={styles.emptyCell}>
                   <CalendarClock size={28} style={{ opacity: 0.4, marginBottom: 8 }} />
-                  <div>No demos or follow-ups pending right now.</div>
+                  <div>No meetings or follow-ups due right now.</div>
                 </td>
               </tr>
             ) : (

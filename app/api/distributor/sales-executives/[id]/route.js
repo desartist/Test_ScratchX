@@ -1,6 +1,7 @@
 import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import Account from "@/models/accountModel";
+import { auditNetworkWrite } from "@/lib/services/network/networkAudit";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -51,6 +52,7 @@ export async function PATCH(request, { params }) {
 
   await executive.save();
 
+  await auditNetworkWrite({ account, module: 'Team', action: 'Updated Sales Executive', request, targetType: 'Account', targetId: executive._id, targetLabel: executive.name, after: { status: executive.status } });
   return Response.json(
     {
       success: true,

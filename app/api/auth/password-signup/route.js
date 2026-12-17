@@ -8,7 +8,7 @@ export async function POST(req) {
   try {
     await connectDB();
 
-    const { email, password, confirmPassword, firstName, lastName, phone, role } =
+    const { email, password, confirmPassword, firstName, lastName, phone } =
       await req.json();
 
     if (!email || !password) {
@@ -64,7 +64,10 @@ export async function POST(req) {
       lastName,
       phone,
       password: hashedPassword,
-      role: role || 'Merchant',
+      // Self-service signup only ever creates a retailer. The role in the body
+      // is ignored: trusting it let anyone register as Super_Admin (or any other
+      // role). Every other role is created by someone above it.
+      role: 'Merchant',
       source: 'Password_Signup',
       status: 'active',
       lastLoginAt: new Date(),

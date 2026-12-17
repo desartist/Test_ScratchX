@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 import LoadingState from "@/components/common/LoadingState";
+import { dashboardForRole } from "@/lib/permissions";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -30,29 +31,12 @@ export default function DashboardPage() {
       console.log("[Dashboard Router] User role:", role);
       setUserRole(role);
 
-      // Route based on role (case-insensitive)
-      const roleNormalized = role ? role.toLowerCase().trim() : "";
-      console.log("[Dashboard Router] Normalized role:", roleNormalized);
-
-      if (roleNormalized === "distributor") {
-        console.log("[Dashboard Router] Redirecting to /distributor-overview");
-        router.push("/distributor-overview");
-      } else if (roleNormalized === "merchant") {
-        console.log("[Dashboard Router] Redirecting to /merchant-overview");
-        router.push("/merchant-overview");
-      } else if (roleNormalized === "super_admin" || roleNormalized === "super admin" || roleNormalized === "admin" || roleNormalized === "superadmin") {
-        console.log("[Dashboard Router] Redirecting to /admin-overview");
-        router.push("/admin-overview");
-      } else if (roleNormalized === "store_manager" || roleNormalized === "store_staff") {
-        console.log("[Dashboard Router] Redirecting to /store-dashboard");
-        router.push("/store-dashboard");
-      } else if (roleNormalized === "sales_executive") {
-        console.log("[Dashboard Router] Redirecting to /my-leads");
-        router.push("/my-leads");
-      } else {
-        console.log("[Dashboard Router] Unknown role, defaulting to /merchant-overview");
-        router.push("/merchant-overview");
-      }
+      // Route based on role. dashboardForRole (lib/permissions.js) is the one
+      // role -> home map, shared with the middleware; unknown roles fall back
+      // to the merchant overview as before.
+      const target = dashboardForRole(role) || "/merchant-overview";
+      console.log("[Dashboard Router] Redirecting to", target);
+      router.push(target);
     } catch (err) {
       console.error("[Dashboard Router] Error:", err);
       setError(err.message);

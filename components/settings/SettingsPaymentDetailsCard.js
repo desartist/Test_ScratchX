@@ -10,7 +10,9 @@ const UPI_PATTERN = /^[\w.-]{2,256}@[a-zA-Z]{2,64}$/;
 // wholesalers they manage can pay them directly: bank transfer, UPI, or by
 // scanning an uploaded QR code. The QR code is required; the rest are
 // optional and independent.
-export default function SettingsPaymentDetailsCard({ paymentDetails: initialPaymentDetails }) {
+// P1 step 8: ScratchX also pays commission into these details once it has verified them.
+// `forPayoutsOnly` (Super Distributors): no retailers pay them, so the QR code is optional.
+export default function SettingsPaymentDetailsCard({ paymentDetails: initialPaymentDetails, forPayoutsOnly = false }) {
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [uploadingQr, setUploadingQr] = useState(false);
@@ -29,6 +31,7 @@ export default function SettingsPaymentDetailsCard({ paymentDetails: initialPaym
     paymentDetails?.qrCodeImage;
 
   const [form, setForm] = useState({
+    bankName: paymentDetails?.bankName || "",
     accountHolderName: paymentDetails?.accountHolderName || "",
     accountNumber: paymentDetails?.accountNumber || "",
     ifscCode: paymentDetails?.ifscCode || "",
@@ -41,7 +44,7 @@ export default function SettingsPaymentDetailsCard({ paymentDetails: initialPaym
   };
 
   const validateForm = () => {
-    if (!qrCodeImage) {
+    if (!qrCodeImage && !forPayoutsOnly) {
       setError("QR code image is required");
       return false;
     }
@@ -81,6 +84,7 @@ export default function SettingsPaymentDetailsCard({ paymentDetails: initialPaym
           accountNumber: form.accountNumber.trim() || null,
           ifscCode: form.ifscCode.trim() || null,
           upiId: form.upiId.trim() || null,
+          bankName: form.bankName.trim() || null,
           qrCodeImage,
         }),
       });
@@ -102,6 +106,7 @@ export default function SettingsPaymentDetailsCard({ paymentDetails: initialPaym
     setIsEditing(false);
     setError(null);
     setForm({
+      bankName: paymentDetails?.bankName || "",
       accountHolderName: paymentDetails?.accountHolderName || "",
       accountNumber: paymentDetails?.accountNumber || "",
       ifscCode: paymentDetails?.ifscCode || "",
@@ -135,6 +140,13 @@ export default function SettingsPaymentDetailsCard({ paymentDetails: initialPaym
   return (
     <div className={styles.card}>
       <h3>Payment Details</h3>
+      {hasSavedDetails && (paymentDetails?.accountNumber || paymentDetails?.upiId) && (
+        <p className={styles.hint} style={{ color: paymentDetails?.verified ? "#15803d" : "#a16207", fontWeight: 600 }}>
+          {paymentDetails?.verified
+            ? "Verified by ScratchX: your commission payouts go here."
+            : "Waiting for ScratchX to verify these. Payouts start once they are verified; changing them later needs a new check."}
+        </p>
+      )}
 
       {success && (
         <div className={styles.successMessage}>
@@ -151,6 +163,12 @@ export default function SettingsPaymentDetailsCard({ paymentDetails: initialPaym
 
       {!isEditing && hasSavedDetails && (
         <div className={styles.viewMode}>
+          {paymentDetails?.bankName && (
+            <div className={styles.infoItem}>
+              <span className={styles.label}>Bank</span>
+              <span className={styles.value}>{paymentDetails.bankName}</span>
+            </div>
+          )}
           {paymentDetails?.accountHolderName && (
             <div className={styles.infoItem}>
               <span className={styles.label}>Account Holder</span>
@@ -190,8 +208,13 @@ export default function SettingsPaymentDetailsCard({ paymentDetails: initialPaym
       {isEditing && (
         <div className={styles.editMode}>
           <p className={styles.hint}>
-            The QR code is required; the rest are optional — fill in any that apply. These will be shown to the retailers and wholesalers you manage so they can pay you directly.
+            {forPayoutsOnly
+              ? "Where ScratchX pays your commission: a bank account or a UPI ID. ScratchX checks them before the first payout, and again after any change."
+              : "The QR code is required; the rest are optional — fill in any that apply. These will be shown to the retailers and wholesalers you manage so they can pay you directly. ScratchX also pays your commission into the bank account or UPI ID after checking them; changing them needs a new check."}
           </p>
+
+          <label>Bank Name</label>
+          <input placeholder="E.g. HDFC Bank" name="bankName" value={form.bankName} onChange={handleChange} className={styles.input} />
 
           <label>Account Holder Name</label>
           <input
@@ -235,7 +258,7 @@ export default function SettingsPaymentDetailsCard({ paymentDetails: initialPaym
             className={styles.input}
           />
 
-          <label>QR Code <span className={styles.required}>*</span></label>
+          <label>QR Code {forPayoutsOnly ? "(optional)" : <span className={styles.required}>*</span>}</label>
           {qrCodeImage ? (
             <div className={styles.qrEditPreview}>
               <img src={qrCodeImage} alt="Payment QR code" className={styles.qrPreview} />

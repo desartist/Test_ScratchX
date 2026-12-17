@@ -36,6 +36,27 @@ function requesterName(r) {
 }
 
 const STATUS_TABS = ['all', 'Open', 'In Progress', 'Waiting', 'Resolved', 'Closed'];
+const ROLE_LABELS = { Merchant: 'Retailer', Distributor: 'Distributor', Sales_Executive: 'Sales Executive', Super_Distributor: 'Super Distributor' };
+// Network tickets (P1 step 6): with the Super Distributor, escalated to ScratchX, or waiting on a priority decision.
+const NETWORK_FILTERS = {
+  all: {},
+  network: { level: 'network' },
+  escalated: { escalated: 'true' },
+  priority: { priorityRequest: 'pending' },
+};
+
+function NetworkTags({ t }) {
+  const tag = (text, color) => (
+    <span style={{ display: 'inline-block', marginRight: 6, marginTop: 4, padding: '1px 8px', borderRadius: 999, fontSize: 11, fontWeight: 600, background: `${color}1a`, color }}>{text}</span>
+  );
+  return (
+    <>
+      {t.level === 'network' && tag('With Super Distributor', '#4338ca')}
+      {t.escalatedAt && tag(`Escalated · ${t.escalationType || 'network'}`, '#b91c1c')}
+      {t.priorityChangeRequested?.status === 'pending' && tag(`Priority request: ${t.priorityChangeRequested.to}`, '#a16207')}
+    </>
+  );
+}
 const CATEGORIES = ['Payment', 'QR', 'Campaign', 'Scratch', 'Subscription', 'Account', 'Technical', 'Other'];
 const PRIORITIES = ['Critical', 'High', 'Medium', 'Low'];
 
@@ -163,8 +184,26 @@ function TicketDetailModal({ ticketId, onClose }) {
                 <span className={styles.badge}>{ticket.category}</span>
               </div>
               <p className={styles.ticketRequester}>
-                {requesterName(ticket.requesterId)} ({ticket.requesterId?.email}) · Raised {formatDateTime(ticket.createdAt)}
+                {requesterName(ticket.requesterId)} ({ticket.requesterId?.email}) · {ROLE_LABELS[ticket.requesterRole] || ticket.requesterRole} · Raised {formatDateTime(ticket.createdAt)}
               </p>
+              <NetworkTags t={ticket} />
+              {ticket.escalatedAt && (
+                <p className={styles.ticketRequester}>
+                  Escalated by the Super Distributor {formatDateTime(ticket.escalatedAt)} as a {ticket.escalationType} issue. Their notes are in the thread below.
+                </p>
+              )}
+              {ticket.priorityChangeRequested?.status === 'pending' && (
+                <div style={{ margin: '12px 0', padding: 12, borderRadius: 8, background: '#fef9c3', fontSize: 13 }}>
+                  <strong>The Super Distributor asks to change the priority to {ticket.priorityChangeRequested.to}.</strong>
+                  <div style={{ margin: '4px 0 8px' }}>{ticket.priorityChangeRequested.reason}</div>
+                  <button className={styles.smallButton} disabled={updateMutation.isPending} onClick={() => updateMutation.mutate({ id: ticketId, action: 'priority_decision', accept: true })}>
+                    Accept
+                  </button>{' '}
+                  <button className={`${styles.smallButton} ${styles.smallButtonDanger}`} disabled={updateMutation.isPending} onClick={() => updateMutation.mutate({ id: ticketId, action: 'priority_decision', accept: false })}>
+                    Decline
+                  </button>
+                </div>
+              )}
               <p className={styles.ticketDescription}>{ticket.description}</p>
 
               <div className={styles.ticketActionsRow}>
@@ -226,6 +265,7 @@ function TicketDetailModal({ ticketId, onClose }) {
 
 export default function AdminSupportPage() {
   const [statusFilter, setStatusFilter] = useState('all');
+  const [networkFilter, setNetworkFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [showNewModal, setShowNewModal] = useState(false);
   const [selectedTicketId, setSelectedTicketId] = useState(null);
@@ -233,6 +273,7 @@ export default function AdminSupportPage() {
 
   const { data, isPending: loading, error: queryError, refetch } = useAdminSupportTicketsQuery({
     status: statusFilter !== 'all' ? statusFilter : undefined,
+    ...NETWORK_FILTERS[networkFilter],
     page,
     limit,
   });
@@ -277,6 +318,12 @@ export default function AdminSupportPage() {
               </button>
             ))}
           </div>
+          <select className={styles.smallSelect} aria-label="Network tickets" value={networkFilter} onChange={(e) => { setNetworkFilter(e.target.value); setPage(1); }}>
+            <option value="all">All tickets</option>
+            <option value="network">With a Super Distributor</option>
+            <option value="escalated">Escalated by a Super Distributor{metrics.escalatedOpen ? ` (${metrics.escalatedOpen} open)` : ''}</option>
+            <option value="priority">Priority requests{metrics.pendingPriorityRequests ? ` (${metrics.pendingPriorityRequests})` : ''}</option>
+          </select>
         </div>
 
         {loading ? (
@@ -313,7 +360,8 @@ export default function AdminSupportPage() {
                     <tr key={t._id} onClick={() => setSelectedTicketId(t._id)}>
                       <td>
                         <p className={styles.ticketSubject}>{t.subject}</p>
-                        <p className={styles.ticketRequester}>{requesterName(t.requesterId)}</p>
+                        <p className={styles.ticketRequester}>{requesterName(t.requesterId)}{t.requesterRole && t.requesterRole !== 'Merchant' ? ` · ${ROLE_LABELS[t.requesterRole] || t.requesterRole}` : ''}</p>
+                        <NetworkTags t={t} />
                       </td>
                       <td>{t.category}</td>
                       <td><span className={`${styles.badge} ${styles[`priority-${t.priority}`]}`}>{t.priority}</span></td>

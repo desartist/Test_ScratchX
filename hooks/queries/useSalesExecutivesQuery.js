@@ -14,14 +14,14 @@ export async function fetchSalesExecutives() {
   return json; // { executives, count }
 }
 
-export function useSalesExecutivesQuery() {
+export function useSalesExecutivesQuery({ enabled = true } = {}) {
   const { account } = useAuthContext();
   const accountId = account?.id || account?._id;
 
   return useQuery({
     queryKey: salesExecutivesQueryKey(accountId),
     queryFn: fetchSalesExecutives,
-    enabled: !!accountId,
+    enabled: !!accountId && enabled,
   });
 }
 

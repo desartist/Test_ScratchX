@@ -96,6 +96,17 @@ const subscriptionSchema = new mongoose.Schema(
       lastResetAt: { type: Date, default: null },
     },
 
+    // Plan renewal reminders sent to the retailer (lib/services/network/renewalService.js):
+    // one per window (30, 15, 7 days before validUntil), plus any sent by hand.
+    renewalReminders: [
+      {
+        _id: false,
+        window: { type: String, enum: ["30", "15", "7", "manual"], required: true },
+        sentAt: { type: Date, default: Date.now },
+        sentBy: { type: mongoose.Schema.Types.ObjectId, ref: "Account", default: null },
+      },
+    ],
+
     // Payment gateway recurring subscription handle
     gatewaySubscriptionId: { type: String, default: null },
     paymentGateway: {

@@ -45,7 +45,7 @@ export async function GET(request) {
     //   return NextResponse.redirect('/auth/login?error=unauthorized_domain');
     // }
 
-    // Find or create account
+    // Find the account linked to this Google id
     let account = await Account.findOne({ googleId: userInfo.id });
 
     if (!account) {
@@ -55,23 +55,11 @@ export async function GET(request) {
         return NextResponse.redirect('/auth/login?error=email_already_registered');
       }
 
-      // Create new account via Google
-      account = new Account({
-        email: userInfo.email,
-        firstName: userInfo.given_name || '',
-        lastName: userInfo.family_name || '',
-        googleId: userInfo.id,
-        isEmailVerified: userInfo.verified_email,
-        emailVerifiedAt: userInfo.verified_email ? new Date() : null,
-        role: 'Super_Admin', // Google OAuth defaults to Super_Admin
-        source: 'Google_OAuth',
-        status: 'active', // Google users are auto-verified
-      });
-
-      // Generate placeholder phone (required field)
-      account.phone = `google_${userInfo.id.substring(0, 10)}`;
-
-      await account.save();
+      // Google sign-in only logs in an account that already exists and is
+      // linked to this Google id. It used to create a new account here as
+      // Super_Admin, so anyone with a Google account who opened
+      // /api/auth/google became a platform admin.
+      return NextResponse.redirect(new URL('/auth/login?error=no_account', request.url));
     } else {
       // Update last login
       account.lastLoginAt = new Date();

@@ -12,6 +12,7 @@ import { requireAuth } from '@/lib/auth';
 import { purchaseService, commissionService } from '@/lib/services/distributor';
 import razorpay from '@/lib/razorpay';
 import mockPaymentService from '@/lib/mockPaymentService';
+import { auditNetworkWrite } from '@/lib/services/network/networkAudit';
 
 // Unit MRP (with 18% GST) — must match the CORE/SMART prices returned by
 // GET /api/subscription/plans (price.withGST).
@@ -98,6 +99,7 @@ export async function POST(request) {
 
     order.paymentGatewayReference = gatewayOrder.id;
     await order.save();
+    await auditNetworkWrite({ account, module: 'Payments', action: 'Started licence purchase', request, targetType: 'DistributorOrder', targetId: order._id, targetLabel: order.orderNumber, after: { grandTotal: pricing.grandTotal } });
 
     return NextResponse.json(
       {

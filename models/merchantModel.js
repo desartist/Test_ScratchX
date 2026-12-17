@@ -51,8 +51,8 @@ merchantSchema.pre('validate', function() {
   }
 });
 
-// Index for email-based lookups
-merchantSchema.index({ email: 1 });
+// email-based lookups use the unique index from `unique: true` on the field (declaring a
+// second, non-unique { email: 1 } index made db:sync-indexes fail).
 
 export default mongoose.models.Merchant ||
   mongoose.model("Merchant", merchantSchema);

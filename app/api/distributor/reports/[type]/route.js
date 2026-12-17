@@ -1,3 +1,4 @@
+import { earningsCsv, tasksCsv } from "@/lib/services/network/networkReports";
 import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import { toCsv, csvResponse } from "@/lib/csv";
@@ -104,6 +105,9 @@ const REPORTS = {
   leads: { build: buildLeadsReport, filename: "my-leads-report" },
   payments: { build: buildPaymentsReport, filename: "my-payments-report" },
   campaigns: { build: buildCampaignsReport, filename: "my-campaigns-report" },
+  // P1 step 14: own commission lines (every month) and the team's tasks.
+  earnings: { build: (id) => earningsCsv(id), filename: "my-earnings-report" },
+  tasks: { build: (id) => tasksCsv({ distributorId: id }), filename: "my-team-tasks-report" },
 };
 
 // GET /api/distributor/reports/[type] — CSV export scoped to this

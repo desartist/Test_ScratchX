@@ -338,6 +338,19 @@
   letter-spacing: 0.5px;
 }
 
+/* The Sales Executive picker inside its info tile. */
+.ownerSelect {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #010f44;
+  background: #fff;
+}
+
 .infoValue {
   margin: 0;
   font-size: 14px;

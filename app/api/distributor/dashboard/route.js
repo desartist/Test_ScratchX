@@ -10,6 +10,7 @@ import Commission from '@/models/commissionModel';
 import Subscription from '@/models/subscriptionModel';
 import Lead from '@/models/leadModel';
 import { inventoryService } from '@/lib/services/distributor';
+import { WON_LEAD_STATUSES, CLOSED_LEAD_STATUSES, currentLeadStatus } from '@/lib/leadStages';
 
 // Unit MRP (with 18% GST) — must match /api/subscription/plans (price.withGST)
 // and app/api/distributor/plans/create-order/route.js.
@@ -76,15 +77,23 @@ export async function GET() {
 
     // Lead pipeline snapshot for this distributor's own network — see
     // models/leadModel.js. Grouped in one aggregate rather than N counts.
-    const leadStatusRows = await Lead.aggregate([
-      { $match: { distributorId: account._id } },
-      { $group: { _id: '$status', count: { $sum: 1 } } },
+    const [leadStatusRows, followUpsPending] = await Promise.all([
+      Lead.aggregate([
+        { $match: { distributorId: account._id } },
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+      ]),
+      // Open leads with a follow-up date set.
+      Lead.countDocuments({ distributorId: account._id, status: { $nin: CLOSED_LEAD_STATUSES }, nextFollowUpDate: { $ne: null } }),
     ]);
-    const leadCountsByStatus = Object.fromEntries(leadStatusRows.map((r) => [r._id, r.count]));
+    // Leads not migrated yet still carry old stage names; count them under the new stage.
+    const leadCountsByStatus = {};
+    for (const r of leadStatusRows) {
+      const stage = currentLeadStatus(r._id);
+      leadCountsByStatus[stage] = (leadCountsByStatus[stage] || 0) + r.count;
+    }
     const totalLeads = leadStatusRows.reduce((sum, r) => sum + r.count, 0);
-    const demosScheduled = leadCountsByStatus['Demo Scheduled'] || 0;
-    const followUpsPending = leadCountsByStatus['Follow-up Pending'] || 0;
-    const leadsConverted = leadCountsByStatus['Converted'] || 0;
+    const demosScheduled = leadCountsByStatus['Meeting Scheduled'] || 0;
+    const leadsConverted = WON_LEAD_STATUSES.reduce((n, st) => n + (leadCountsByStatus[st] || 0), 0);
 
     const commission = { earned: 0, approved: 0, paid: 0, pending: 0, pendingAmount: 0 };
     for (const row of commissionAgg) {

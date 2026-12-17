@@ -2,6 +2,9 @@ import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import Account from "@/models/accountModel";
 import Lead from "@/models/leadModel";
+import { auditNetworkWrite } from "@/lib/services/network/networkAudit";
+import { activateIfLive } from "@/lib/services/network/leadLifecycle";
+import { syncLeadFollowUp } from "@/lib/services/network/taskService";
 
 // POST /api/distributor/leads/[id]/convert
 //
@@ -53,6 +56,11 @@ export async function POST(request, { params }) {
     actorName: account.name,
   });
   await lead.save();
+  // Converting is the last activity on a lead: its open follow-up is completed.
+  await syncLeadFollowUp(lead, { actor: account, activity: true });
+  // A retailer that already runs a campaign skips straight to Activated.
+  if (await activateIfLive(retailer._id)) lead.status = "Activated";
 
+  await auditNetworkWrite({ account, module: 'Leads', action: 'Converted lead to retailer', request, targetType: 'Lead', targetId: lead._id, targetLabel: lead.businessName, after: { convertedRetailerId: lead.convertedRetailerId } });
   return Response.json({ success: true, lead }, { status: 200 });
 }

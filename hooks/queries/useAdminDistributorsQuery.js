@@ -79,12 +79,12 @@ export function useUpdateDistributorStatusMutation() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({ id, status }) => {
+    mutationFn: async ({ id, status, reason }) => {
       const res = await fetch("/api/admin/distributors", {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, status }),
+        body: JSON.stringify({ id, status, reason }),
       });
       const json = await res.json();
       if (!json.success) {

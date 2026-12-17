@@ -1,3 +1,4 @@
+import { checkTerritory } from "@/lib/services/network/territoryTools";
 import { connectDB } from "@/lib/connectDB";
 import { getLoginToken } from "@/lib/auth";
 import Account from "@/models/accountModel";
@@ -92,6 +93,12 @@ export async function PUT(req) {
     },
     { new: true, runValidators: true }
   );
+
+  // A retailer whose pincode sits in another distributor's territory raises a compliance flag
+  // for its distributor (P1 step 11). The retailer isn't told: territories are internal.
+  if (account.role === "Merchant" && account.parentId && pincode) {
+    await checkTerritory({ pincode: pincode.trim(), distributorId: account.parentId, subject: { type: "Account", id: account._id, label: businessName.trim() } });
+  }
 
   // Log action
   const ip = req.headers.get("x-forwarded-for") || "unknown";

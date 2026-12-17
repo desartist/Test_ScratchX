@@ -37,7 +37,7 @@ const OTPSchema = new mongoose.Schema(
     expiresAt: {
       type: Date,
       default: () => new Date(Date.now() + 10 * 60 * 1000),
-      index: true,
+      // Indexed by the TTL index below (see scripts/migrations/fixTtlIndexes.js).
     },
 
     // Context

@@ -66,7 +66,8 @@ export function useCreateLeadMutation() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to create lead");
-      return json.lead;
+      // A pincode in another distributor's territory is saved with a warning (P1 step 10).
+      return json.territoryWarning ? { ...json.lead, territoryWarning: json.territoryWarning } : json.lead;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["leads", accountId] });
@@ -89,7 +90,7 @@ export function useUpdateLeadMutation() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to update lead");
-      return json.lead;
+      return json.territoryWarning ? { ...json.lead, territoryWarning: json.territoryWarning } : json.lead;
     },
     onSuccess: (lead) => {
       queryClient.invalidateQueries({ queryKey: ["leads", accountId] });

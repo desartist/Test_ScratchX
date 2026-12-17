@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { useDistributorMerchantsQuery } from '@/hooks/queries/useDistributorMerchantsQuery';
 import { useAuthContext } from '@/components/auth/AuthContext';
+import { useSalesExecutivesQuery } from '@/hooks/queries/useSalesExecutivesQuery';
+import { SALES_EXECUTIVE_ENABLED } from '@/lib/featureFlags';
 import LoadingState from '@/components/common/LoadingState';
 import AddBusinessModal from '@/components/distributor/AddBusinessModal';
 import WhatsAppButton from '@/components/whatsapp/WhatsAppButton';
@@ -91,6 +93,10 @@ function getDaysLeftDisplay(merchant) {
 export default function RetailersPage() {
   const { account } = useAuthContext();
   const isSuperAdmin = account?.role === 'Super_Admin';
+  // Retailer ownership column: the Distributor sees which Sales Executive owns each retailer.
+  const showOwner = SALES_EXECUTIVE_ENABLED && account?.role === 'Distributor';
+  const { data: executivesData } = useSalesExecutivesQuery({ enabled: showOwner });
+  const executiveName = new Map((executivesData?.executives || []).map((e) => [String(e._id), e.name]));
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -172,6 +178,7 @@ export default function RetailersPage() {
                   <th>Business Name</th>
                   <th>B. Model</th>
                   <th>Owner</th>
+                  {showOwner && <th>Sales Executive</th>}
                   <th>City</th>
                   {isSuperAdmin && <th>Distributor</th>}
                   <th>Plan</th>
@@ -188,7 +195,7 @@ export default function RetailersPage() {
               <tbody>
                 {merchants.length === 0 ? (
                   <tr>
-                    <td colSpan={isSuperAdmin ? 12 : 8} className={styles.emptyState}>
+                    <td colSpan={(isSuperAdmin ? 12 : 8) + (showOwner ? 1 : 0)} className={styles.emptyState}>
                       <AlertCircle size={32} />
                       <p>No businesses found</p>
                       <button className={styles.createLink} onClick={() => setShowModal(true)}>
@@ -223,6 +230,7 @@ export default function RetailersPage() {
                         </span>
                       </td>
                       <td>{merchant.name || '—'}</td>
+                      {showOwner && <td>{executiveName.get(String(merchant.assignedSalesExecutiveId)) || '—'}</td>}
                       <td>{merchant.profile?.storeLocation || merchant.profile?.storeAddress || '—'}</td>
                       {isSuperAdmin && <td>{merchant.distributorName || '—'}</td>}
                       <td>

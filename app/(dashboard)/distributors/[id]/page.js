@@ -21,6 +21,7 @@ import {
 import LoadingState from '@/components/common/LoadingState';
 import StatCard from '@/components/dashboard/shared/StatCard';
 import styles from './distributorDetail.module.css';
+import ReasonField from '@/components/network/ReasonField';
 
 function getInitials(name) {
   return (
@@ -42,6 +43,7 @@ export default function DistributorDetailPage() {
   const distributorId = params.id;
 
   const [statusConfirmOpen, setStatusConfirmOpen] = useState(false);
+  const [statusReason, setStatusReason] = useState('');
   const statusMutation = useUpdateDistributorStatusMutation();
 
   const {
@@ -88,8 +90,8 @@ export default function DistributorDetailPage() {
   const handleConfirmStatusChange = () => {
     const nextStatus = distributor.status === 'suspended' ? 'active' : 'suspended';
     statusMutation.mutate(
-      { id: distributor._id, status: nextStatus },
-      { onSettled: () => setStatusConfirmOpen(false) },
+      { id: distributor._id, status: nextStatus, reason: statusReason.trim() },
+      { onSettled: () => { setStatusConfirmOpen(false); setStatusReason(''); } },
     );
   };
 
@@ -267,6 +269,7 @@ export default function DistributorDetailPage() {
                 </>
               )}
             </p>
+            <ReasonField id="distributor-status-reason" value={statusReason} onChange={setStatusReason} autoFocus />
             <div className={styles.confirmFooter}>
               <button className={styles.confirmCancelBtn} onClick={() => setStatusConfirmOpen(false)}>
                 Cancel
@@ -274,7 +277,7 @@ export default function DistributorDetailPage() {
               <button
                 className={`${styles.confirmActionBtn} ${distributor.status === 'suspended' ? styles.confirmActivateBtn : styles.confirmSuspendBtn}`}
                 onClick={handleConfirmStatusChange}
-                disabled={statusMutation.isPending}
+                disabled={statusMutation.isPending || !statusReason.trim()}
               >
                 {statusMutation.isPending
                   ? 'Please wait...'

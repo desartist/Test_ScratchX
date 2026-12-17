@@ -10,6 +10,7 @@ import { createSession, enforceDeviceLimit } from '@/lib/services/sessionManagem
 import { getLocationFromIP } from '@/lib/services/geolocationService';
 import { cookies } from 'next/headers';
 import { authCookieOptions } from '@/lib/authCookieOptions';
+import { notificationOwnerType } from '@/lib/ownerType';
 
 export async function POST(req) {
   try {
@@ -152,7 +153,7 @@ export async function POST(req) {
       const Notification = (await import('@/models/notificationModel')).default;
       await Notification.create({
         ownerId: account._id,
-        ownerType: account.role?.toLowerCase().includes('distributor') ? 'distributor' : 'merchant',
+        ownerType: notificationOwnerType(account.role),
         type: 'system_alert',
         title: '👋 New login detected',
         message: `You signed in on ${new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}.`,

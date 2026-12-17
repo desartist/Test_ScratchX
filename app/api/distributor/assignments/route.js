@@ -8,6 +8,7 @@ import { connectDB } from '@/lib/connectDB';
 import { requireAuth } from '@/lib/auth';
 import { assignmentService, notificationService } from '@/lib/services/distributor';
 import Distributor from '@/models/distributorModel';
+import { auditNetworkWrite } from '@/lib/services/network/networkAudit';
 
 export async function POST(request) {
   try {
@@ -67,6 +68,8 @@ export async function POST(request) {
         },
         account._id
       );
+
+    await auditNetworkWrite({ account, module: 'Subscriptions', action: `Assigned ${planType} plan`, request, targetType: 'Account', targetId: retailerId, targetLabel: String(retailerId), after: { planType, subscriptionId: subscription?._id } });
 
     // Send notifications
     await notificationService.notifyPlanAssigned(

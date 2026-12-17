@@ -28,7 +28,7 @@ const subscriptionUsageSchema = new mongoose.Schema(
       startDate: {
         type: Date,
         required: true,
-        index: true,
+        // indexed by subscriptionUsageSchema.index({ "billingPeriod.startDate": 1 }) below
       },
       endDate: {
         type: Date,

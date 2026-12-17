@@ -305,7 +305,7 @@ export default function MarketplacePage() {
               <Link href="/distributor-overview" className={styles.primaryButton}>
                 Back to Dashboard
               </Link>
-              <Link href="/distributor/retailers" className={styles.secondaryButton}>
+              <Link href="/retailers" className={styles.secondaryButton}>
                 Assign Plans
               </Link>
             </div>

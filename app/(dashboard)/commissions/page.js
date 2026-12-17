@@ -14,7 +14,23 @@ import {
 import { useDistributorCommissionsQuery } from '@/hooks/queries/useDistributorCommissionsQuery';
 import StatCard from '@/components/dashboard/shared/StatCard';
 import LoadingState from '@/components/common/LoadingState';
+import NewRequestModal from '@/components/approvals/NewRequestModal';
+import PayoutHistory from '@/components/network/PayoutHistory';
 import styles from './commissions.module.css';
+
+const KIND_LABELS = { reversal: 'Reversal (refund)', adjustment: 'Adjustment' };
+
+// The last 12 IST months, newest first, for the statement picker.
+function recentMonths() {
+  const out = [];
+  const now = new Date(Date.now() + 330 * 60 * 1000);
+  for (let i = 0; i < 12; i += 1) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    out.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
+  }
+  return out;
+}
+const monthName = (key) => new Date(`${key}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export default function CommissionsPage() {
   const [page, setPage] = useState(1);
@@ -22,6 +38,9 @@ export default function CommissionsPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [activeTab, setActiveTab] = useState('list');
+  const months = recentMonths();
+  const [statementMonth, setStatementMonth] = useState(months[0]);
+  const [disputeFor, setDisputeFor] = useState(null);
 
   const { data, isPending: loading, error: queryError, refetch } = useDistributorCommissionsQuery({
     page,
@@ -41,10 +60,6 @@ export default function CommissionsPage() {
     commissionRate: 0,
   };
   const error = queryError ? queryError.message : null;
-
-  const handleExport = () => {
-    alert('Commission export would generate CSV file');
-  };
 
 
   if (error) {
@@ -75,10 +90,21 @@ export default function CommissionsPage() {
             <h1>Commissions & Analytics</h1>
             <p>Track and manage your commission earnings</p>
           </div>
-          <button onClick={handleExport} className={styles.primaryButton}>
-            <Download size={20} />
-            Export
-          </button>
+          {/* Monthly statement (P1 step 7): CSV download or a printable page. */}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <select aria-label="Statement month" value={statementMonth} onChange={(e) => setStatementMonth(e.target.value)} className={styles.filterSelect}>
+              {months.map((m) => (
+                <option key={m} value={m}>{monthName(m)}</option>
+              ))}
+            </select>
+            <a href={`/api/earnings/statement?month=${statementMonth}&format=csv`} className={styles.primaryButton}>
+              <Download size={20} />
+              Download CSV
+            </a>
+            <a href={`/earnings-statement?month=${statementMonth}`} target="_blank" rel="noreferrer" className={styles.primaryButton}>
+              Print statement
+            </a>
+          </div>
         </div>
 
         {/* Commission Rate */}
@@ -194,12 +220,13 @@ export default function CommissionsPage() {
                     <th>Earned Date</th>
                     <th>Status</th>
                     <th>Payout Date</th>
+                    <th aria-label="Dispute" />
                   </tr>
                 </thead>
                 <tbody>
                   {commissions.length === 0 ? (
                     <tr>
-                      <td colSpan="6" className={styles.emptyState}>
+                      <td colSpan="7" className={styles.emptyState}>
                         <AlertCircle size={32} />
                         <p>No commissions found</p>
                       </td>
@@ -210,6 +237,11 @@ export default function CommissionsPage() {
                         <td>
                           <div className={styles.merchantInfo}>
                             <span className={styles.merchantName}>{comm.merchantName}</span>
+                            {KIND_LABELS[comm.kind] && (
+                              <span className={styles.merchantEmail} style={{ fontWeight: 600 }}>
+                                {KIND_LABELS[comm.kind]}{comm.notes ? ` · ${comm.notes}` : ''}
+                              </span>
+                            )}
                             {comm.merchantEmail && (
                               <span className={styles.merchantEmail}>{comm.merchantEmail}</span>
                             )}
@@ -242,6 +274,13 @@ export default function CommissionsPage() {
                               })
                             : '—'}
                         </td>
+                        <td>
+                          {(comm.kind || 'direct') === 'direct' && (
+                            <button type="button" onClick={() => setDisputeFor(comm)} style={{ background: 'none', border: 0, color: '#4338ca', fontWeight: 600, cursor: 'pointer' }}>
+                              Dispute
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     ))
                   )}
@@ -270,6 +309,16 @@ export default function CommissionsPage() {
               </div>
             )}
           </>
+        )}
+
+        {disputeFor && (
+          <NewRequestModal
+            onClose={() => setDisputeFor(null)}
+            onCreated={() => setDisputeFor(null)}
+            types={['COMMISSION_ADJUSTMENT']}
+            initial={{ type: 'COMMISSION_ADJUSTMENT', payload: { commissionId: String(disputeFor.id) } }}
+            locked={{ commissionId: `${disputeFor.merchantName} · ₹${(disputeFor.amount || 0).toLocaleString('en-IN')} (${disputeFor.period || ''})` }}
+          />
         )}
 
         {activeTab === 'analytics' && (
@@ -302,15 +351,8 @@ export default function CommissionsPage() {
         {activeTab === 'payouts' && (
           <div className={styles.payoutsSection}>
             <div className={styles.payoutCard}>
-              <h3>Recent Payouts</h3>
-              {summary.paidCount > 0 ? (
-                <p className={styles.placeholderText}>
-                  {summary.paidCount} payout{summary.paidCount === 1 ? '' : 's'} totaling ₹
-                  {(summary.totalPaid || 0).toLocaleString('en-IN')}. Detailed payout history coming soon.
-                </p>
-              ) : (
-                <p className={styles.placeholderText}>No payout history available</p>
-              )}
+              <h3>Payouts</h3>
+              <PayoutHistory />
             </div>
           </div>
         )}

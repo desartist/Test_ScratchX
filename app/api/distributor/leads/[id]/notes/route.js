@@ -1,6 +1,8 @@
 import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import Lead from "@/models/leadModel";
+import { auditNetworkWrite } from "@/lib/services/network/networkAudit";
+import { syncLeadFollowUp } from "@/lib/services/network/taskService";
 
 // POST /api/distributor/leads/[id]/notes — add a follow-up note
 export async function POST(request, { params }) {
@@ -34,6 +36,9 @@ export async function POST(request, { params }) {
     actorName: account.name,
   });
   await lead.save();
+  // A note is logged activity: it completes the lead's open follow-up.
+  await syncLeadFollowUp(lead, { actor: account, activity: true });
 
+  await auditNetworkWrite({ account, module: 'Leads', action: 'Added a note to lead', request, targetType: 'Lead', targetId: lead._id, targetLabel: lead.businessName });
   return Response.json({ success: true, lead }, { status: 200 });
 }

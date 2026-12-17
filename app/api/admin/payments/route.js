@@ -1,3 +1,4 @@
+import { recordPlanPaymentCommissions, reversePaymentCommissions } from "@/lib/services/network/commissionLedger";
 import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import Payment from "@/models/paymentModel";
@@ -76,6 +77,17 @@ export async function PATCH(request) {
     .populate("merchantId", "name email profile.storeName")
     .populate("distributorId", "name email profile.companyName");
 
+  // Commission follows the payment: a payment that becomes successful earns it; one that
+  // stops being successful (refund, reject) gets its lines reversed. Never blocks the change.
+  try {
+    if (nextStatus === "success" && previous.status !== "success") await recordPlanPaymentCommissions(payment._id);
+    if (previous.status === "success" && nextStatus !== "success") {
+      await reversePaymentCommissions(payment._id, { reason: action === "refund" ? "Payment refunded" : "Payment rejected" });
+    }
+  } catch (commissionError) {
+    console.error("[Admin Payments] Commission update failed:", commissionError);
+  }
+
   await logAdminAction({
     account,
     module: "Payments",
@@ -123,6 +135,12 @@ export async function POST(request) {
     status: "success",
     description: description || "Manual payment recorded by admin",
   });
+
+  try {
+    await recordPlanPaymentCommissions(payment._id); // earns commission only if it is a retailer plan payment
+  } catch (commissionError) {
+    console.error("[Admin Payments] Commission not recorded:", commissionError);
+  }
 
   await logAdminAction({
     account,

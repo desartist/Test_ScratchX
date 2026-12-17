@@ -3,6 +3,9 @@ import { requireAuth } from "@/lib/auth";
 import Account from "@/models/accountModel";
 import Lead from "@/models/leadModel";
 import passwordService from "@/lib/passwordService";
+import { childNetworkFields } from "@/lib/services/network/hierarchyService";
+import { auditNetworkWrite } from "@/lib/services/network/networkAudit";
+import { MEETING_LEAD_STATUSES, WON_LEAD_STATUSES, CLOSED_LEAD_STATUSES } from "@/lib/leadStages";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -42,16 +45,23 @@ export async function GET() {
               $sum: { $cond: [{ $eq: ["$status", "New Lead"] }, 0, 1] },
             },
             demosScheduled: {
-              $sum: { $cond: [{ $in: ["$status", ["Demo Scheduled", "Demo Done"]] }, 1, 0] },
+              $sum: { $cond: [{ $in: ["$status", [...MEETING_LEAD_STATUSES, "Demo Scheduled", "Demo Done"]] }, 1, 0] },
             },
             demosCompleted: {
-              $sum: { $cond: [{ $eq: ["$status", "Demo Done"] }, 1, 0] },
+              $sum: { $cond: [{ $in: ["$status", ["Demo Completed", "Demo Done"]] }, 1, 0] },
             },
             converted: {
-              $sum: { $cond: [{ $eq: ["$status", "Converted"] }, 1, 0] },
+              $sum: { $cond: [{ $in: ["$status", WON_LEAD_STATUSES] }, 1, 0] },
             },
             pendingFollowUps: {
-              $sum: { $cond: [{ $eq: ["$status", "Follow-up Pending"] }, 1, 0] },
+              // Open leads with a follow-up date (old "Follow-up Pending" too, until migrated).
+              $sum: {
+                $cond: [
+                  { $or: [{ $eq: ["$status", "Follow-up Pending"] }, { $and: [{ $gt: ["$nextFollowUpDate", null] }, { $not: [{ $in: ["$status", CLOSED_LEAD_STATUSES] }] }] }] },
+                  1,
+                  0,
+                ],
+              },
             },
           },
         },
@@ -135,11 +145,14 @@ export async function POST(request) {
     password: hashedPassword,
     role: "Sales_Executive",
     parentId: account._id,
+    // Joins the Distributor's Super Distributor network, if it has one.
+    ...(await childNetworkFields(account._id)),
     createdBy: account._id,
     status: "active",
     profile: { territory: territory || null },
   });
 
+  await auditNetworkWrite({ account, module: 'Team', action: 'Added Sales Executive', request, targetType: 'Account', targetId: executive._id, targetLabel: executive.name });
   return Response.json(
     {
       success: true,

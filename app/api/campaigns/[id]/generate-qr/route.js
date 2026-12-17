@@ -3,6 +3,7 @@ import Campaign from '@/models/campaignModel';
 import Range from '@/models/rangeModel';
 import qrcode from 'qrcode';
 import { requireAuth } from '@/lib/auth';
+import { markRetailerActivated } from '@/lib/services/network/leadLifecycle';
 
 export async function POST(request, { params }) {
   try {
@@ -121,6 +122,8 @@ export async function POST(request, { params }) {
     campaign.qrCodeUrl = qrCodeDataUrl;
     campaign.qrGeneratedAt = new Date();
     await campaign.save();
+    // The retailer's lead (if any) moves Converted → Activated.
+    await markRetailerActivated(campaign.merchantId);
 
     return Response.json({
       success: true,

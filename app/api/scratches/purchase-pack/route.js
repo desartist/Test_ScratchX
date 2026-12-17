@@ -11,6 +11,8 @@ import Subscription from "@/models/subscriptionModel";
 import ScratchPackOrder from "@/models/scratchPackOrderModel";
 import scratchEntitlementService from "@/lib/scratchEntitlementService";
 import notificationService from "@/lib/services/notificationService";
+import { billingOwnerType } from "@/lib/ownerType";
+import { refuseSupervisor } from '@/lib/network/http';
 
 // Scratch pack pricing
 const SCRATCH_PACK_PRICING = {
@@ -25,6 +27,8 @@ export async function POST(request) {
   await connectDB();
   const { account, error: authError } = await requireAuth();
   if (authError) return authError;
+  const supervisorRefused = refuseSupervisor(account);
+  if (supervisorRefused) return supervisorRefused;
 
   try {
     const body = await request.json();
@@ -38,7 +42,7 @@ export async function POST(request) {
     }
 
     const ownerId = account._id;
-    const ownerType = account.role?.toLowerCase().includes("distributor") ? "distributor" : "merchant";
+    const ownerType = billingOwnerType(account.role);
 
     // Get active subscription
     const subscription = await Subscription.findOne({

@@ -17,7 +17,7 @@ export async function GET(req) {
     return Response.json({ success: true, paymentDetails: null });
   }
 
-  const distributor = await Account.findById(account.parentId).select("role paymentDetails name");
+  const distributor = await Account.findById(account.parentId).select("role paymentDetails name").lean();
   if (!distributor || distributor.role !== "Distributor") {
     return Response.json({ success: true, paymentDetails: null });
   }
@@ -25,6 +25,9 @@ export async function GET(req) {
   return Response.json({
     success: true,
     distributorName: distributor.name || null,
-    paymentDetails: distributor.paymentDetails || null,
+    // Only what a retailer needs to pay their distributor (not ScratchX's payout verification).
+    paymentDetails: distributor.paymentDetails
+      ? (({ accountHolderName, accountNumber, ifscCode, bankName, upiId, qrCodeImage }) => ({ accountHolderName, accountNumber, ifscCode, bankName, upiId, qrCodeImage }))(distributor.paymentDetails)
+      : null,
   });
 }

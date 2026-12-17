@@ -8,6 +8,7 @@ import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import Notification from "@/models/notificationModel";
 import notificationService from "@/lib/services/notificationService";
+import { notificationOwnerType } from "@/lib/ownerType";
 
 export async function GET(request) {
   await connectDB();
@@ -15,7 +16,7 @@ export async function GET(request) {
   if (authError) return authError;
 
   try {
-    const ownerType = account.role?.toLowerCase().includes("distributor") ? "distributor" : "merchant";
+    const ownerType = notificationOwnerType(account.role);
     const limit = parseInt(request.nextUrl.searchParams.get("limit")) || 20;
 
     const notifications = await notificationService.getNotifications(

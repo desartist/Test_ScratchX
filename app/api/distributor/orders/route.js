@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/connectDB';
 import { requireAuth } from '@/lib/auth';
 import { purchaseService, notificationService } from '@/lib/services/distributor';
+import { auditNetworkWrite } from '@/lib/services/network/networkAudit';
 
 export async function POST(request) {
   try {
@@ -40,6 +41,7 @@ export async function POST(request) {
     );
 
     console.log(`[API] Created order: ${order.orderNumber}`);
+    await auditNetworkWrite({ account, module: 'Payments', action: 'Created licence order', request, targetType: 'DistributorOrder', targetId: order._id, targetLabel: order.orderNumber, after: { grandTotal: pricing?.grandTotal } });
 
     return NextResponse.json(
       {

@@ -118,16 +118,29 @@ export async function POST(request) {
       password: hashed,
       role: "Distributor",
       status: "active",
-      // Super_Admin is both the creator and the immediate parent in the
-      // role hierarchy (Super_Admin -> Distributor -> Merchant -> ...).
+      // A Distributor's parentId is its Super Distributor, or null while it
+      // has none (docs/super-distributor.md). Map it to one from the Super
+      // Distributor screens; createdBy still records the admin.
       createdBy: account._id,
-      parentId: account._id,
+      parentId: null,
+      superDistributorId: null,
       isEmailVerified: true,
       emailVerifiedAt: new Date(),
       // commissionRate is the % of each merchant payment this distributor
       // earns (see app/api/payment/verify/route.js) — falls back to
       // DISTRIBUTOR_COMMISSION_RATE env if left unset.
       profile: { companyName, territory, region, commissionRate: parsedCommissionRate },
+    });
+
+    await logAdminAction({
+      account,
+      module: "Distributors",
+      action: "Created distributor",
+      request,
+      targetType: "Account",
+      targetId: distributor._id,
+      targetLabel: companyName || name,
+      after: { email: distributor.email, companyName, commissionRate: parsedCommissionRate },
     });
 
     return Response.json(
@@ -162,11 +175,19 @@ export async function PATCH(request) {
   const denied = superAdminOnly(account);
   if (denied) return denied;
 
-  const { id, status } = await request.json();
+  const { id, status, reason: rawReason } = await request.json();
 
   if (!id || !["active", "inactive", "suspended"].includes(status)) {
     return Response.json(
       { success: false, error: "id and valid status are required" },
+      { status: 400 },
+    );
+  }
+  // Super_Admin's direct network actions are audited with a reason.
+  const reason = typeof rawReason === "string" ? rawReason.trim() : "";
+  if (!reason) {
+    return Response.json(
+      { success: false, error: "Add a reason. It is saved in the audit log." },
       { status: 400 },
     );
   }
@@ -192,6 +213,7 @@ export async function PATCH(request) {
     targetLabel: distributor.profile?.companyName || distributor.name,
     before: { status: previous.status },
     after: { status },
+    reason,
   });
 
   return Response.json({ success: true, distributor }, { status: 200 });

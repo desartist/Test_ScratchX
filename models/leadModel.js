@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { LEAD_STATUSES, LEGACY_LEAD_STATUS_MAP, LOST_NOT_INTERESTED } from "../lib/leadStages.js";
 
 /**
  * Lead
@@ -35,17 +36,9 @@ const leadTimelineEventSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-export const LEAD_STATUSES = [
-  "New Lead",
-  "Contacted",
-  "Demo Scheduled",
-  "Demo Done",
-  "Follow-up Pending",
-  "Interested",
-  "Plan Discussed",
-  "Converted",
-  "Not Interested",
-];
+// The pipeline lives in lib/leadStages.js (relative import so the plain-node index and
+// migration scripts can load this model).
+export { LEAD_STATUSES } from "../lib/leadStages.js";
 
 export const LEAD_INTEREST_LEVELS = ["Low", "Medium", "High"];
 
@@ -104,6 +97,23 @@ const leadSchema = new mongoose.Schema(
     },
     convertedAt: { type: Date, default: null },
     lostReason: { type: String, trim: true, default: null },
+    // Set when an approved LEAD_MERGE folded this lead into another (P1 step 12).
+    mergedIntoId: { type: mongoose.Schema.Types.ObjectId, ref: "Lead", default: null },
+    // When a converted retailer's first campaign went live (status Activated).
+    activatedAt: { type: Date, default: null },
+    // When the status last changed (how long a lead has sat in a stage).
+    stageChangedAt: { type: Date, default: null },
+
+    pincode: {
+      type: String,
+      trim: true,
+      default: null,
+      match: [/^[1-9]\d{5}$/, "Pincode must be 6 digits"],
+    },
+    // Expected yearly plan value (₹, before GST), for the revenue forecast.
+    estimatedValue: { type: Number, min: 0, default: null },
+    // Where the lead came from, e.g. "referral", "event", a partner's name.
+    source: { type: String, trim: true, default: null },
 
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
@@ -113,6 +123,20 @@ const leadSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+
+// A lead saved with an old-pipeline status (one not migrated yet) is moved to the new
+// stage on save, so old leads keep working before `npm run migrate:lead-statuses` runs.
+// Lost needs a reason; stageChangedAt follows every status change.
+leadSchema.pre("validate", function () {
+  if (LEGACY_LEAD_STATUS_MAP[this.status]) {
+    if (this.status === "Not Interested" && !this.lostReason) this.lostReason = LOST_NOT_INTERESTED;
+    this.status = LEGACY_LEAD_STATUS_MAP[this.status];
+  }
+  if (this.isModified("status") || this.isNew) this.stageChangedAt = new Date();
+  if (this.status === "Lost" && !this.lostReason) {
+    this.invalidate("lostReason", "Give a reason the lead was lost.");
+  }
+});
 
 leadSchema.index({ distributorId: 1, status: 1, createdAt: -1 });
 leadSchema.index({ distributorId: 1, assignedTo: 1 });

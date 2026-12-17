@@ -24,6 +24,7 @@ import LoadingState from '@/components/common/LoadingState';
 import { sanitizeNameInput } from '@/lib/nameInput';
 import styles from './distributors.module.css';
 import SkeletonTableRows from "@/components/ui/SkeletonTableRows";
+import ReasonField from '@/components/network/ReasonField';
 
 const EMPTY_FORM = {
   name: '',
@@ -53,6 +54,7 @@ export default function DistributorsPage() {
   const [formData, setFormData] = useState(EMPTY_FORM);
   const [formError, setFormError] = useState(null);
   const [statusTarget, setStatusTarget] = useState(null);
+  const [statusReason, setStatusReason] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
   const { data, isPending: loading, error: queryError, refetch } = useAdminDistributorsQuery({
@@ -112,14 +114,15 @@ export default function DistributorsPage() {
 
   const handleCancelStatusChange = () => {
     setStatusTarget(null);
+    setStatusReason('');
   };
 
   const handleConfirmStatusChange = () => {
     if (!statusTarget) return;
     const nextStatus = statusTarget.status === 'suspended' ? 'active' : 'suspended';
     statusMutation.mutate(
-      { id: statusTarget._id, status: nextStatus },
-      { onSettled: () => setStatusTarget(null) },
+      { id: statusTarget._id, status: nextStatus, reason: statusReason.trim() },
+      { onSettled: () => { setStatusTarget(null); setStatusReason(''); } },
     );
   };
 
@@ -479,6 +482,7 @@ export default function DistributorsPage() {
                 </>
               )}
             </p>
+            <ReasonField id="distributor-status-reason" value={statusReason} onChange={setStatusReason} autoFocus />
             <div className={styles.confirmFooter}>
               <button className={styles.confirmCancelBtn} onClick={handleCancelStatusChange}>
                 Cancel
@@ -488,7 +492,7 @@ export default function DistributorsPage() {
                   statusTarget.status === 'suspended' ? styles.confirmActivateBtn : styles.confirmSuspendBtn
                 }`}
                 onClick={handleConfirmStatusChange}
-                disabled={statusMutation.isPending}
+                disabled={statusMutation.isPending || !statusReason.trim()}
               >
                 {statusMutation.isPending
                   ? 'Please wait...'

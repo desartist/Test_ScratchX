@@ -1,9 +1,11 @@
+import { recordLicenceOverride } from "@/lib/services/network/commissionLedger";
 import { connectDB } from "@/lib/connectDB";
 import { requireAuth } from "@/lib/auth";
 import Account from "@/models/accountModel";
 import Subscription from "@/models/subscriptionModel";
 import { inventoryService } from "@/lib/services/distributor";
 import scratchEntitlementService from "@/lib/scratchEntitlementService";
+import { auditNetworkWrite } from "@/lib/services/network/networkAudit";
 
 // POST /api/distributor/retailers/[retailerId]/assign-plan
 //
@@ -83,7 +85,15 @@ export async function POST(request, { params }) {
     planPurchaseDate: now,
   });
 
+  // The Super Distributor's override on a licence-assigned plan (list price before GST).
+  try {
+    await recordLicenceOverride(subscription._id);
+  } catch (commissionError) {
+    console.error("[Licence] Override commission not recorded:", commissionError);
+  }
+
   subscription = await Subscription.findById(subscription._id);
 
+  await auditNetworkWrite({ account, module: 'Subscriptions', action: `Assigned ${planType} plan`, request, targetType: 'Account', targetId: retailer._id, targetLabel: retailer.name || String(retailer._id), after: { planType, subscriptionId: subscription._id } });
   return Response.json({ success: true, subscription }, { status: 201 });
 }
