@@ -99,13 +99,13 @@ function drawScratchCover(ctx, W, H) {
   ctx.shadowBlur = 4 * S;
   ctx.shadowOffsetY = 1 * S;
   ctx.fillStyle = "#fff";
-  ctx.font = `800 ${17 * S}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.font = `800 ${17 * S}px poppins, system-ui, -apple-system, "Segoe UI", sans-serif`;
   ctx.fillText("S C R A T C H   H E R E", cx, cy + R + 28 * S);
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
   ctx.fillStyle = "rgba(255,255,255,0.85)";
-  ctx.font = `600 ${11.5 * S}px system-ui, -apple-system, "Segoe UI", sans-serif`;
-  ctx.fillText("to reveal your Entry ID", cx, cy + R + 50 * S);
+  ctx.font = `600 ${11.5 * S}px poppins, system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.fillText("to reveal your ticket number", cx, cy + R + 50 * S);
 }
 
 /** Draws the cover and wires scratching (pointer events, along the finger's path). Returns a cleanup. */
@@ -224,10 +224,11 @@ const rupees = (value) => `₹${Number(value).toLocaleString("en-IN")}`;
  * Entry ID with Copy and the draw date, the entry details below it (with the bill amount in
  * one-entry-per-bill draws), and that registering is not winning.
  */
-export default function EntryReveal({ entered }) {
+export default function EntryReveal({ entered, startRevealed = false, onViewDetails = null }) {
   const canvasRef = useRef(null);
-  const [revealed, setRevealed] = useState(false);
-  const [animReady, setAnimReady] = useState(false);
+  // startRevealed: "View My Ticket" opens straight on the ticket (no scratch, no confetti).
+  const [revealed, setRevealed] = useState(startRevealed);
+  const [animReady, setAnimReady] = useState(startRevealed);
   const [scratching, setScratching] = useState(false);
   const [copied, setCopied] = useState(false);
   const code = entered.entryCode || `#${entered.entryNumber}`;
@@ -266,8 +267,9 @@ export default function EntryReveal({ entered }) {
         <StoreHeader storeName={entered.storeName} campaignName={entered.campaignName} />
         <div className={styles.scratchBody}>
           <div className={styles.titleBlock}>
-            <h1 className={styles.pageTitle}>Scratch to reveal your Entry ID!</h1>
-            <p className={styles.pageSubtitle}>Rub the card — your Lucky Draw entry is underneath</p>
+            <p className={styles.pageSubtitle}>✅ Entry Confirmed</p>
+            <h1 className={styles.pageTitle}>Your ticket is ready!</h1>
+            <p className={styles.pageSubtitle}>Scratch to reveal your ticket number.</p>
           </div>
 
           <div className={styles.scratchStage}>
@@ -285,7 +287,7 @@ export default function EntryReveal({ entered }) {
                 height={SCRATCH_H * SCRATCH_SCALE}
                 className={styles.scratchCanvas}
                 role="img"
-                aria-label="Scratch card: rub to reveal your Entry ID"
+                aria-label="Scratch card: rub to reveal your ticket number"
               />
             </div>
 
@@ -306,7 +308,7 @@ export default function EntryReveal({ entered }) {
       <div className={styles.revealBody}>
         <div className={styles.celebBlock}>
           <div className={styles.celebEmoji} aria-hidden="true">🎉</div>
-          <h1 className={styles.celebTitle}>You&rsquo;re In!</h1>
+          <h1 className={styles.celebTitle}>You&rsquo;re in!</h1>
           <p className={styles.celebSub}>Your Lucky Draw entry is confirmed</p>
         </div>
 
@@ -319,7 +321,7 @@ export default function EntryReveal({ entered }) {
             {entered.campaignName && <div className={styles.rewardName}>{entered.campaignName}</div>}
           </div>
           <div className={styles.ticketStub}>
-            <div className={styles.codeLabel}>Your Entry ID</div>
+            <div className={styles.codeLabel}>Ticket Number</div>
             <div className={styles.codeRow}>
               <code className={styles.code}>{code}</code>
               <button type="button" className={styles.copyBtn} onClick={copy}>{copied ? "Copied" : "Copy"}</button>
@@ -346,8 +348,11 @@ export default function EntryReveal({ entered }) {
 
         <p className={styles.notWin}>Registering does not mean you have won a prize.</p>
         <p className={styles.claimHint}>
-          Keep this Entry ID for future reference. If you win, we&rsquo;ll contact you{entered.customerMobile ? ` at ${maskMobile(entered.customerMobile)}` : ""} and by email with a claim code to collect your prize at the store.
+          Keep this ticket number for future reference. If you win, we&rsquo;ll contact you{entered.customerMobile ? ` at ${maskMobile(entered.customerMobile)}` : ""} and by email with a claim code to collect your prize at the store.
         </p>
+        {onViewDetails && (
+          <button type="button" className={styles.viewDetails} onClick={onViewDetails}>View Draw Details</button>
+        )}
       </div>
     </div>
   );

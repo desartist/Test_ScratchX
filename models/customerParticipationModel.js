@@ -1,5 +1,10 @@
 import mongoose from "mongoose";
 
+/** A claimed reward always carries the customer's name and mobile. */
+function isClaimed() {
+  return this.status === 'revealed' || this.status === 'redeemed';
+}
+
 const customerParticipationSchema = new mongoose.Schema(
   {
     // References
@@ -56,18 +61,22 @@ const customerParticipationSchema = new mongoose.Schema(
       required: [true, 'Range ID is required']
     },
 
-    // Customer Information
+    // Customer Information — given when the customer CLAIMS the reward, after scratching
+    // (bill range → pick a card → scratch → claim with name + mobile). Until then a play has
+    // no name or mobile; a claimed reward (status revealed/redeemed) always has both.
     customer_name: {
       type: String,
-      required: [true, 'Customer name is required'],
+      required: [isClaimed, 'Customer name is required'],
       maxlength: [100, 'Name cannot exceed 100 characters'],
-      trim: true
+      trim: true,
+      default: null
     },
     customer_mobile: {
       type: String,
-      required: [true, 'Mobile number is required'],
+      required: [isClaimed, 'Mobile number is required'],
       match: [/^[0-9]{10}$/, 'Mobile must be 10 digits'],
-      index: true
+      index: true,
+      default: null
     },
     customer_email: {
       type: String,
@@ -79,6 +88,23 @@ const customerParticipationSchema = new mongoose.Schema(
       type: Boolean,
       required: [true, 'Consent is required'],
       default: false
+    },
+
+    // The browser that played (random id in the httpOnly sx_device cookie). One play per device
+    // per campaign every 15 minutes, and only that device can claim the reward.
+    device_id: {
+      type: String,
+      default: null,
+      index: true
+    },
+    // Set when the customer claims: when, and the Reward ID they show at the counter (SX-123456).
+    claimed_at: {
+      type: Date,
+      default: null
+    },
+    reward_code: {
+      type: String,
+      default: null
     },
 
     // Transaction Details
@@ -169,12 +195,42 @@ const customerParticipationSchema = new mongoose.Schema(
 );
 
 // Indexes for efficient queries
+customerParticipationSchema.index({ campaign_id: 1, device_id: 1, createdAt: -1 });
+customerParticipationSchema.index(
+  { campaign_id: 1, reward_code: 1 },
+  { unique: true, partialFilterExpression: { reward_code: { $type: 'string' } } }
+);
 customerParticipationSchema.index({ campaign_id: 1, createdAt: -1 });
 customerParticipationSchema.index({ merchant_id: 1, createdAt: -1 });
 customerParticipationSchema.index({ store_id: 1, createdAt: -1 });
 customerParticipationSchema.index({ customer_mobile: 1, campaign_id: 1 });
 customerParticipationSchema.index({ status: 1, expires_at: 1 });
 customerParticipationSchema.index({ campaign_id: 1, status: 1, createdAt: -1 });
+
+// ── Unclaimed plays stay out of every customer list and count ─────────────────
+// A play has no name or mobile until the customer claims the reward, so by default every
+// find / count / distinct / aggregate on this model only sees CLAIMED participations
+// (customer_mobile set): the merchant, admin and distributor screens list and count real
+// customers only. Campaign counters (used_scratch_cards, tracking.qrCodesScanned) still count
+// every play. The customer-flow routes opt in with .setOptions({ includeUnclaimed: true }) /
+// .option({ includeUnclaimed: true }) for aggregates. Same pattern as Campaign's isDeleted.
+function excludeUnclaimed() {
+  if (this.getOptions().includeUnclaimed) return;
+  if (Object.prototype.hasOwnProperty.call(this.getFilter(), 'customer_mobile')) return;
+  this.where({ customer_mobile: { $ne: null } });
+}
+customerParticipationSchema.pre(['find', 'findOne', 'findOneAndUpdate', 'countDocuments', 'distinct'], excludeUnclaimed);
+customerParticipationSchema.pre('aggregate', function () {
+  if (this.options?.includeUnclaimed) return;
+  const pipeline = this.pipeline();
+  const match = { $match: { customer_mobile: { $ne: null } } };
+  const first = pipeline[0] || {};
+  if (first.$geoNear || first.$search || first.$searchMeta || first.$vectorSearch) {
+    pipeline.splice(1, 0, match);
+  } else {
+    pipeline.unshift(match);
+  }
+});
 
 export default mongoose.models.CustomerParticipation ||
   mongoose.model("CustomerParticipation", customerParticipationSchema);

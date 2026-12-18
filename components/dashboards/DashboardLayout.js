@@ -26,6 +26,8 @@ import {
 } from "./shared/NavIcons";
 import styles from "./DashboardLayout.module.css";
 import { SALES_EXECUTIVE_ENABLED, LUCKY_DRAW_ENABLED } from "@/lib/featureFlags";
+import { IS_DEMO, demoNavItems } from "@/lib/demoMode";
+import DemoBanner from "@/components/demo/DemoBanner";
 
 const NAV_ICONS = {
   dashboard: IconDashboard,
@@ -422,10 +424,14 @@ export default function DashboardLayout({ children, role }) {
     return roleMap[role] || role;
   };
 
-  const navItems = getNavItems();
+  // On demo.thescratchx.com the sidebar lists only what the demo can open (middleware refuses the rest).
+  const navItems = IS_DEMO ? demoNavItems(getNavItems()) : getNavItems();
   const displayName = account ? getAccountDisplayName(account) : "";
   const initials = account ? getAccountInitials(account) : "?";
   const canManageSubscription = role === "Merchant" || role === "Manager";
+  // No plan card in the demo (nothing there can be bought). The create buttons below stay: they
+  // are what the Campaign and Lucky Draw demos are for.
+  const showPlanStatus = canManageSubscription && !IS_DEMO;
 
   // Renders one flat nav item (with its optional expand/collapse children) —
   // shared by both plain top-level items and items nested under a group
@@ -551,7 +557,7 @@ export default function DashboardLayout({ children, role }) {
                 </span>
               </div>
             </div>
-            {canManageSubscription && (
+            {showPlanStatus && (
               <PlanStatusCard onNavigate={() => setSidebarOpen(false)} />
             )}
           </div>
@@ -671,7 +677,12 @@ export default function DashboardLayout({ children, role }) {
           </div>
         </header>
 
-        <div className={styles.content}>{children}</div>
+        <div className={styles.content}>
+          {/* Inside the content area so it sits just under the header — on phones the header is
+              fixed and the content area is already padded to clear it. */}
+          {IS_DEMO && <DemoBanner onExit={logout} />}
+          {children}
+        </div>
       </main>
     </div>
   );

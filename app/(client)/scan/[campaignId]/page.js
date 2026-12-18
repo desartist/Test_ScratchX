@@ -3,7 +3,6 @@ import React, { useState, useEffect } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import confetti from "canvas-confetti";
-import { sanitizeNameInput } from "@/lib/nameInput";
 import CampaignUnavailable from "./CampaignUnavailable";
 import styles from "./page.module.css";
 
@@ -35,9 +34,9 @@ export default function ScanClientPage() {
   const [step, setStep] = useState("FORM");
 
   // Form State
+  // Step 1 asks only for the bill range. Name and mobile come after the scratch, when the
+  // customer claims the reward (coupons page → /api/customer/participate/[id]/claim).
   const [formData, setFormData] = useState({
-    customerName: "",
-    customerMobile: "",
     selectedRange: "",
   });
   const [validationErrors, setValidationErrors] = useState({});
@@ -71,7 +70,7 @@ export default function ScanClientPage() {
     sessionStorage.clear();
 
     // Clear form data (a campaign with one bill range keeps it selected)
-    setFormData({ customerName: "", customerMobile: "", selectedRange: ranges.length === 1 ? ranges[0]._id : "" });
+    setFormData({ selectedRange: ranges.length === 1 ? ranges[0]._id : "" });
     setAssignedReward(null);
     setParticipationId(null);
     setScratchCardId(null);
@@ -171,16 +170,6 @@ export default function ScanClientPage() {
   // ===== FORM VALIDATION =====
   const validateForm = () => {
     const errors = {};
-
-    if (!formData.customerName.trim()) {
-      errors.customerName = "Name is required";
-    }
-
-    if (!formData.customerMobile.trim()) {
-      errors.customerMobile = "Mobile is required";
-    } else if (!/^[0-9]{10}$/.test(formData.customerMobile)) {
-      errors.customerMobile = "Mobile must be 10 digits";
-    }
 
     if (!formData.selectedRange) {
       errors.selectedRange = "Select a billing range";
@@ -340,29 +329,8 @@ export default function ScanClientPage() {
         return;
       }
 
-      // Check if customer can participate (cooldown check)
-      const checkResponse = await fetch(`/api/customer/check-participation`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          campaignId,
-          customerMobile: formData.customerMobile.trim(),
-        }),
-      });
-
-      const checkResult = await checkResponse.json();
-      if (!checkResult.canParticipate) {
-        setCooldownInfo({
-          name: checkResult.participantName,
-          date: checkResult.participationDate,
-          remainingMinutes: checkResult.remainingMinutes,
-          message: checkResult.message,
-        });
-        setStep("COOLDOWN");
-        setSubmitting(false);
-        return;
-      }
-
+      // One play per device every 15 minutes: /api/customer/participate answers 429 with
+      // the remaining time (shown on the "Try again later" screen below).
       const response = await fetch(`/api/customer/participate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -370,14 +338,10 @@ export default function ScanClientPage() {
           campaignId,
           storesList,
           rangeId: formData.selectedRange,
-          customerName: formData.customerName.trim(),
-          customerMobile: formData.customerMobile.trim(),
-          customerEmail: null,
           billAmount: 0,
           customerLatitude: lat ?? customerLocation.latitude,
           customerLongitude: lng ?? customerLocation.longitude,
           customerAccuracy: acc ?? customerLocation.accuracy,
-          customerConsent: true,
           verifiedStore: verifiedStoreData,
           staffId,
         }),
@@ -386,10 +350,8 @@ export default function ScanClientPage() {
       const result = await response.json();
 
       if (!result.success) {
-        // /api/customer/participate enforces the same cooldown as a
-        // defense-in-depth backstop (in case the earlier check-participation
-        // call missed it) — show the same "Try Again Later" screen instead
-        // of a generic inline error so the user doesn't just see nothing.
+        // This device already played this campaign in the last 15 minutes:
+        // show the "Try Again Later" screen instead of a generic inline error.
         if (result.data?.cooldown) {
           setCooldownInfo({
             date: result.data.lastParticipationAt,
@@ -409,12 +371,7 @@ export default function ScanClientPage() {
       setParticipationId(participationId);
       setScratchCardId(result.data.scratchCardId);
 
-      // ===== CRITICAL FIX: Store mobile number to verify on return =====
-      // This allows us to check participation status if user goes back and returns
-      sessionStorage.setItem(`participation_mobile_${campaignId}`, formData.customerMobile.trim());
-
-      // Redirect to coupon selection page (NOT directly to scratch/reward)
-      // Flow: Registration → Coupon Selection → Scratch → Reward Reveal
+      // Flow: bill range → pick a card → scratch → claim (name + mobile) → show at counter
       router.push(
         `/customer/campaign/${campaignId}/coupons/${participationId}`,
       );
@@ -637,61 +594,17 @@ export default function ScanClientPage() {
           )}
 
           <div className={styles.formCard}>
-            <h1 className={styles.title}>Unlock Your Reward</h1>
+            <h1 className={styles.title}>Your reward is ready! 🎁</h1>
             <p className={styles.subtitle}>
-              Please enter your details to scratch &amp; win exclusive offers
+              How much did you shop for? Select your purchase amount range to see your eligible rewards.
             </p>
 
             {error && <div className={styles.errorAlert}>{error}</div>}
 
             <form onSubmit={handleShowCoupons}>
-              {/* Name Field */}
-              <div className={styles.inputGroup}>
-                <label className={styles.label}>Your Name</label>
-                <input
-                  type="text"
-                  className={`${styles.input} ${validationErrors.customerName ? styles.inputError : ""}`}
-                  placeholder="Full Name"
-                  value={formData.customerName}
-                  onChange={(e) => {
-                    setFormData({ ...formData, customerName: sanitizeNameInput(e.target.value) });
-                    if (validationErrors.customerName)
-                      setValidationErrors({ ...validationErrors, customerName: null });
-                  }}
-                />
-                {validationErrors.customerName && (
-                  <span className={styles.errorText}>{validationErrors.customerName}</span>
-                )}
-              </div>
-
-              {/* Contact Number Field */}
-              <div className={styles.inputGroup}>
-                <label className={styles.label}>WhatsApp Number</label>
-                <div className={`${styles.mobileInputWrapper} ${validationErrors.customerMobile ? styles.inputError : ""}`}>
-                  <span className={styles.phonePrefix}>+91</span>
-                  <div className={styles.prefixDivider} />
-                  <input
-                    type="tel"
-                    className={styles.mobileInput}
-                    placeholder="Enter your phone number"
-                    maxLength="10"
-                    value={formData.customerMobile}
-                    onChange={(e) => {
-                      const value = e.target.value.replace(/[^0-9]/g, "");
-                      setFormData({ ...formData, customerMobile: value });
-                      if (validationErrors.customerMobile)
-                        setValidationErrors({ ...validationErrors, customerMobile: null });
-                    }}
-                  />
-                </div>
-                {validationErrors.customerMobile && (
-                  <span className={styles.errorText}>{validationErrors.customerMobile}</span>
-                )}
-              </div>
-
               {/* Range Selection */}
               <div className={styles.rangeSection}>
-                <label className={styles.label}>Select your purchase range</label>
+                <label className={styles.label}>Your purchase amount</label>
                 <div className={styles.rangeGroup}>
                   {ranges.map((range) => (
                     <label
@@ -734,6 +647,9 @@ export default function ScanClientPage() {
                   ? <><span className={styles.btnSpinner} /> Processing…</>
                   : "Show My Coupons"}
               </button>
+              <p className={styles.subtitle} style={{ margin: "14px 0 0" }}>
+                Reward eligibility may be verified at redemption.
+              </p>
             </form>
           </div>
         </div>

@@ -154,3 +154,68 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 @media (min-width: 481px) {
   .hero { border-radius: 0 0 18px 18px; }
 }
+
+/* ── Entry steps: chips, the remembered/verified customer card ─────────── */
+.chip {
+  align-self: flex-start;
+  display: inline-flex; align-items: center; gap: 6px;
+  margin: 0 0 14px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #e7f6ec;
+  color: #15803d;
+  font-size: 13px; font-weight: 600;
+}
+.chip svg { flex: none; }
+.meCard {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--ld-lavender);
+}
+.meAvatar {
+  flex: none; display: grid; place-items: center;
+  width: 38px; height: 38px; border-radius: 50%;
+  background: #fff; color: var(--ld-purple);
+}
+.meText { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.meName { font-size: 15px; font-weight: 600; color: var(--ld-navy); overflow-wrap: anywhere; }
+.meMobile { font-size: 13px; color: var(--ld-muted); letter-spacing: 0.02em; }
+.meMobileLabel { font-size: 12px; color: var(--ld-muted); }
+.meCheck { flex: none; color: #16a34a; }
+.notMe { align-self: flex-start; margin-top: 8px; }
+
+/* ── Draw page after entering: ticket banner + countdown ───────────────── */
+.ticketBanner {
+  display: flex; align-items: center; gap: 12px;
+  margin-top: 22px;
+  padding: 12px 14px;
+  border: 1px solid #b7e4c7;
+  border-radius: 12px;
+  background: #f0faf3;
+}
+.ticketBannerIcon { flex: none; color: #16a34a; }
+.ticketBannerText { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; padding-left: 12px; border-left: 1px solid #cfe9d8; }
+.ticketBannerLabel { font-size: 12px; color: var(--ld-muted); }
+.ticketBannerCode { font-size: 17px; font-weight: 700; color: var(--ld-navy); letter-spacing: 0.02em; overflow-wrap: anywhere; }
+.ticketBanner .link { flex: none; text-decoration: underline; font-size: 12px; }
+
+.countdown {
+  margin-top: 16px;
+  padding: 14px 14px 12px;
+  border-radius: 14px;
+  background: var(--ld-navy);
+  color: #fff;
+  text-align: center;
+}
+.countdownTitle { margin: 0 0 12px; font-size: 16px; font-weight: 600; color: #fff; }
+.countdownCells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.countdownCell {
+  display: flex; flex-direction: column; align-items: center;
+  padding: 8px 0 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.countdownNum { font-size: 22px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.countdownUnit { font-size: 12px; color: rgba(255, 255, 255, 0.75); }
+.countdownDate { margin: 10px 0 0; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.9); }

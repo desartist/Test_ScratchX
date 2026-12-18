@@ -1,0 +1,217 @@
+.page {
+  min-height: 100vh;
+  background: var(--color-off-white, #f9f9f9);
+  color: var(--color-navy, #010f44);
+  font-family: var(--font-afacad), system-ui, sans-serif;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 32px;
+  background: #ffffff;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.logo {
+  height: 34px;
+  width: auto;
+}
+
+.badge {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--color-primary-light, #fff3e0);
+  color: var(--color-primary-hover, #d98e14);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.main {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 40px 24px 56px;
+}
+
+.title {
+  margin: 0 0 8px;
+  font-size: 36px;
+  line-height: 1.15;
+}
+
+.lead {
+  margin: 0 0 24px;
+  font-size: 18px;
+  color: var(--color-muted, #637080);
+}
+
+.notice,
+.error {
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 15px;
+}
+
+.notice {
+  background: var(--color-primary-light, #fff3e0);
+  border: 1px solid var(--color-primary-disabled, #ffcc80);
+}
+
+.error {
+  background: #fff0f0;
+  border: 1px solid #ffc9c9;
+  color: #b42318;
+}
+
+.codeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0 0 20px;
+}
+
+.codeLabel {
+  font-weight: 600;
+}
+
+.codeInput {
+  flex: 0 1 280px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 16px; /* 16px stops iOS zooming into the field */
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 12px;
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 20px;
+}
+
+.cardText {
+  margin: 0;
+  flex: 1;
+  color: var(--color-gray-dark, #595858);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.startBtn,
+.secondaryBtn {
+  align-self: flex-start;
+  padding: 10px 18px;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.startBtn {
+  border: none;
+  background: var(--color-primary, #ef9e1b);
+  color: #ffffff;
+}
+
+.startBtn:hover:not(:disabled) {
+  background: var(--color-primary-hover, #d98e14);
+}
+
+.startBtn:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.secondaryBtn {
+  border: 1px solid var(--color-navy, #010f44);
+  background: #ffffff;
+  color: var(--color-navy, #010f44);
+}
+
+.journeyCard {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  gap: 24px;
+}
+
+.journeyText {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.qrBox {
+  flex-shrink: 0;
+  padding: 10px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px;
+  line-height: 0;
+}
+
+.qrPlaceholder {
+  width: 148px;
+  height: 148px;
+}
+
+.muted {
+  margin: 0;
+  color: var(--color-muted, #637080);
+  font-size: 14px;
+}
+
+@media (max-width: 720px) {
+  .top {
+    padding: 14px 16px;
+  }
+
+  .logo {
+    height: 28px;
+  }
+
+  .main {
+    padding: 28px 16px 40px;
+  }
+
+  .title {
+    font-size: 28px;
+  }
+
+  .lead {
+    font-size: 16px;
+  }
+
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .journeyCard {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

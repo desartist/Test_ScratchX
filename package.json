@@ -21,6 +21,11 @@
     "seed:plans": "node scripts/seed-subscription-plans.js",
     "seed:accounts": "node scripts/seed-test-accounts.js",
     "seed:lucky-draw-demo": "node scripts/seed-lucky-draw-demo.js",
+    "seed:demo": "node --env-file-if-exists=.env.local scripts/seed-demo.mjs",
+    "fonts:numbers": "node scripts/generate-font-numbers.mjs",
+    "seed:demo:env": "node --env-file=.env.demo scripts/seed-demo.mjs",
+    "db:sync-indexes:demo": "node --env-file=.env.demo scripts/sync-indexes.mjs",
+    "dev:demo": "node --env-file=.env.demo node_modules/next/dist/bin/next dev -p 3100",
     "seed:lucky-draw-demo:clear": "node scripts/seed-lucky-draw-demo.js --clear"
   },
   "dependencies": {

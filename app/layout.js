@@ -1,9 +1,12 @@
 import React from "react";
 import "./globals.css";
+import "./fontNumbers.css";
+import { TYPEKIT_KIT_URL } from "@/lib/fonts/fontNumbers";
 import styles from "./layout.module.css";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { SubscriptionProvider } from "@/components/subscription/SubscriptionContext";
 import QueryProvider from "@/components/providers/QueryProvider";
+import { IS_DEMO } from "@/lib/demoMode";
 
 // Browser bar / installed-app title bar colour (matches app/manifest.js).
 export const viewport = {
@@ -80,20 +83,25 @@ export const metadata = {
   authors: [{ name: "ScratchX" }],
   creator: "ScratchX",
   publisher: "ScratchX",
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: { index: true, follow: true },
-  },
+  // demo.thescratchx.com is never indexed (see lib/demoMode.js); everywhere else, unchanged.
+  robots: IS_DEMO
+    ? { index: false, follow: false, googleBot: { index: false, follow: false } }
+    : {
+        index: true,
+        follow: true,
+        googleBot: { index: true, follow: true },
+      },
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning style={{ colorScheme: 'light' }}>
       <head>
-        {/* The app fonts (Afacad, Afacad Flux) are declared in app/globals.css, without digits so numbers
-            use the system font. The files come from fonts.gstatic.com. */}
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        {/* The app fonts: the Adobe Fonts kit (Poppins for text, Avenir for numbers; see app/globals.css
+            and app/fontNumbers.css). */}
+        <link rel="preconnect" href="https://use.typekit.net" crossOrigin="anonymous" />
+        <link rel="preconnect" href="https://p.typekit.net" crossOrigin="anonymous" />
+        <link rel="stylesheet" href={TYPEKIT_KIT_URL} />
       </head>
       <body suppressHydrationWarning>
         <QueryProvider>

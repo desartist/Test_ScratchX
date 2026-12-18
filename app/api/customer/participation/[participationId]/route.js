@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/connectDB';
 import rangeModel from '@/models/rangeModel';
-import { isWithinRevealWindow } from '@/lib/participationCooldown';
+import { isWithinRevealWindow, isWithinClaimWindow, readDeviceId, CLAIM_WINDOW_MS } from '@/lib/participationCooldown';
 
 /**
  * GET /api/customer/participation/[participationId]
@@ -68,6 +68,8 @@ export async function GET(request, { params }) {
         path: 'range_id',
         select: '_id min max rewards'
       })
+      // Unclaimed plays (no mobile yet) are hidden from every other query by default.
+      .setOptions({ includeUnclaimed: true })
       .lean();
 
     if (!participation) {
@@ -86,6 +88,14 @@ export async function GET(request, { params }) {
       if (!isWithinRevealWindow(participation)) {
         const ageInSeconds = Math.round((Date.now() - new Date(participation.createdAt).getTime()) / 1000);
         console.log(`[Participation Expiry] Status: ${participation.status}, Age: ${ageInSeconds}s, Expired: true`);
+        return NextResponse.json(
+          { success: false, error: 'Reward session has expired', expired: true },
+          { status: 410 }
+        );
+      }
+    } else if (participation.status === 'scratched') {
+      // Scratched, not claimed yet: open until the claim window closes.
+      if (!isWithinClaimWindow(participation)) {
         return NextResponse.json(
           { success: false, error: 'Reward session has expired', expired: true },
           { status: 410 }
@@ -140,8 +150,15 @@ export async function GET(request, { params }) {
       status: participation.status,
       scratchCardId: scratchCard ? scratchCard._id.toString() : null,
       rewardClaimExpiresAt: participation.reward_claim_expires_at || null,
-      participantName: participation.participant_name,
-      participantPhone: participation.participant_phone,
+      // Scratched: when the claim window closes. Claimed: the Reward ID shown at the counter.
+      claimBy: participation.status === 'scratched' && participation.revealed_at
+        ? new Date(new Date(participation.revealed_at).getTime() + CLAIM_WINDOW_MS)
+        : null,
+      rewardCode: participation.reward_code || null,
+      claimedAt: participation.claimed_at || null,
+      // Only the browser that played can scratch and claim (sx_device cookie).
+      ownDevice: !participation.device_id || participation.device_id === readDeviceId(request),
+      participantName: participation.customer_name || null,
       campaign: participation.campaign_id ? {
         _id: participation.campaign_id._id.toString(),
         campaignName: participation.campaign_id.campaignName || participation.campaign_id.name,

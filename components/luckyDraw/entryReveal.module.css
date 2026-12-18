@@ -354,3 +354,21 @@
   .ticket { opacity: 1; transform: none; }
   .ticketIn { animation: none; }
 }
+
+/* "View Draw Details": back to the draw page (ticket banner + countdown). */
+.viewDetails {
+  width: min(calc(100% - 48px), 320px);
+  height: 52px;
+  margin: 6px auto 0;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 14px;
+  background: #ef9e1b;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(239, 158, 27, 0.3);
+}
+.viewDetails:hover { background: #d98e14; }

@@ -1,5 +1,14 @@
 import { NextResponse } from "next/server";
 import { dashboardForRole } from "@/lib/permissions";
+import {
+  IS_DEMO,
+  DEMO_HOME,
+  DEMO_LOCKED_PATH,
+  DEMO_MERCHANT_PAGES,
+  matchesPrefix,
+  isDemoPageAllowed,
+  isDemoApiAllowed,
+} from "@/lib/demoMode";
 
 const LOGIN_PATH = "/auth/login";
 
@@ -61,7 +70,11 @@ function clearAuthCookies(response) {
   return response;
 }
 
-export async function middleware(request) {
+/**
+ * The ScratchX product rules — exactly as they were before Demo Mode. In production
+ * (demo flag off) this runs only for the paths the old matcher listed (isLegacyPath).
+ */
+async function legacyMiddleware(request) {
   const pathname = request.nextUrl.pathname;
 
   // Build request headers once — always include x-pathname so server
@@ -216,42 +229,98 @@ export async function middleware(request) {
     : NextResponse.next(withHeaders);
 }
 
+// ── Which requests the old matcher sent through middleware ────────────────
+// Before Demo Mode, config.matcher listed only these paths. The matcher is now wider (the demo
+// must see every request), so with the demo flag off anything outside this list passes straight
+// through, untouched — production behaves exactly as before. `/x/:path*` in the old matcher
+// covered `/x` itself as well as everything under it.
+export const LEGACY_PREFIXES = [
+  '/auth/login', '/auth/register', '/auth/signup',
+  '/dashboard', '/merchant-overview', '/onboarding', '/stores',
+  '/campaign', '/campaigns', '/lucky-draws', '/analytics', '/customers',
+  '/team', '/subscription', '/settings', '/billing', '/studio', '/privacy-policy',
+  '/api/dashboard', '/api/campaigns', '/api/lucky-draws', '/api/ranges', '/api/stores',
+  '/api/inventory', '/api/redemptions', '/api/subscription',
+];
+// Listed without `/:path*`, so only the exact path.
+export const LEGACY_EXACT = ['/subscription-required'];
+
+export function isLegacyPath(pathname) {
+  return LEGACY_EXACT.includes(pathname) || LEGACY_PREFIXES.some((p) => matchesPrefix(pathname, p));
+}
+
+// ── Demo Mode (demo.thescratchx.com only: NEXT_PUBLIC_DEMO_MODE=true) ──────
+// Only the Merchant panel and the public customer journey exist in the demo. Every other page
+// goes back to the demo landing page and every other API is refused, whatever the cookies say.
+function demoRefusal() {
+  return NextResponse.json(
+    { success: false, error: 'Not available in demo', data: null },
+    { status: 403 },
+  );
+}
+
+async function demoMiddleware(request) {
+  const pathname = request.nextUrl.pathname;
+  const isApi = matchesPrefix(pathname, '/api');
+
+  const authTokenCookie = request.cookies.get('authToken')?.value;
+  const sessionId = request.cookies.get('sessionId')?.value;
+  const role = request.cookies.get('accountRole')?.value;
+  const hasSession = await isValidAuthToken(authTokenCookie, sessionId);
+  const hasRejectedToken = Boolean(authTokenCookie) && !hasSession;
+  const finish = (response) => (hasRejectedToken ? clearAuthCookies(response) : response);
+
+  // Only Merchant sessions exist in the demo. Any other role (or a forged accountRole cookie
+  // on a Merchant session) is signed out. Route handlers still check the real role in the DB.
+  if (hasSession && role !== 'Merchant') {
+    if (isApi) {
+      return clearAuthCookies(
+        NextResponse.json({ success: false, error: 'Unauthorized', data: null }, { status: 401 }),
+      );
+    }
+    return clearAuthCookies(
+      pathname === DEMO_HOME ? NextResponse.next() : NextResponse.redirect(new URL(DEMO_HOME, request.url)),
+    );
+  }
+
+  if (isApi) {
+    if (!isDemoApiAllowed(pathname, request.method)) return finish(demoRefusal());
+  } else {
+    // No sign-up, login or marketing home in the demo: everyone starts on the landing page.
+    if (pathname === '/' || matchesPrefix(pathname, '/auth')) {
+      return finish(NextResponse.redirect(new URL(DEMO_HOME, request.url)));
+    }
+    if (!isDemoPageAllowed(pathname)) {
+      return finish(NextResponse.redirect(new URL(DEMO_LOCKED_PATH, request.url)));
+    }
+    // A Merchant page without a session: pick a demo on the landing page (there is no login).
+    if (!hasSession && DEMO_MERCHANT_PAGES.some((p) => matchesPrefix(pathname, p))) {
+      return finish(NextResponse.redirect(new URL(DEMO_HOME, request.url)));
+    }
+  }
+
+  // Allowed: the normal product rules still apply on top.
+  if (isLegacyPath(pathname)) return legacyMiddleware(request);
+  return finish(NextResponse.next());
+}
+
+export async function middleware(request) {
+  if (IS_DEMO) {
+    // Belt and braces with robots.txt and the page metadata: no demo response may be indexed.
+    const response = await demoMiddleware(request);
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    return response;
+  }
+  if (!isLegacyPath(request.nextUrl.pathname)) return NextResponse.next();
+  return legacyMiddleware(request);
+}
+
+// Runs on every request except Next's build assets, the static files at the top of /public
+// (logos, favicon, manifest, robots) and /public/icons. The skip is deliberately narrow: a
+// dotted path anywhere else (e.g. /api/admin/x.png into a dynamic [id] segment) still goes
+// through, so it can't sneak past the demo rules.
 export const config = {
   matcher: [
-    '/auth/login',
-    '/auth/login/:path*',
-    '/auth/register',
-    '/auth/register/:path*',
-    '/auth/signup',
-    '/auth/signup/:path*',
-    '/dashboard',
-    '/dashboard/:path*',
-    '/merchant-overview',
-    '/merchant-overview/:path*',
-    '/subscription-required',
-    '/onboarding/:path*',
-    '/stores/:path*',
-    '/campaign',
-    '/campaign/:path*',
-    '/campaigns/:path*',
-    '/lucky-draws',
-    '/lucky-draws/:path*',
-    '/analytics/:path*',
-    '/customers/:path*',
-    '/team/:path*',
-    '/subscription/:path*',
-    '/settings/:path*',
-    '/billing/:path*',
-    '/studio/:path*',
-    '/privacy-policy',
-    '/privacy-policy/:path*',
-    '/api/dashboard/:path*',
-    '/api/campaigns/:path*',
-    '/api/lucky-draws/:path*',
-    '/api/ranges/:path*',
-    '/api/stores/:path*',
-    '/api/inventory/:path*',
-    '/api/redemptions/:path*',
-    '/api/subscription/:path*',
+    '/((?!_next/static|_next/image|__nextjs|icons/|[^/]+\\.(?:svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|css|js|map|txt|xml|webmanifest)$).*)',
   ],
 };

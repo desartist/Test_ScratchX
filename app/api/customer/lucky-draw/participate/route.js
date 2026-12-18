@@ -4,10 +4,11 @@ import { luckyDrawDisabledResponse } from '@/lib/luckyDraw/guard';
 import { ok, errorResponse, readJson } from '@/lib/luckyDraw/response';
 import { DATE_CHANGE_NOTICE, DEFAULT_ENTRY_RULE, RATE_LIMITS } from '@/lib/luckyDraw/constants';
 import { entrySessionId } from '@/lib/luckyDraw/entrySession';
-import { ValidationError } from '@/lib/errors';
+import { UnauthorizedError, ValidationError } from '@/lib/errors';
 import { clientIp, enforce } from '@/lib/rateLimit';
-import { hashSecret } from '@/lib/luckyDraw/tokens';
-import { loadOpenCampaign } from '@/lib/services/luckyDraw/entryGate';
+import { hashSecret, readVerifiedContactToken } from '@/lib/luckyDraw/tokens';
+import { attachRememberedCustomer, rememberedCustomer } from '@/lib/luckyDraw/rememberedCustomer';
+import { loadOpenCampaign, withCode } from '@/lib/services/luckyDraw/entryGate';
 import { consumeEntryAccess, requireEntryAccess } from '@/lib/services/luckyDraw/verificationService';
 import { assertNotRegistered, verifyEntryCode } from '@/lib/services/luckyDraw/emailOtpService';
 import { createEntry, confirmEntry, validateEntryInput } from '@/lib/services/luckyDraw/entryService';
@@ -36,8 +37,17 @@ function assertBill(amount, campaign) {
  *
  * The store comes from the token the server signed, never from the body.
  *
+ * Step 3 of the customer flow (mobile + email → code via …/otp/verify → NAME + CONSENT → ticket).
+ * The contact is proven one of three ways instead of step 4's code:
+ *   verifiedToken   the step-2 proof that the emailed code was right for this mobile + email;
+ *   remembered:true this phone verified the customer in the last 30 days for this shop ("Welcome
+ *                   back"): mobile and email come from that cookie, no code needed;
+ *   otp             the code itself (the earlier one-step form; still accepted).
+ * A verified entry makes this phone remember the customer for 30 days (ld_me cookie).
+ *
  * Body: { campaignId, accessToken, customerName, customerMobile, customerEmail?, gender?,
- *         dateOfBirth?, billAmount?, otp, consent, marketingConsent?, latitude?, longitude?, accuracy? }
+ *         dateOfBirth?, billAmount?, verifiedToken | remembered | otp, consent, marketingConsent?,
+ *         latitude?, longitude?, accuracy? }
  */
 export async function POST(request) {
   const disabled = luckyDrawDisabledResponse();
@@ -46,24 +56,46 @@ export async function POST(request) {
     await connectDB();
     const body = await readJson(request);
     const now = new Date();
-    const access = requireEntryAccess(body.accessToken, entrySessionId(request), body.campaignId, now);
+    const sessionId = entrySessionId(request);
+    const access = requireEntryAccess(body.accessToken, sessionId, body.campaignId, now);
     await enforce(`ld:participate:ip:${clientIp(request)}`, RATE_LIMITS.participatePerIp, now.getTime());
+    const campaign = await loadOpenCampaign(access.campaignId, now, 'qr');
+
+    // Who is entering, and how we know the mobile + email are theirs (see the note above POST).
+    let contact = { customerName: body.customerName, customerMobile: body.customerMobile, customerEmail: body.customerEmail };
+    let verified = false;
+    if (body.remembered === true) {
+      const me = rememberedCustomer(request, campaign.merchantId);
+      if (!me) throw withCode(new UnauthorizedError('Please verify your number again.'), 'VERIFY_AGAIN');
+      const name = typeof body.customerName === 'string' && body.customerName.trim() ? body.customerName : me.name;
+      contact = { customerName: name, customerMobile: me.phone, customerEmail: me.email };
+      verified = true;
+    } else if (body.verifiedToken) {
+      const proof = readVerifiedContactToken(body.verifiedToken, { campaignId: campaign._id, sessionId, now: now.getTime() });
+      const email = String(body.customerEmail || '').trim().toLowerCase();
+      if (!proof || proof.phone !== String(body.customerMobile) || (proof.email || '') !== email) {
+        throw withCode(new UnauthorizedError('Your verification has expired. Please verify your number again.'), 'VERIFY_AGAIN');
+      }
+      verified = true;
+    }
 
     validateEntryInput({
-      customerName: body.customerName,
-      customerMobile: body.customerMobile,
-      customerEmail: body.customerEmail,
+      customerName: contact.customerName,
+      customerMobile: contact.customerMobile,
+      customerEmail: contact.customerEmail,
       billAmount: billOf(body.billAmount),
       consent: body.consent,
       source: 'qr',
     });
-    const campaign = await loadOpenCampaign(access.campaignId, now, 'qr');
-    await assertNotRegistered(campaign, body.customerMobile);
+    await assertNotRegistered(campaign, contact.customerMobile);
     // Checked before the code and the QR check are used up, so a typo in the amount costs nothing.
     if (perBill(campaign)) assertBill(billOf(body.billAmount), campaign);
 
     const otpRequired = LUCKY_DRAW_EMAIL_OTP_REQUIRED === true;
-    if (otpRequired) await verifyEntryCode({ campaignId: campaign._id, phone: body.customerMobile, email: body.customerEmail, code: body.otp, now });
+    if (otpRequired && !verified) {
+      await verifyEntryCode({ campaignId: campaign._id, phone: contact.customerMobile, email: contact.customerEmail, code: body.otp, now });
+      verified = true;
+    }
     await consumeEntryAccess(access, now);
 
     const result = await createEntry(
@@ -71,10 +103,10 @@ export async function POST(request) {
         campaignId: access.campaignId,
         storeId: access.storeId,
         verificationMode: access.mode,
-        emailVerified: otpRequired,
-        customerName: body.customerName,
-        customerMobile: body.customerMobile,
-        customerEmail: body.customerEmail,
+        emailVerified: verified,
+        customerName: contact.customerName,
+        customerMobile: contact.customerMobile,
+        customerEmail: contact.customerEmail,
         gender: body.gender ?? null,
         dateOfBirth: body.dateOfBirth ?? null,
         consent: body.consent,
@@ -106,7 +138,7 @@ export async function POST(request) {
       billAmount: result.billAmount,
     });
 
-    return ok(
+    const response = ok(
       {
         entryCode: result.entryCode,
         entryNumber: result.entryNumber,
@@ -125,6 +157,16 @@ export async function POST(request) {
       },
       201,
     );
+    // "Welcome back" next time on this phone, for this shop's draws.
+    if (verified) {
+      attachRememberedCustomer(response, {
+        merchantId: campaign.merchantId,
+        phone: result.entry.customerPhone,
+        email: result.entry.customerEmail,
+        name: result.entry.customerName,
+      });
+    }
+    return response;
   } catch (err) {
     return errorResponse(err);
   }

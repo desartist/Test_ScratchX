@@ -1,9 +1,11 @@
 import { connectDB } from '@/lib/connectDB';
+import { requireAuth } from '@/lib/auth';
 import account from '@/models/accountModel';
 
 /**
- * This is a setup endpoint to initialize scratches for merchant accounts
- * In production, this should be protected and only accessible to admins
+ * This is a setup endpoint to initialize scratches for merchant accounts.
+ * It rewrites the scratch counters of EVERY Merchant, so only a signed-in Super_Admin may call it
+ * (it used to have no check at all: anyone could reset every merchant's counters).
  *
  * Usage: POST /api/setup/reset-merchant-scratch-cards
  * Body: {
@@ -12,10 +14,21 @@ import account from '@/models/accountModel';
  */
 export async function POST(request) {
   try {
-    const body = await request.json();
-    const totalScratchCards = body.totalScratchCards || 10000;
-
     await connectDB();
+    const { account: caller, error } = await requireAuth();
+    if (error) return error;
+    if (caller.role !== 'Super_Admin') {
+      return Response.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const totalScratchCards = body.totalScratchCards ?? 10000;
+    if (!Number.isInteger(totalScratchCards) || totalScratchCards < 0 || totalScratchCards > 10_000_000) {
+      return Response.json(
+        { success: false, error: 'totalScratchCards must be a whole number from 0 to 10,000,000' },
+        { status: 400 },
+      );
+    }
 
     // Update all Merchant accounts to have scratch tracking
     const result = await account.updateMany(

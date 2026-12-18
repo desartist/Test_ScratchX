@@ -3,6 +3,7 @@ import React from "react";
 import PropTypes from "prop-types";
 import Skeleton from "@/components/ui/Skeleton";
 import styles from "./SubscriptionHero.module.css";
+import { IS_DEMO } from "@/lib/demoMode";
 
 function fallback(value) {
   if (value === null || value === undefined || value === "") return "—";
@@ -82,7 +83,8 @@ export default function SubscriptionHero({
         </div>
       )}
 
-      <div className={styles.actions}>
+      {/* Nothing can be bought in the demo (demo.thescratchx.com), so no plan buttons there. */}
+      {!IS_DEMO && <div className={styles.actions}>
         <button
           type="button"
           className={`${styles.btn} ${styles.btnLight}`}
@@ -97,7 +99,7 @@ export default function SubscriptionHero({
         >
           Choose Plans
         </button>
-      </div>
+      </div>}
 
       {status && <span className={styles.srOnly}>Status: {status}</span>}
     </section>

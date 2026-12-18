@@ -4,6 +4,7 @@ import Account from '@/models/accountModel';
 import PasswordResetToken from '@/models/passwordResetTokenModel';
 import jwtService from '@/lib/jwtService';
 import nodemailer from 'nodemailer';
+import { IS_DEMO } from '@/lib/demoMode';
 
 // Initialize email transporter (real SMTP — see SMTP_* vars in .env.local)
 let transporter = null;
@@ -12,7 +13,8 @@ function initializeTransporter() {
   if (transporter) return transporter;
 
   // Only initialize if SMTP credentials are provided
-  if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+  // Never in the demo (demo.thescratchx.com sends no email; the route is also blocked there).
+  if (!IS_DEMO && process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
     transporter = nodemailer.createTransport({
       host: process.env.SMTP_HOST,
       port: parseInt(process.env.SMTP_PORT || '587', 10),

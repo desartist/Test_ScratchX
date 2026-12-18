@@ -11,25 +11,28 @@ describe('subscription plan flag', () => {
     expect(schemaPath.options.default).toBe(false);
   });
 
-  it('is enabled on Smart and off on Core in the seed script', () => {
-    const seed = read('scripts/seed-subscription-plans.js');
-    expect(seed.match(/canUseLuckyDraw: true,/g)).toHaveLength(1);
-    expect(seed.match(/canUseLuckyDraw: false,/g)).toHaveLength(1);
-    expect(seed.indexOf('canUseLuckyDraw: false')).toBeLessThan(seed.indexOf("name: 'Smart'"));
-    expect(seed.indexOf('canUseLuckyDraw: true')).toBeGreaterThan(seed.indexOf("name: 'Smart'"));
+  it('is enabled on Smart and off on Core in the seeded plans', () => {
+    // The plan definitions live in lib/seeds/subscriptionPlanDefinitions.js, shared by
+    // scripts/seed-subscription-plans.js and the demo seed.
+    const { SUBSCRIPTION_PLAN_DEFINITIONS } = require('@/lib/seeds/subscriptionPlanDefinitions');
+    const flag = Object.fromEntries(SUBSCRIPTION_PLAN_DEFINITIONS.map((p) => [p.name, p.features.canUseLuckyDraw]));
+    expect(flag).toEqual({ Core: false, Smart: true });
+    expect(read('scripts/seed-subscription-plans.js')).toContain('upsertSubscriptionPlans(SubscriptionPlan');
   });
 });
 
 describe('middleware', () => {
   const source = read('middleware.js');
-  const matcher = source.slice(source.indexOf('export const config'));
 
   it('protects the merchant pages and API', () => {
     expect(source).toContain("pathname.startsWith('/lucky-draws')");
     expect(source).toContain("pathname.startsWith('/api/lucky-draws')");
-    expect(matcher).toContain("'/lucky-draws'");
-    expect(matcher).toContain("'/lucky-draws/:path*'");
-    expect(matcher).toContain("'/api/lucky-draws/:path*'");
+    // The matcher is catch-all since Demo Mode; the paths the product rules run on are the old
+    // matcher list, kept as LEGACY_PREFIXES (proved equal to the old matcher in __tests__/unit/demoMode).
+    const { isLegacyPath } = require('@/middleware');
+    for (const path of ['/lucky-draws', '/lucky-draws/new', '/api/lucky-draws/campaigns']) {
+      expect(isLegacyPath(path)).toBe(true);
+    }
   });
 
   it('applies the store and subscription gates to the merchant pages', () => {
@@ -38,10 +41,11 @@ describe('middleware', () => {
   });
 
   it('leaves the public customer page, customer API and cron out of the matcher', () => {
-    expect(matcher).not.toMatch(/'\/lucky-draw'/);
-    expect(matcher).not.toMatch(/'\/lucky-draw\//);
-    expect(matcher).not.toContain('/api/customer');
-    expect(matcher).not.toContain('/api/cron');
+    // With the demo flag off these pass straight through middleware, untouched.
+    const { isLegacyPath } = require('@/middleware');
+    for (const path of ['/lucky-draw/abc', '/lucky-draw/abc/reveal', '/api/customer/lucky-draw/otp', '/api/cron/lucky-draw']) {
+      expect(isLegacyPath(path)).toBe(false);
+    }
   });
 });
 
