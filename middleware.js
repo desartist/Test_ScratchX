@@ -38,7 +38,11 @@ const AUTH_COOKIES = [
  * buys an attacker a rendered dashboard shell.
  */
 async function isValidAuthToken(token, sessionId) {
-  const secret = process.env.COOKIE_SECRET;
+  // Same secret the server uses: the demo's DEMO_COOKIE_SECRET when DEMO_MODE=true (see
+  // applyDemoEnv in lib/demoMode.js). Named literally — the Edge runtime only receives variables
+  // the code spells out.
+  const secret =
+    (process.env.DEMO_MODE === 'true' && process.env.DEMO_COOKIE_SECRET) || process.env.COOKIE_SECRET;
   if (!secret || !token || !sessionId) return false;
 
   const enc = new TextEncoder();

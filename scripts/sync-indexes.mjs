@@ -7,8 +7,10 @@
 import fs from 'fs';
 import path from 'path';
 import mongoose from 'mongoose';
+import { applyDemoEnv } from '../lib/demoMode.js';
 
 const modelsDir = path.resolve('models');
+applyDemoEnv(); // with .env.demo (DEMO_MODE=true) this targets DEMO_MONGODB_URI; otherwise no change
 const uri = process.env.MONGODB_URI || process.env.DB_URL;
 if (!uri) {
   console.error('MONGODB_URI (or DB_URL) is not set');

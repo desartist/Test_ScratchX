@@ -12,7 +12,9 @@
  */
 import mongoose from 'mongoose';
 import { seedDemo, clearDemo } from '../lib/demo/seedDemo.js';
+import { applyDemoEnv } from '../lib/demoMode.js';
 
+applyDemoEnv(); // DEMO_MONGODB_URI wins when DEMO_MODE=true (as in .env.demo)
 const uri = process.env.MONGODB_URI || process.env.DB_URL;
 if (!uri) {
   console.error('✗ Set MONGODB_URI to the demo database (…/scratchx_demo).');
