@@ -25,11 +25,11 @@ jest.mock('@/lib/connectDB', () => ({ connectDB: jest.fn().mockResolvedValue(und
 
 import mongoose from 'mongoose';
 
-/** Loads modules fresh with NEXT_PUBLIC_DEMO_MODE on or off; React and the renderer come from the same load. */
+/** Loads modules fresh with DEMO_MODE on or off; React and the renderer come from the same load. */
 function load(demo, paths) {
-  const previous = process.env.NEXT_PUBLIC_DEMO_MODE;
-  if (demo) process.env.NEXT_PUBLIC_DEMO_MODE = 'true';
-  else delete process.env.NEXT_PUBLIC_DEMO_MODE;
+  const previous = process.env.DEMO_MODE;
+  if (demo) process.env.DEMO_MODE = 'true';
+  else delete process.env.DEMO_MODE;
   const out = {};
   // The fresh load must use the test's (connected) mongoose, not a second unconnected copy.
   const connectedMongoose = require('mongoose');
@@ -39,8 +39,8 @@ function load(demo, paths) {
     out.render = require('react-dom/server').renderToString;
     for (const [key, path] of Object.entries(paths)) out[key] = require(path);
   });
-  if (previous === undefined) delete process.env.NEXT_PUBLIC_DEMO_MODE;
-  else process.env.NEXT_PUBLIC_DEMO_MODE = previous;
+  if (previous === undefined) delete process.env.DEMO_MODE;
+  else process.env.DEMO_MODE = previous;
   return out;
 }
 

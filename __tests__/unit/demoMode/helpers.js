@@ -30,15 +30,15 @@ export function makeRequest(path, { method = 'GET', cookies = {} } = {}) {
   return new NextRequest(new URL(path, 'https://demo.thescratchx.com'), { method, headers });
 }
 
-/** Loads middleware.js fresh with NEXT_PUBLIC_DEMO_MODE set (or unset). */
+/** Loads middleware.js fresh with DEMO_MODE set (or unset). */
 export function loadMiddleware(demo) {
-  const previous = process.env.NEXT_PUBLIC_DEMO_MODE;
-  if (demo) process.env.NEXT_PUBLIC_DEMO_MODE = 'true';
-  else delete process.env.NEXT_PUBLIC_DEMO_MODE;
+  const previous = process.env.DEMO_MODE;
+  if (demo) process.env.DEMO_MODE = 'true';
+  else delete process.env.DEMO_MODE;
   let mod;
   jest.isolateModules(() => { mod = require('@/middleware'); });
-  if (previous === undefined) delete process.env.NEXT_PUBLIC_DEMO_MODE;
-  else process.env.NEXT_PUBLIC_DEMO_MODE = previous;
+  if (previous === undefined) delete process.env.DEMO_MODE;
+  else process.env.DEMO_MODE = previous;
   return mod;
 }
 

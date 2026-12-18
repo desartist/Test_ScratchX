@@ -7,15 +7,15 @@ const mockSeedDemo = jest.fn(async () => ({ database: 'scratchx_demo', personas:
 jest.mock('@/lib/demo/seedDemo', () => ({ seedDemo: (...args) => mockSeedDemo(...args) }));
 
 function load(demo) {
-  const previous = process.env.NEXT_PUBLIC_DEMO_MODE;
-  if (demo) process.env.NEXT_PUBLIC_DEMO_MODE = 'true';
-  else delete process.env.NEXT_PUBLIC_DEMO_MODE;
+  const previous = process.env.DEMO_MODE;
+  if (demo) process.env.DEMO_MODE = 'true';
+  else delete process.env.DEMO_MODE;
   const connected = require('mongoose');
   jest.doMock('mongoose', () => connected);
   let route;
   jest.isolateModules(() => { route = require('@/app/api/demo/reset/route'); });
-  if (previous === undefined) delete process.env.NEXT_PUBLIC_DEMO_MODE;
-  else process.env.NEXT_PUBLIC_DEMO_MODE = previous;
+  if (previous === undefined) delete process.env.DEMO_MODE;
+  else process.env.DEMO_MODE = previous;
   return route;
 }
 

@@ -3,7 +3,7 @@ import {
   IS_DEMO, matchesPrefix, isDemoPageAllowed, isDemoApiAllowed, DEMO_PERSONAS,
 } from '@/lib/demoMode';
 
-it('is off unless NEXT_PUBLIC_DEMO_MODE is exactly "true"', () => {
+it('is off unless DEMO_MODE is exactly "true"', () => {
   expect(IS_DEMO).toBe(false);
   expect(DEMO_PERSONAS.retailer.email).toBe('retailer@demo.thescratchx.com');
   expect(DEMO_PERSONAS.wholesaler.email).toBe('wholesaler@demo.thescratchx.com');

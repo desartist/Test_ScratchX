@@ -249,7 +249,7 @@ export function isLegacyPath(pathname) {
   return LEGACY_EXACT.includes(pathname) || LEGACY_PREFIXES.some((p) => matchesPrefix(pathname, p));
 }
 
-// ── Demo Mode (demo.thescratchx.com only: NEXT_PUBLIC_DEMO_MODE=true) ──────
+// ── Demo Mode (demo.thescratchx.com only: DEMO_MODE=true) ──────
 // Only the Merchant panel and the public customer journey exist in the demo. Every other page
 // goes back to the demo landing page and every other API is refused, whatever the cookies say.
 function demoRefusal() {

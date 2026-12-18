@@ -428,10 +428,11 @@ describe('claim after scratch', () => {
     expect((await bad('', '9877777777')).data).toMatchObject({ field: 'customerName' });
     expect((await bad('Riya', '98777')).data).toMatchObject({ field: 'customerMobile' });
 
-    // 11 minutes after the scratch: too late.
+    // 12 minutes after the scratch: past the 10-minute window and its 1-minute grace (exactly 11
+    // minutes would sit on the limit and pass whenever the claim runs in the same millisecond).
     await CustomerParticipation.collection.updateOne(
       { _id: new mongoose.Types.ObjectId(participationId) },
-      { $set: { revealed_at: new Date(Date.now() - 11 * 60 * 1000) } },
+      { $set: { revealed_at: new Date(Date.now() - 12 * 60 * 1000) } },
     );
     const late = await claimOf(participationId, cookie);
     expect(late.status).toBe(410);

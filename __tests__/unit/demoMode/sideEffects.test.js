@@ -14,11 +14,11 @@ const mockSendMail = jest.fn(async () => ({ messageId: 'real-smtp-id' }));
 const mockCreateTransport = jest.fn(() => ({ sendMail: mockSendMail, verify: async () => true }));
 const mockTwilioCreate = jest.fn(async () => ({ sid: 'SM-real' }));
 
-/** Fresh modules with NEXT_PUBLIC_DEMO_MODE on/off; real SMTP and Twilio are spies. */
+/** Fresh modules with DEMO_MODE on/off; real SMTP and Twilio are spies. */
 function load(demo, paths) {
-  const previous = process.env.NEXT_PUBLIC_DEMO_MODE;
-  if (demo) process.env.NEXT_PUBLIC_DEMO_MODE = 'true';
-  else delete process.env.NEXT_PUBLIC_DEMO_MODE;
+  const previous = process.env.DEMO_MODE;
+  if (demo) process.env.DEMO_MODE = 'true';
+  else delete process.env.DEMO_MODE;
   const connected = require('mongoose');
   jest.doMock('mongoose', () => connected);
   jest.doMock('nodemailer', () => ({ createTransport: mockCreateTransport }));
@@ -27,8 +27,8 @@ function load(demo, paths) {
   jest.isolateModules(() => {
     for (const [key, path] of Object.entries(paths)) out[key] = require(path);
   });
-  if (previous === undefined) delete process.env.NEXT_PUBLIC_DEMO_MODE;
-  else process.env.NEXT_PUBLIC_DEMO_MODE = previous;
+  if (previous === undefined) delete process.env.DEMO_MODE;
+  else process.env.DEMO_MODE = previous;
   return out;
 }
 
@@ -174,15 +174,50 @@ describe('one-time codes', () => {
 describe('WhatsApp', () => {
   it('opens nothing in the demo, and opens wa.me otherwise', () => {
     const open = jest.fn();
-    global.window = { open };
+    // In the browser the flag comes from the page (app/layout.js writes window.__SX_DEMO_MODE__).
+    global.window = { open, __SX_DEMO_MODE__: true };
     try {
       load(true, { wa: '@/lib/utils/whatsapp' }).wa.openWhatsApp('+91 98765 43210', 'Hello');
       expect(open).not.toHaveBeenCalled();
+      global.window = { open };
       load(false, { wa: '@/lib/utils/whatsapp' }).wa.openWhatsApp('+91 98765 43210', 'Hello');
       expect(open).toHaveBeenCalledWith('https://wa.me/919876543210?text=Hello', '_blank');
     } finally {
       delete global.window;
     }
+  });
+});
+
+describe('the demo flag', () => {
+  it('the server reads DEMO_MODE; the browser reads the flag the page writes (never a server variable)', () => {
+    expect(load(true, { m: '@/lib/demoMode' }).m.IS_DEMO).toBe(true);
+    expect(load(false, { m: '@/lib/demoMode' }).m.IS_DEMO).toBe(false);
+    global.window = {};
+    try {
+      expect(load(true, { m: '@/lib/demoMode' }).m.IS_DEMO).toBe(false); // DEMO_MODE alone doesn't reach the browser
+      global.window = { __SX_DEMO_MODE__: true };
+      expect(load(false, { m: '@/lib/demoMode' }).m.IS_DEMO).toBe(true);
+    } finally {
+      delete global.window;
+    }
+  });
+
+  it('the layout writes the flag into the page only on the demo', () => {
+    const cssMock = () => ({});
+    jest.doMock('@/app/layout.module.css', cssMock);
+    jest.doMock('@/app/globals.css', cssMock);
+    jest.doMock('@/app/fontNumbers.css', cssMock);
+    // Only the <head> matters here: the app's providers (router, auth, queries) become pass-throughs.
+    const passThrough = ({ children }) => children;
+    jest.doMock('@/components/auth/AuthProvider', () => ({ AuthProvider: passThrough }));
+    jest.doMock('@/components/subscription/SubscriptionContext', () => ({ SubscriptionProvider: passThrough }));
+    jest.doMock('@/components/providers/QueryProvider', () => ({ __esModule: true, default: passThrough }));
+    const render = (demo) => {
+      const { l, React, server } = load(demo, { l: '@/app/layout', React: 'react', server: 'react-dom/server' });
+      return server.renderToStaticMarkup(React.createElement(l.default, null, 'x'));
+    };
+    expect(render(true)).toContain('window.__SX_DEMO_MODE__=true;');
+    expect(render(false)).not.toContain('__SX_DEMO_MODE__');
   });
 });
 

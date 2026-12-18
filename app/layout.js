@@ -6,7 +6,7 @@ import styles from "./layout.module.css";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { SubscriptionProvider } from "@/components/subscription/SubscriptionContext";
 import QueryProvider from "@/components/providers/QueryProvider";
-import { IS_DEMO } from "@/lib/demoMode";
+import { IS_DEMO, DEMO_FLAG_GLOBAL } from "@/lib/demoMode";
 
 // Browser bar / installed-app title bar colour (matches app/manifest.js).
 export const viewport = {
@@ -102,6 +102,9 @@ export default function RootLayout({ children }) {
         <link rel="preconnect" href="https://use.typekit.net" crossOrigin="anonymous" />
         <link rel="preconnect" href="https://p.typekit.net" crossOrigin="anonymous" />
         <link rel="stylesheet" href={TYPEKIT_KIT_URL} />
+        {/* Demo Mode: DEMO_MODE is a server variable, so tell the browser before any app code runs
+            (lib/demoMode.js reads this in client components). Only on the demo deployment. */}
+        {IS_DEMO && <script dangerouslySetInnerHTML={{ __html: `window.${DEMO_FLAG_GLOBAL}=true;` }} />}
       </head>
       <body suppressHydrationWarning>
         <QueryProvider>
