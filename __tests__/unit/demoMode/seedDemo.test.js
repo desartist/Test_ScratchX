@@ -16,7 +16,7 @@ import ScratchCardRecord from '@/models/scratchCardRecordModel';
 import ScratchCardTransaction from '@/models/scratchCardTransactionModel';
 import LuckyDrawCampaign from '@/models/luckyDrawCampaignModel';
 import Notification from '@/models/notificationModel';
-import { seedDemo, assertDemoDatabase, clearDemo } from '@/lib/demo/seedDemo';
+import { seedDemo, assertDemoDatabase, clearDemo, resolveDemoDataset } from '@/lib/demo/seedDemo';
 import { DEMO_JOURNEY_CAMPAIGN_NAME, DEMO_PERSONAS } from '@/lib/demoMode';
 import { campaignDisplayStatus } from '@/lib/campaignDisplayStatus';
 import { PLATFORM_NOTICE_VERSION } from '@/lib/platformNoticeContent';
@@ -50,10 +50,51 @@ describe('guards', () => {
   });
 });
 
-describe('the seeded demo', () => {
+describe('the minimal demo (the default)', () => {
+  beforeEach(async () => {
+    await seedDemo({ now: NOW });
+  }, 60000);
+
+  it('has only what a live demo needs: the two Merchants, their stores and an active Smart plan', async () => {
+    expect(await Account.countDocuments()).toBe(2);
+    for (const persona of ['retailer', 'wholesaler']) {
+      const account = await merchantOf(persona);
+      expect(account).toMatchObject({
+        role: 'Merchant', status: 'active', activePlan: 'SMART',
+        onboarding: expect.objectContaining({ hasCompletedStoreCreation: true }),
+      });
+      expect(await Store.countDocuments({ merchant_id: account._id, status: 'active' })).toBe(3);
+      expect(await Subscription.countDocuments({ ownerId: account._id, status: 'active' })).toBe(1);
+    }
+    expect(await SubscriptionPlan.findOne({ name: 'Smart' }).lean()).toMatchObject({ features: expect.objectContaining({ canUseLuckyDraw: true }) });
+    // No sample data: everything else is created live.
+    expect(await Campaign.countDocuments()).toBe(0);
+    expect(await LuckyDrawCampaign.countDocuments()).toBe(0);
+    expect(await CustomerParticipation.collection.countDocuments()).toBe(0);
+    expect(await ScratchCardRecord.countDocuments()).toBe(0);
+    expect(await Notification.countDocuments()).toBe(0);
+  });
+
+  it('a later full seed adds the sample data (and minimal wipes it again)', async () => {
+    await seedDemo({ now: NOW, dataset: 'full' });
+    expect(await Campaign.countDocuments()).toBeGreaterThan(0);
+    await seedDemo({ now: NOW });
+    expect(await Campaign.countDocuments()).toBe(0);
+    expect(await Account.countDocuments()).toBe(2);
+  }, 60000);
+
+  it('picks the dataset from the option, then DEMO_SEED, else minimal', () => {
+    expect(resolveDemoDataset(undefined)).toBe(process.env.DEMO_SEED ? resolveDemoDataset(process.env.DEMO_SEED) : 'minimal');
+    expect(resolveDemoDataset('FULL')).toBe('full');
+    expect(resolveDemoDataset('')).toBe('minimal');
+    expect(() => resolveDemoDataset('huge')).toThrow('Unknown demo dataset');
+  });
+});
+
+describe('the full sample demo', () => {
   let summary;
   beforeEach(async () => {
-    summary = await seedDemo({ now: NOW });
+    summary = await seedDemo({ now: NOW, dataset: 'full' });
   }, 60000);
 
   it('creates the two Merchant personas, ready to use', async () => {
@@ -232,7 +273,7 @@ describe('the seeded demo', () => {
     await mongoose.connection.db.collection('leads').insertOne({ junk: true });
     await mongoose.connection.db.collection('sessions').insertOne({ junk: true });
 
-    await seedDemo({ now: NOW });
+    await seedDemo({ now: NOW, dataset: 'full' });
     expect(await snapshot()).toEqual(first);
     expect(await mongoose.connection.db.collection('leads').countDocuments()).toBe(0);
     expect(await mongoose.connection.db.collection('sessions').countDocuments()).toBe(0);

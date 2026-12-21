@@ -18,6 +18,7 @@ import {
   findResumableForDevice,
 } from "@/lib/participationCooldown";
 import { enforce, clientIp } from "@/lib/rateLimit";
+import { IS_DEMO } from "@/lib/demoMode";
 import {
   pickEligibleReward,
   MESSAGES as REWARD_MESSAGES,
@@ -123,8 +124,11 @@ export async function POST(request) {
       .lean();
     const isWholesale =
       merchantForLocationCheck?.profile?.businessModel === "Wholesale";
+    // No "customer is at the store" check for wholesale merchants, nor on demo.thescratchx.com
+    // (its stores are sample addresses and prospects play from wherever they are).
+    const skipsGeofence = isWholesale || IS_DEMO;
 
-    if (!isWholesale) {
+    if (!skipsGeofence) {
       if (
         customerLatitude === undefined ||
         customerLatitude === null ||
@@ -185,7 +189,7 @@ export async function POST(request) {
     if (
       !verifiedStore ||
       !verifiedStore.storeId ||
-      (!isWholesale &&
+      (!skipsGeofence &&
         (verifiedStore.latitude === undefined ||
           verifiedStore.longitude === undefined))
     ) {
@@ -257,7 +261,7 @@ export async function POST(request) {
     // ===== RE-VALIDATE LOCATION (skipped entirely for wholesale merchants) =====
     let distanceFromStore = null;
 
-    if (!isWholesale) {
+    if (!skipsGeofence) {
       const ALLOWED_RADIUS_METERS = 250;
       // Same accuracy-aware widening as /api/customer/location-verify — a
       // customer's own GPS uncertainty is added to the base radius (capped),

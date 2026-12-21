@@ -8,7 +8,7 @@ import { seedDemo } from '@/lib/demo/seedDemo';
  * GET|POST /api/demo/reset — demo.thescratchx.com only (404 everywhere else).
  *
  * Wipes the demo database and seeds it again (lib/demo/seedDemo.js), so every morning the demo
- * starts from the same fresh, sample data with dates relative to today. Called nightly by the
+ * starts fresh. Seeds the minimal set (accounts, stores, plan) unless DEMO_SEED=full. Called nightly by the
  * Vercel cron in vercel.json (02:00 IST) with "Authorization: Bearer <CRON_SECRET>"; can also be
  * run by hand with the same header. Everyone signed in to the demo is signed out by the reset.
  *

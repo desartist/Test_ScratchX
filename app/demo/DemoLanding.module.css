@@ -1,217 +1,296 @@
+/* demo.thescratchx.com landing page ("Explore ScratchX"). Mobile first; two cards per row. */
+
 .page {
   min-height: 100vh;
-  background: var(--color-off-white, #f9f9f9);
-  color: var(--color-navy, #010f44);
-  font-family: var(--font-afacad), system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  color: #0b1145;
+  font-family: var(--font-text, poppins, system-ui, sans-serif);
 }
 
 .top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 18px 32px;
+  height: 52px;
+  padding: 0 24px;
   background: #ffffff;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid #e4e4e7;
 }
 
 .logo {
-  height: 34px;
+  height: 26px;
   width: auto;
 }
 
-.badge {
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: var(--color-primary-light, #fff3e0);
-  color: var(--color-primary-hover, #d98e14);
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .main {
-  max-width: 1040px;
+  flex: 1;
+  width: 100%;
+  max-width: 760px;
   margin: 0 auto;
-  padding: 40px 24px 56px;
+  padding: 28px 20px 48px;
 }
 
 .title {
-  margin: 0 0 8px;
-  font-size: 36px;
-  line-height: 1.15;
+  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #0b1145;
 }
 
 .lead {
   margin: 0 0 24px;
-  font-size: 18px;
-  color: var(--color-muted, #637080);
+  font-size: 13px;
+  line-height: 1.45;
+  color: #637080;
 }
 
 .notice,
 .error {
-  margin: 0 0 20px;
-  padding: 12px 16px;
-  border-radius: 8px;
-  font-size: 15px;
+  margin: 0 0 18px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
 }
 
 .notice {
-  background: var(--color-primary-light, #fff3e0);
-  border: 1px solid var(--color-primary-disabled, #ffcc80);
+  background: #fff3e0;
+  border: 1px solid #ffcc80;
 }
 
 .error {
-  background: #fff0f0;
-  border: 1px solid #ffc9c9;
+  background: #fdecec;
+  border: 1px solid #f5b5b5;
   color: #b42318;
 }
 
 .codeRow {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-  margin: 0 0 20px;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 18px;
 }
 
 .codeLabel {
+  font-size: 13px;
   font-weight: 600;
 }
 
 .codeInput {
-  flex: 0 1 280px;
-  min-width: 0;
+  max-width: 320px;
   padding: 10px 12px;
-  border: 1px solid #d0d5dd;
-  border-radius: 8px;
+  border: 1px solid #d4d4d8;
+  border-radius: 10px;
   font: inherit;
-  font-size: 16px; /* 16px stops iOS zooming into the field */
+  font-size: 14px;
 }
 
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 10px;
 }
 
 .card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 22px;
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 12px;
+  align-items: flex-start;
+  padding: 14px 14px 18px;
+  border: 0;
+  border-radius: 16px;
+  background: #f6f6f7;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.card:hover:not(:disabled) {
+  background: #efeff2;
+  transform: translateY(-2px);
+}
+
+.card:focus-visible {
+  outline: 2px solid #6d4aff;
+  outline-offset: 2px;
+}
+
+.card:disabled {
+  cursor: default;
+}
+
+.card[aria-busy="true"] {
+  background: #efeff2;
+}
+
+.art {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.artImg {
+  width: 100%;
+  max-width: 128px;
+  aspect-ratio: 1;
+  object-fit: contain;
 }
 
 .cardTitle {
-  margin: 0;
-  font-size: 20px;
-}
-
-.cardText {
-  margin: 0;
-  flex: 1;
-  color: var(--color-gray-dark, #595858);
-  font-size: 15px;
-  line-height: 1.45;
-}
-
-.startBtn,
-.secondaryBtn {
-  align-self: flex-start;
-  padding: 10px 18px;
-  border-radius: 8px;
-  font: inherit;
+  /* Scales with the phone so "Instant Win (Cust.)" stays on one line from 360 px up. */
+  font-size: clamp(12px, 3.5vw, 15px);
   font-weight: 600;
-  font-size: 15px;
+  line-height: 1.25;
+  color: #000000;
+}
+
+.cardSubtitle {
+  margin-top: 2px;
+  font-size: clamp(11px, 3.1vw, 13px);
+  color: #637080;
+}
+
+.footer {
+  padding: 22px 16px;
+  border-top: 1px solid #e4e4e7;
+  background: #f9f9fa;
+  text-align: center;
+  font-size: 12px;
+  color: #4b5563;
+}
+
+/* Customer demo: QR sheet */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(11, 17, 69, 0.45);
+}
+
+.sheet {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  padding: 28px 24px 24px;
+  border-radius: 20px 20px 0 0;
+  background: #ffffff;
+  text-align: center;
+}
+
+.sheetClose {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  border: 0;
+  background: none;
+  font-size: 26px;
+  line-height: 1;
+  color: #637080;
+  cursor: pointer;
+}
+
+.sheetTitle {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.sheetText {
+  margin: 0 0 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #637080;
+}
+
+.qrBox {
+  display: inline-flex;
+  padding: 12px;
+  margin-bottom: 18px;
+  border: 1px solid #e4e4e7;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.qrPlaceholder {
+  width: 176px;
+  height: 176px;
+}
+
+.primaryBtn {
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--color-primary, #ef9e1b);
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
 }
 
-.startBtn {
-  border: none;
-  background: var(--color-primary, #ef9e1b);
-  color: #ffffff;
-}
-
-.startBtn:hover:not(:disabled) {
-  background: var(--color-primary-hover, #d98e14);
-}
-
-.startBtn:disabled {
-  opacity: 0.7;
-  cursor: default;
-}
-
-.secondaryBtn {
-  border: 1px solid var(--color-navy, #010f44);
-  background: #ffffff;
-  color: var(--color-navy, #010f44);
-}
-
-.journeyCard {
-  grid-column: 1 / -1;
-  flex-direction: row;
-  align-items: center;
-  gap: 24px;
-}
-
-.journeyText {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex: 1;
-  min-width: 0;
-}
-
-.qrBox {
-  flex-shrink: 0;
-  padding: 10px;
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 10px;
-  line-height: 0;
-}
-
-.qrPlaceholder {
-  width: 148px;
-  height: 148px;
-}
-
-.muted {
-  margin: 0;
-  color: var(--color-muted, #637080);
-  font-size: 14px;
-}
-
-@media (max-width: 720px) {
+@media (min-width: 768px) {
   .top {
-    padding: 14px 16px;
+    height: 64px;
+    padding: 0 32px;
   }
 
   .logo {
-    height: 28px;
+    height: 30px;
   }
 
   .main {
-    padding: 28px 16px 40px;
+    padding: 48px 24px 64px;
   }
 
   .title {
-    font-size: 28px;
+    font-size: 36px;
   }
 
   .lead {
     font-size: 16px;
+    margin-bottom: 32px;
   }
 
   .grid {
-    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
   }
 
-  .journeyCard {
-    flex-direction: column;
-    align-items: flex-start;
+  .card {
+    padding: 20px 24px 26px;
+    border-radius: 24px;
+  }
+
+  .artImg {
+    max-width: 190px;
+  }
+
+  .cardTitle {
+    font-size: 19px;
+  }
+
+  .cardSubtitle {
+    font-size: 15px;
+  }
+
+  .footer {
+    font-size: 14px;
+  }
+
+  .backdrop {
+    align-items: center;
+  }
+
+  .sheet {
+    border-radius: 20px;
   }
 }

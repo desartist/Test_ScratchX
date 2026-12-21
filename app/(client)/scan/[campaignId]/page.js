@@ -216,7 +216,7 @@ export default function ScanClientPage() {
     // requirement. We still capture GPS the same as any other campaign
     // (for the same record-keeping every participation gets) — we just
     // never call location-verify or block progress on the result.
-    if (campaign?.isWholesale) {
+    if (campaign?.skipsGeofence || campaign?.isWholesale) {
       const storesList = staffStoreId
         ? (campaign?.assignedStores || []).filter((s) => String(s.storeId) === String(staffStoreId))
         : campaign?.assignedStores;

@@ -27,7 +27,7 @@ import {
 import styles from "./DashboardLayout.module.css";
 import { SALES_EXECUTIVE_ENABLED, LUCKY_DRAW_ENABLED } from "@/lib/featureFlags";
 import { IS_DEMO, demoNavItems } from "@/lib/demoMode";
-import DemoBanner from "@/components/demo/DemoBanner";
+import ExitDemoButton from "@/components/demo/ExitDemoButton";
 
 const NAV_ICONS = {
   dashboard: IconDashboard,
@@ -649,6 +649,7 @@ export default function DashboardLayout({ children, role }) {
                   {onLuckyDrawList ? "Create Lucky Draw" : "Create Campaign"}
                 </Link>
               )}
+              {IS_DEMO && <ExitDemoButton onExit={logout} />}
               <Link href="/notifications" className={styles.notificationBtn} aria-label="Notifications">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -678,9 +679,6 @@ export default function DashboardLayout({ children, role }) {
         </header>
 
         <div className={styles.content}>
-          {/* Inside the content area so it sits just under the header — on phones the header is
-              fixed and the content area is already padded to clear it. */}
-          {IS_DEMO && <DemoBanner onExit={logout} />}
           {children}
         </div>
       </main>

@@ -1,37 +1,74 @@
 "use client";
-import React, { useState, useSyncExternalStore } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import QRCode from "react-qr-code";
 import styles from "./DemoLanding.module.css";
 
-/** The four signed-in demos: who they sign in as and where they start. */
+/**
+ * The six demo cards. Business cards sign in as a demo Merchant and open a page; customer cards
+ * open the public page of the newest live campaign (QR code + "Open on this device").
+ */
 export const DEMO_CARDS = [
   {
     key: "retailer",
+    kind: "business",
     persona: "retailer",
     target: "/merchant-overview",
-    title: "Retailer demo",
-    text: "A retail shop with three stores: dashboard, campaigns, customers and analytics.",
+    title: "Retailer",
+    subtitle: "Business Panel",
+    image: "/demo/retailer.webp",
   },
   {
     key: "wholesaler",
+    kind: "business",
     persona: "wholesaler",
     target: "/merchant-overview",
-    title: "Wholesaler demo",
-    text: "A wholesale business running bulk-order scratch campaigns for its trade buyers.",
+    title: "Wholesaler",
+    subtitle: "Business Panel",
+    image: "/demo/wholesaler.webp",
   },
   {
     key: "campaign",
+    kind: "business",
     persona: "retailer",
     target: "/campaign",
-    title: "Campaign demo",
-    text: "Scratch-card campaigns in every state — draft, scheduled, live and ended. Create one too.",
+    title: "Instant Win",
+    subtitle: "Campaign Demo",
+    image: "/demo/instant-win.webp",
   },
   {
     key: "lucky-draw",
+    kind: "business",
     persona: "retailer",
     target: "/lucky-draws",
-    title: "Lucky Draw demo",
-    text: "Lucky draws from set-up to entries, live draw and prize redemption.",
+    title: "Lucky Draw",
+    subtitle: "Campaign Demo",
+    image: "/demo/lucky-draw.webp",
+  },
+  {
+    key: "instant-win-customer",
+    kind: "customer",
+    campaign: "instantWin",
+    title: "Instant Win (Cust.)",
+    subtitle: "Customer Demo",
+    image: "/demo/instant-win-customer.webp",
+    sheetTitle: "Instant Win — customer view",
+    sheetText: "What a shopper sees: scan the shop's QR code, pick a card, scratch and win.",
+    emptyText: "There's no live Instant Win campaign yet. Create one and set it live, then come back here.",
+    createCard: "campaign",
+    createLabel: "Create an Instant Win campaign",
+  },
+  {
+    key: "lucky-draw-customer",
+    kind: "customer",
+    campaign: "luckyDraw",
+    title: "Lucky Draw (Cust.)",
+    subtitle: "Customer Demo",
+    image: "/demo/lucky-draw-customer.webp",
+    sheetTitle: "Lucky Draw — customer view",
+    sheetText: "What a shopper sees: scan, verify their number, scratch a ticket and join the draw.",
+    emptyText: "There's no Lucky Draw open for entries yet. Create one and set it live, then come back here.",
+    createCard: "lucky-draw",
+    createLabel: "Create a Lucky Draw",
   },
 ];
 
@@ -46,17 +83,28 @@ function messageFor(status, body) {
   return body?.error || "Couldn't start the demo. Please try again.";
 }
 
-export default function DemoLanding({ locked, needsAccessCode, journeyCampaignId }) {
+export default function DemoLanding({ locked, needsAccessCode, instantWinCampaignId, luckyDrawCampaignId }) {
   const [accessCode, setAccessCode] = useState("");
   const [starting, setStarting] = useState(null);
   const [error, setError] = useState(null);
+  const [sheet, setSheet] = useState(null); // the customer card whose QR sheet is open
   // The QR must carry this site's absolute address. null on the server (and while hydrating),
   // the real origin in the browser — so the server and first client render match.
   const origin = useSyncExternalStore(noSubscribe, browserOrigin, serverOrigin);
 
-  const journeyPath = journeyCampaignId ? `/scan/${journeyCampaignId}` : null;
+  const customerPath = {
+    instantWin: instantWinCampaignId ? `/scan/${instantWinCampaignId}` : null,
+    luckyDraw: luckyDrawCampaignId ? `/lucky-draw/${luckyDrawCampaignId}` : null,
+  };
 
-  const start = async (card) => {
+  useEffect(() => {
+    if (!sheet) return undefined;
+    const onKey = (e) => e.key === "Escape" && setSheet(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheet]);
+
+  const signIn = async (card) => {
     if (needsAccessCode && !accessCode.trim()) {
       setError("Enter the demo access code first.");
       return;
@@ -84,17 +132,29 @@ export default function DemoLanding({ locked, needsAccessCode, journeyCampaignId
     }
   };
 
+  const open = (card) => {
+    if (starting) return;
+    if (card.kind === "customer") setSheet(card);
+    else signIn(card);
+  };
+
+  const sheetPath = sheet ? customerPath[sheet.campaign] : null;
+  const createFromSheet = () => {
+    const target = DEMO_CARDS.find((c) => c.key === sheet.createCard);
+    setSheet(null);
+    signIn({ ...target, target: target.key === "lucky-draw" ? "/lucky-draws/new" : "/campaign/new" });
+  };
+
   return (
     <div className={styles.page}>
       <header className={styles.top}>
         <img src="/horizontal_logo.webp" alt="ScratchX" className={styles.logo} />
-        <span className={styles.badge}>Product demo</span>
       </header>
 
       <main className={styles.main}>
-        <h1 className={styles.title}>See ScratchX in action</h1>
+        <h1 className={styles.title}>Explore ScratchX</h1>
         <p className={styles.lead}>
-          Pick a demo to explore. Everything here is sample data, and it resets every night.
+          Experience business dashboards, reward campaigns, and customer journeys through interactive demos.
         </p>
 
         {locked && (
@@ -122,45 +182,66 @@ export default function DemoLanding({ locked, needsAccessCode, journeyCampaignId
 
         <div className={styles.grid}>
           {DEMO_CARDS.map((card) => (
-            <section key={card.key} className={styles.card}>
-              <h2 className={styles.cardTitle}>{card.title}</h2>
-              <p className={styles.cardText}>{card.text}</p>
-              <button
-                type="button"
-                className={styles.startBtn}
-                onClick={() => start(card)}
-                disabled={starting !== null}
-              >
-                {starting === card.key ? "Starting…" : "Start demo"}
-              </button>
-            </section>
+            <button
+              key={card.key}
+              type="button"
+              className={styles.card}
+              onClick={() => open(card)}
+              disabled={starting !== null}
+              aria-busy={starting === card.key}
+            >
+              <span className={styles.art}>
+                <img src={card.image} alt="" className={styles.artImg} />
+              </span>
+              <span className={styles.cardTitle}>{card.title}</span>
+              <span className={styles.cardSubtitle}>
+                {starting === card.key ? "Starting…" : card.subtitle}
+              </span>
+            </button>
           ))}
-
-          <section className={`${styles.card} ${styles.journeyCard}`}>
-            <div className={styles.journeyText}>
-              <h2 className={styles.cardTitle}>Customer journey</h2>
-              <p className={styles.cardText}>
-                What a shopper sees: scan the shop&apos;s QR code, play the scratch card and win. No login
-                needed — scan this code with your phone&apos;s camera.
-              </p>
-              {journeyPath ? (
-                <a className={styles.secondaryBtn} href={journeyPath}>Open on this device</a>
-              ) : (
-                <p className={styles.muted}>The customer journey isn&apos;t set up yet.</p>
-              )}
-            </div>
-            {journeyPath && (
-              <div className={styles.qrBox} aria-label="QR code for the customer journey">
-                {origin ? (
-                  <QRCode value={`${origin}${journeyPath}`} size={148} level="M" />
-                ) : (
-                  <div className={styles.qrPlaceholder} />
-                )}
-              </div>
-            )}
-          </section>
         </div>
       </main>
+
+      <footer className={styles.footer}>© Copyright 2026 | Powered by Desartist</footer>
+
+      {sheet && (
+        <div className={styles.backdrop} onClick={() => setSheet(null)}>
+          <div
+            className={styles.sheet}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="demo-sheet-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button type="button" className={styles.sheetClose} onClick={() => setSheet(null)} aria-label="Close">
+              ×
+            </button>
+            <h2 id="demo-sheet-title" className={styles.sheetTitle}>{sheet.sheetTitle}</h2>
+            {sheetPath ? (
+              <>
+                <p className={styles.sheetText}>
+                  {sheet.sheetText} Scan this code with your phone&apos;s camera — no login needed.
+                </p>
+                <div className={styles.qrBox} aria-label="QR code for the customer demo">
+                  {origin ? (
+                    <QRCode value={`${origin}${sheetPath}`} size={176} level="M" />
+                  ) : (
+                    <div className={styles.qrPlaceholder} />
+                  )}
+                </div>
+                <a className={styles.primaryBtn} href={sheetPath}>Open on this device</a>
+              </>
+            ) : (
+              <>
+                <p className={styles.sheetText}>{sheet.emptyText}</p>
+                <button type="button" className={styles.primaryBtn} onClick={createFromSheet}>
+                  {sheet.createLabel}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { connectDB } from "@/lib/connectDB";
 import Campaign from "@/models/campaignModel";
 import Range from "@/models/rangeModel";
 import Account from "@/models/accountModel";
+import { IS_DEMO } from "@/lib/demoMode";
 
 /**
  * GET /api/customer/campaign/:id
@@ -116,7 +117,8 @@ export async function GET(request, { params }) {
       {
         success: true,
         data: {
-          campaign: { ...campaign, isWholesale },
+          // skipsGeofence: no location check on the scan page (wholesale, or the demo site).
+          campaign: { ...campaign, isWholesale, skipsGeofence: isWholesale || IS_DEMO },
           // campaign: {
           //   _id: campaign._id,
           //   campaignName: campaign.campaignName,
