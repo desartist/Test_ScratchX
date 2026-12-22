@@ -1,22 +1,24 @@
-/* Public reveal page: the live "stage" customers watch, on a phone in the queue or on the store TV.
-   ScratchX navy with the amber brand colour; winners are scratched open like a ScratchX card.
-   Layout follows the space it has (container queries): a stack on phones, a stage with a prize
-   ladder beside the spotlight from tablets up, and bigger type on TVs. */
+/* Public reveal page: what customers watch, on a phone in the queue or on the store TV.
+   Light, like the Instant Win screens: it sits in components/customer/CustomerPageShell (banner,
+   store card, "Follow us", footer), with the amber brand colour for the prizes and the reveal;
+   winners are scratched open like a ScratchX card. Layout follows the space it has (container
+   queries): a stack on phones, a stage with a prize ladder beside the spotlight from tablets up,
+   and bigger type on TVs. */
 
 .page {
-  --ink: #050d33;
-  --ink-2: #0a1546;
-  --panel: rgba(255, 255, 255, 0.045);
-  --panel-hi: rgba(255, 255, 255, 0.08);
-  --line: #24336f;
-  --line-hi: #3a4c99;
-  --text: #eef1fc;
-  --muted: #b3bbdd;
-  --faint: #8e98c4;
+  --ink: #ffffff;
+  --ink-2: #f8f9fe;
+  --panel: #f8f9fe;
+  --panel-hi: #eef0f8;
+  --line: #e4e7f0;
+  --line-hi: #c9cde0;
+  --text: #0b1347;
+  --muted: #6b6f82;
+  --faint: #9aa0b4;
   --amber: #ef9e1b;
-  --amber-hi: #f8c45c;
+  --amber-hi: #c97a06;
   --amber-ink: #2a1800;
-  --ok: #6fe0a0;
+  --ok: #1f9d55;
 
   position: relative;
   min-height: 100vh;
@@ -29,32 +31,11 @@
 }
 .page ::selection { background: var(--amber); color: var(--amber-ink); }
 
-/* Stage lighting: a warm key light from above and a cool fill from the side. Static on purpose:
-   the reveal itself is the one moment that moves. */
-.backdrop {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(60% 42% at 50% -6%, rgba(239, 158, 27, 0.26), transparent 70%),
-    radial-gradient(40% 50% at 100% 30%, rgba(70, 96, 255, 0.14), transparent 70%),
-    radial-gradient(45% 55% at 0% 85%, rgba(70, 96, 255, 0.1), transparent 70%),
-    linear-gradient(180deg, var(--ink) 0%, var(--ink-2) 100%);
-}
-.isLive .backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(35% 25% at 50% 0%, rgba(248, 196, 92, 0.18), transparent 70%);
-}
-
 .shell {
   position: relative;
   box-sizing: border-box;
   width: 100%;
   max-width: 1440px;
-  min-height: 100vh;
-  min-height: 100dvh;
   margin: 0 auto;
   padding: 18px 16px 22px;
   display: flex;
@@ -65,8 +46,7 @@
 @container (min-width: 1500px) { .shell { padding: 44px 56px 36px; gap: 32px; } }
 
 /* ── Header ─────────────────────────────────────────────── */
-.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 26px; }
-.stores { color: var(--muted); font-size: 0.85rem; letter-spacing: 0.01em; }
+.top { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-bottom: -6px; }
 .badge {
   display: inline-flex; align-items: center; gap: 7px; flex: none;
   padding: 4px 12px; border-radius: 999px;
@@ -80,7 +60,7 @@
 .head { display: flex; flex-direction: column; gap: 10px; }
 .title {
   margin: 0;
-  color: #fff;
+  color: var(--text);
   font-family: var(--font-afacad-flux), var(--font-afacad), system-ui, sans-serif;
   font-weight: 800;
   font-size: clamp(1.75rem, 1.1rem + 3.4cqi, 4.4rem);
@@ -103,7 +83,7 @@
 .tick b {
   font-family: var(--font-afacad-flux), var(--font-afacad), system-ui, sans-serif;
   font-size: clamp(1.6rem, 1.2rem + 1.6cqi, 3rem); line-height: 1; font-weight: 700;
-  color: #fff; font-variant-numeric: tabular-nums;
+  color: var(--text); font-variant-numeric: tabular-nums;
 }
 .tick small { color: var(--faint); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; margin-top: 4px; }
 .soon { display: inline-flex; align-items: center; gap: 10px; margin: 4px 0 0; color: var(--amber-hi); font-weight: 700; font-size: 1.05rem; }
@@ -132,9 +112,9 @@
 @media (hover: hover) { .rung:not(.rungOn):hover { border-color: var(--line-hi); background: var(--panel-hi); } }
 .rung:focus-visible { outline: 2px solid var(--amber-hi); outline-offset: 2px; }
 .rungText { display: flex; flex-direction: column; min-width: 0; }
-.rungText b { color: #fff; font-size: 1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rungText b { color: var(--text); font-size: 1rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rungText span { font-size: 0.8rem; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rungArt { width: 38px; height: 38px; border-radius: 10px; object-fit: cover; background: #10205e; color: var(--amber-hi); display: grid; place-items: center; flex: none; }
+.rungArt { width: 38px; height: 38px; border-radius: 10px; object-fit: cover; background: #fff3df; color: var(--amber-hi); display: grid; place-items: center; flex: none; }
 .rungState { display: grid; place-items: center; width: 22px; height: 22px; color: var(--faint); }
 .rungDone .rungState { color: var(--ok); }
 .rungOn { background: linear-gradient(135deg, var(--amber), #f5b13a); border-color: var(--amber); color: var(--amber-ink); box-shadow: 0 10px 28px -12px rgba(239, 158, 27, 0.7); }
@@ -149,9 +129,9 @@
   position: relative; overflow: hidden; isolation: isolate;
   display: flex; flex-direction: column; gap: 18px;
   padding: 18px; border-radius: 24px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025) 55%), var(--ink-2);
+  background: #fff;
   border: 1px solid var(--line);
-  box-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.8);
+  box-shadow: 0 18px 40px -24px rgba(11, 19, 71, 0.18);
 }
 .spotlightGrand { border-color: rgba(239, 158, 27, 0.55); box-shadow: 0 0 0 1px rgba(239, 158, 27, 0.25) inset, 0 30px 80px -30px rgba(239, 158, 27, 0.35); }
 /* The reveal: one warm light sweep across the stage as the prize opens. */
@@ -165,12 +145,12 @@
 .hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; }
 .heroArt {
   width: clamp(76px, 52px + 10cqi, 200px); aspect-ratio: 1; border-radius: 20px;
-  object-fit: cover; background: radial-gradient(circle at 30% 25%, #1c2f86, #0d1a52); color: var(--amber-hi);
-  display: grid; place-items: center; box-shadow: 0 16px 34px -18px rgba(0, 0, 0, 0.9);
+  object-fit: cover; background: #fff3df; color: var(--amber-hi);
+  display: grid; place-items: center; box-shadow: 0 12px 26px -18px rgba(11, 19, 71, 0.35);
 }
 .heroText { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .prizeName {
-  margin: 0; color: #fff; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  margin: 0; color: var(--text); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
   font-size: clamp(1.25rem, 0.95rem + 1.6cqi, 2.6rem); line-height: 1.1; letter-spacing: -0.01em; font-weight: 700;
 }
 .grandTag {
@@ -191,19 +171,19 @@
   position: relative; overflow: hidden;
   display: flex; align-items: center; gap: 10px;
   padding: 12px 14px; border-radius: 16px;
-  background: linear-gradient(160deg, #13226a, #0d1a52); border: 1px solid var(--line);
-  box-shadow: 0 10px 24px -16px rgba(0, 0, 0, 0.9);
+  background: #fff; border: 1px solid var(--line);
+  box-shadow: 0 8px 20px -16px rgba(11, 19, 71, 0.3);
 }
-.win b { display: block; color: #fff; font-size: clamp(1.02rem, 0.95rem + 0.5cqi, 1.5rem); letter-spacing: 0.02em; line-height: 1.15; overflow-wrap: anywhere; }
+.win b { display: block; color: var(--text); font-size: clamp(1.02rem, 0.95rem + 0.5cqi, 1.5rem); letter-spacing: 0.02em; line-height: 1.15; overflow-wrap: anywhere; }
 .winText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.winAvatar { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 0.9rem; font-weight: 800; letter-spacing: 0.02em; }
+.winAvatar { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--panel-hi); color: var(--text); font-size: 0.9rem; font-weight: 800; letter-spacing: 0.02em; }
 .win small { color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
 /* One winner (usually the grand prize) gets the whole stage, not a lone small tile. */
 .winners.winnersSolo { grid-template-columns: minmax(0, 1fr); }
 .winnersSolo .win {
   flex-direction: column; align-items: center; text-align: center; gap: 8px;
   padding: clamp(20px, 3cqi, 40px) 18px;
-  background: radial-gradient(120% 140% at 50% 0%, rgba(239, 158, 27, 0.22), transparent 60%), linear-gradient(160deg, #13226a, #0d1a52);
+  background: radial-gradient(120% 140% at 50% 0%, rgba(239, 158, 27, 0.18), transparent 60%), #fff;
   border-color: rgba(239, 158, 27, 0.45);
 }
 .winnersSolo .win b { font-family: var(--font-afacad-flux), var(--font-afacad), system-ui, sans-serif; font-size: clamp(1.8rem, 1.2rem + 3cqi, 4.2rem); font-weight: 800; letter-spacing: -0.01em; }
@@ -230,14 +210,14 @@
   display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center;
   padding: clamp(24px, 4cqi, 48px) 18px; border-radius: 18px; border: 1px dashed var(--line-hi);
 }
-.locked b { color: #fff; font-size: clamp(1.1rem, 1rem + 0.6cqi, 1.6rem); }
+.locked b { color: var(--text); font-size: clamp(1.1rem, 1rem + 0.6cqi, 1.6rem); }
 .locked span:last-child { color: var(--muted); font-size: 0.95rem; max-width: 46ch; }
 .lockRing { width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; color: var(--amber); background: rgba(239, 158, 27, 0.1); }
 .lockedNext { border-style: solid; border-color: rgba(239, 158, 27, 0.5); background: rgba(239, 158, 27, 0.05); }
 .lockedNext .lockRing { animation: livePulse 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
 
 .foot { margin: 0; padding-top: 6px; color: var(--faint); font-size: 0.82rem; text-align: center; }
-.error { margin: 0; padding: 12px 14px; border-radius: 12px; background: rgba(253, 232, 232, 0.12); color: #ffd7d7; }
+.error { margin: 0; padding: 12px 14px; border-radius: 12px; background: #fdecec; color: #b42318; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ── Landscape tablet and up: ladder becomes a column beside the spotlight, grand prize on top ── */
@@ -288,13 +268,13 @@
 .boardTitleMain { margin: 6px 0 -6px; font-size: clamp(1.1rem, 1rem + 0.5cqi, 1.5rem); font-weight: 800; color: var(--text); }
 .board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 @container (min-width: 900px) { .board { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; } .boardGrand { grid-column: 1 / -1; } }
-.boardPrize { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 16px 40px -28px rgba(0, 0, 0, 0.9); }
+.boardPrize { display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 14px 32px -26px rgba(11, 19, 71, 0.3); }
 .boardGrand { border-color: rgba(239, 158, 27, 0.5); background: radial-gradient(120% 120% at 50% 0%, rgba(239, 158, 27, 0.16), transparent 60%), var(--panel); }
 .boardHead { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .boardArt { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; object-fit: cover; }
 img.boardArt { background: #fff; }
 .boardTitle { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.boardTitle strong { font-size: clamp(1.02rem, 0.95rem + 0.4cqi, 1.35rem); font-weight: 800; color: #fff; overflow-wrap: anywhere; }
+.boardTitle strong { font-size: clamp(1.02rem, 0.95rem + 0.4cqi, 1.35rem); font-weight: 800; color: var(--text); overflow-wrap: anywhere; }
 .boardLevel { display: inline-flex; padding: 2px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.03em; }
 .boardValue { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .boardValue strong { color: var(--amber-hi); font-size: clamp(1.05rem, 1rem + 0.4cqi, 1.4rem); font-weight: 800; font-variant-numeric: tabular-nums; }

@@ -35,6 +35,9 @@ jest.mock('@/components/luckyDraw/panels.module.css', () => new Proxy({}, { get:
 jest.mock('@/components/luckyDraw/entriesTable.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/luckyDraw/printedQr.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/luckyDraw/customerCode.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
+jest.mock('@/components/customer/FollowUs.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
+jest.mock('@/components/customer/CustomerPageShell.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
+jest.mock('@/components/customer/CustomerTicket.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/luckyDraw/LuckyDrawCard.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/dashboard/Badge.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/dashboard/FilterTabs.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
@@ -64,6 +67,20 @@ describe('Lucky Draw pages', () => {
   it.each(pages)('server-renders the %s page without throwing', (_name, modulePath, expectedText) => {
     const Page = require(modulePath).default;
     expect(renderToString(React.createElement(Page))).toContain(expectedText);
+  });
+
+  it("the ticket screen shows the retailer's social links (and nothing when there are none)", () => {
+    const EntryReveal = require('@/components/luckyDraw/EntryReveal').default;
+    const entered = { entryCode: 'SX-123456', storeName: 'Jinam Mobile', campaignName: 'Diwali Draw' };
+    const links = [{ id: 'instagram', label: 'Follow on Instagram', href: 'https://instagram.com/jinam' }];
+
+    const html = renderToString(React.createElement(EntryReveal, { entered, startRevealed: true, socialLinks: links }));
+    expect(html).toContain('Follow us for offers &amp; updates');
+    expect(html).toContain('href="https://instagram.com/jinam"');
+    expect(html).toContain('rel="noopener noreferrer"');
+
+    const bare = renderToString(React.createElement(EntryReveal, { entered, startRevealed: true }));
+    expect(bare).not.toContain('Follow us');
   });
 
   it('answers not-found instead of rendering while the flag is off', () => {

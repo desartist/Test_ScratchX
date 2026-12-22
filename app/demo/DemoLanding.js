@@ -94,7 +94,9 @@ export default function DemoLanding({ locked, needsAccessCode, instantWinCampaig
 
   const customerPath = {
     instantWin: instantWinCampaignId ? `/scan/${instantWinCampaignId}` : null,
-    luckyDraw: luckyDrawCampaignId ? `/lucky-draw/${luckyDrawCampaignId}` : null,
+    // Not /lucky-draw/<id> directly: the entry page needs the store's live QR token, which
+    // changes every 30 s — /demo/lucky-draw/<id> mints a fresh one and forwards (demo only).
+    luckyDraw: luckyDrawCampaignId ? `/demo/lucky-draw/${luckyDrawCampaignId}` : null,
   };
 
   useEffect(() => {

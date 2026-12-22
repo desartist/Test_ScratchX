@@ -1,0 +1,91 @@
+/* Light customer page (Claim_Reward design). Sized for a 430px-wide phone;
+   capped at 480px and centred on wider screens unless .wide. */
+.page {
+  --cr-navy: #0b1347;
+  --cr-muted: #6b6f82;
+  --cr-orange: #ee9c1c;
+  --cr-lavender: #ebe8fd;
+  --cr-purple: #4f46c8;
+  position: relative;
+  width: 100%;
+  max-width: 480px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  background: #fff;
+  color: var(--cr-navy);
+  box-sizing: border-box;
+  font-family: var(--font-afacad, 'Segoe UI', sans-serif);
+}
+.wide { max-width: none; }
+
+@media (min-width: 500px) {
+  .page:not(.wide) { box-shadow: 0 0 40px rgba(0, 0, 0, 0.08); }
+}
+
+/* Banner: the top of the artwork; the store card overlaps its lower part */
+.banner {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 120px;
+  background: #4b2fd8 url("/customer/claim-banner.webp") center top / cover no-repeat;
+}
+
+.storeCard {
+  position: relative;
+  margin: 78px 30px 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px 10px 26px;
+  background: #fff;
+  border-radius: 14px 14px 0 0;
+}
+/* Wide pages (the Lucky Draw draw page on tablets / store TVs): the card spans the content column
+   (as it spans the phone screen in the design) and the banner gets a little taller. */
+@media (min-width: 720px) {
+  .wide .banner { height: 150px; }
+  .wide .storeCard {
+    width: calc(100% - 64px);
+    max-width: 1376px;
+    margin: 104px auto 0;
+    box-sizing: border-box;
+  }
+}
+
+.storeIcon {
+  flex-shrink: 0;
+  width: 44px; height: 44px;
+  border-radius: 50%;
+  background: var(--cr-lavender);
+  color: var(--cr-purple);
+  display: flex; align-items: center; justify-content: center;
+}
+
+.storeText { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+
+.storeName {
+  font-size: 17px; font-weight: 700; color: var(--cr-navy);
+  line-height: 1.25;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+.storeLocation {
+  font-size: 13px; color: var(--cr-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* "Follow us" row, then the footer pinned to the bottom on tall screens */
+.social { margin-top: 8px; margin-bottom: 40px; }
+
+.footer {
+  margin-top: auto;
+  padding: 22px 20px;
+  border-top: 1px solid #e6e6ea;
+  text-align: center;
+  font-size: 13px;
+  color: var(--cr-muted);
+}
+.footer strong { color: #3b3e4d; font-weight: 700; }

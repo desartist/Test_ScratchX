@@ -219,3 +219,6 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .countdownNum { font-size: 22px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .countdownUnit { font-size: 12px; color: rgba(255, 255, 255, 0.75); }
 .countdownDate { margin: 10px 0 0; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.9); }
+
+/* "Follow us" row (components/customer/FollowUs) */
+.followUs { margin: 28px 0 8px; }

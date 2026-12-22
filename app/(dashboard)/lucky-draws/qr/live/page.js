@@ -180,9 +180,8 @@ function LiveQrScreen() {
         </div>
 
         <div className={live.brand}>
-          <span>Powered by</span>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/horizontal_logo_white.webp" alt="ScratchX" width={94} height={26} />
+          <img src="/horizontal_logo_white.webp" alt="ScratchX, powered by Desartist" width={120} height={38} />
         </div>
 
         {error && (

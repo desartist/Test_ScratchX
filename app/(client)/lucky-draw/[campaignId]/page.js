@@ -6,6 +6,7 @@ import Link from "next/link";
 import { AlertCircle, AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, Megaphone, Store, Users } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
 import EntryReveal from "@/components/luckyDraw/EntryReveal";
+import FollowUs from "@/components/customer/FollowUs";
 import { focusFirstError } from "@/components/luckyDraw/focusFirstError";
 import { levelIcon } from "@/components/luckyDraw/icons";
 import { api } from "@/lib/luckyDraw/clientApi";
@@ -474,9 +475,9 @@ function EntryPage() {
     );
   }
   // A new entry: the campaign scratch card, then the confirmation with the Entry ID.
-  if (entered) return <EntryReveal entered={entered} onViewDetails={backToDraw} />;
+  if (entered) return <EntryReveal entered={entered} socialLinks={campaign?.socialLinks} onViewDetails={backToDraw} />;
   if (viewTicket && campaign?.myEntry) {
-    return <EntryReveal entered={{ ...campaign.myEntry, customerMobile: null }} startRevealed onViewDetails={() => setViewTicket(false)} />;
+    return <EntryReveal entered={{ ...campaign.myEntry, customerMobile: null }} socialLinks={campaign.socialLinks} startRevealed onViewDetails={() => setViewTicket(false)} />;
   }
   if (!campaign) {
     return (
@@ -808,6 +809,8 @@ function EntryPage() {
             })}
           </ul>
         </section>
+
+        <FollowUs links={campaign.socialLinks} className={s.followUs} />
       </main>
     </div>
   );

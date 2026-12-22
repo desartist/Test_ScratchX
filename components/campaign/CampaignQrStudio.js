@@ -292,7 +292,7 @@ export default function CampaignQrStudio({
       // Draw ScratchX horizontal logo
       const logoImg = new Image();
       logoImg.onload = () => {
-        const logoH = 28;
+        const logoH = 36;
         const logoW = (logoImg.naturalWidth / logoImg.naturalHeight) * logoH;
         const logoX = (out.width - logoW) / 2;
         ctx.drawImage(logoImg, logoX, currentY, logoW, logoH);
@@ -431,8 +431,8 @@ export default function CampaignQrStudio({
     }
 
     // ScratchX horizontal logo above the QR.
-    const headerLogoH = 28;
-    const headerLogoW = 120;
+    const headerLogoH = 36;
+    const headerLogoW = 114; // the logo's 1000×317 ratio at 36px tall
     const headerLogoX = (outW - headerLogoW) / 2;
     const headerLogoY = padding + (LOGO_HEADER_H - headerLogoH) / 2;
     const headerMarkup =

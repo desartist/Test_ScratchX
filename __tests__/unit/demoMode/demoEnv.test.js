@@ -2,7 +2,8 @@
  * DEMO_ variables: the demo stores its values as DEMO_MONGODB_URI, DEMO_JWT_SECRET… (no clash with
  * the shared Vercel variables) and they replace the plain names only when DEMO_MODE=true.
  */
-import { applyDemoEnv, DEMO_ENV_KEYS } from '@/lib/demoMode';
+import { createHmac } from 'crypto';
+import { applyDemoEnv, DEMO_ENV_KEYS, getCookieSecret } from '@/lib/demoMode';
 
 describe('applyDemoEnv', () => {
   it('replaces the shared values with the DEMO_ ones when DEMO_MODE=true', () => {
@@ -44,5 +45,37 @@ describe('applyDemoEnv', () => {
       'LUCKY_DRAW_TOKEN_SECRET', 'CRON_SECRET', 'APP_URL', 'API_URL', 'CLIENT_URL',
       'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET', 'OTP_PROVIDER', 'PAYMENT_TEST_MODE', 'MONGOOSE_AUTO_INDEX',
     ]));
+  });
+});
+
+// The dev server can reset process.env while it runs, which undid the start-up copy: demo logins
+// were signed with the plain COOKIE_SECRET and the middleware (DEMO_COOKIE_SECRET) rejected them.
+describe('demo login keeps working after process.env is reset', () => {
+  const base = { DEMO_MODE: 'true', COOKIE_SECRET: 'shared-cookie', DEMO_COOKIE_SECRET: 'demo-cookie' };
+
+  it('getCookieSecret uses the same rule as the middleware, whatever COOKIE_SECRET says now', () => {
+    expect(getCookieSecret({ ...base })).toBe('demo-cookie'); // not applied yet / reset
+    const env = { ...base };
+    applyDemoEnv(env);
+    expect(getCookieSecret(env)).toBe('demo-cookie');
+    expect(getCookieSecret({ COOKIE_SECRET: 'shared-cookie', DEMO_COOKIE_SECRET: 'demo-cookie' })).toBe('shared-cookie'); // not the demo
+    expect(getCookieSecret({ DEMO_MODE: 'true', COOKIE_SECRET: 'shared-cookie' })).toBe('shared-cookie'); // no demo secret set
+  });
+
+  it('a token signed at login verifies in the middleware even after a reset', () => {
+    const env = { ...base };
+    applyDemoEnv(env);
+    env.COOKIE_SECRET = 'shared-cookie'; // what the reset did
+    const sign = (secret) => createHmac('sha256', secret).update('session-1').digest('hex');
+    const middlewareSecret = (env.DEMO_MODE === 'true' && env.DEMO_COOKIE_SECRET) || env.COOKIE_SECRET; // middleware.js
+    expect(sign(getCookieSecret(env))).toBe(sign(middlewareSecret));
+  });
+
+  it('applying again restores the DEMO_ values (connectDB calls it on every connection)', () => {
+    const env = { ...base, MONGODB_URI: 'mongodb://shared/x', DEMO_MONGODB_URI: 'mongodb://demo/scratchx_demo' };
+    applyDemoEnv(env);
+    Object.assign(env, { COOKIE_SECRET: 'shared-cookie', MONGODB_URI: 'mongodb://shared/x' }); // reset
+    applyDemoEnv(env);
+    expect(env).toMatchObject({ COOKIE_SECRET: 'demo-cookie', MONGODB_URI: 'mongodb://demo/scratchx_demo' });
   });
 });

@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { formatDateTime } from "@/lib/luckyDraw/clientApi";
 import { maskMobile } from "@/lib/luckyDraw/qrClient";
+import CustomerPageShell from "@/components/customer/CustomerPageShell";
+import { CustomerTicket, TicketMeta } from "@/components/customer/CustomerTicket";
 import styles from "./entryReveal.module.css";
 
 // The scratch card of the campaign coupon page
@@ -219,12 +221,13 @@ function StoreHeader({ storeName, campaignName }) {
 const rupees = (value) => `₹${Number(value).toLocaleString("en-IN")}`;
 
 /**
- * Right after the emailed code is accepted: the campaign coupon page's dark scratch card for the
- * Lucky Draw. Scratch the golden card (or "Reveal without scratching"); then a ticket shows the
- * Entry ID with Copy and the draw date, the entry details below it (with the bill amount in
- * one-entry-per-bill draws), and that registering is not winning.
+ * Right after the emailed code is accepted: the campaign coupon page's scratch card for the
+ * Lucky Draw. Scratch the golden card (or "Reveal without scratching"); then the light reward page
+ * (CustomerPageShell, as on the Instant Win claim screens): the ticket with the ticket number and
+ * Copy, the draw date under it, the entry details (with the bill amount in one-entry-per-bill
+ * draws), and that registering is not winning.
  */
-export default function EntryReveal({ entered, startRevealed = false, onViewDetails = null }) {
+export default function EntryReveal({ entered, socialLinks = [], startRevealed = false, onViewDetails = null }) {
   const canvasRef = useRef(null);
   // startRevealed: "View My Ticket" opens straight on the ticket (no scratch, no confetti).
   const [revealed, setRevealed] = useState(startRevealed);
@@ -303,30 +306,40 @@ export default function EntryReveal({ entered, startRevealed = false, onViewDeta
   }
 
   return (
-    <div className={styles.page}>
-      <StoreHeader storeName={entered.storeName} campaignName={entered.campaignName} />
-      <div className={styles.revealBody}>
-        <div className={styles.celebBlock}>
-          <div className={styles.celebEmoji} aria-hidden="true">🎉</div>
-          <h1 className={styles.celebTitle}>You&rsquo;re in!</h1>
-          <p className={styles.celebSub}>Your Lucky Draw entry is confirmed</p>
-        </div>
-
-        {/* Entry ticket: the draw on top, the Entry ID on the tear-off stub. */}
-        <div className={`${styles.ticket} ${animReady ? styles.ticketIn : ""}`} role="status">
-          <div className={styles.ticketTop}>
-            <span className={styles.ticketShine} aria-hidden="true" />
-            <div className={styles.rewardGiftCircle}><GiftSvg size={40} /></div>
+    <CustomerPageShell storeName={entered.storeName || "Store"} storeLocation={entered.storeCity} socialLinks={socialLinks}>
+      {/* Entry ticket: the draw on top, the ticket number on the tear-off stub. */}
+      <CustomerTicket
+        animate={animReady}
+        role="status"
+        top={(
+          <>
+            <div className={styles.rewardGiftCircle}><GiftSvg size={34} /></div>
             <div className={styles.rewardValue}>Lucky Draw Entry</div>
             {entered.campaignName && <div className={styles.rewardName}>{entered.campaignName}</div>}
-          </div>
-          <div className={styles.ticketStub}>
+          </>
+        )}
+        stub={(
+          <>
             <div className={styles.codeLabel}>Ticket Number</div>
             <div className={styles.codeRow}>
               <code className={styles.code}>{code}</code>
               <button type="button" className={styles.copyBtn} onClick={copy}>{copied ? "Copied" : "Copy"}</button>
             </div>
-            {entered.drawDate && <span className={styles.drawChip}>Winners on {formatDateTime(entered.drawDate)}</span>}
+          </>
+        )}
+      />
+      <TicketMeta
+        left={entered.drawDate && (
+          <span className={styles.drawDate}><CalendarSvg />Winners on {formatDateTime(entered.drawDate)}</span>
+        )}
+      />
+
+      <div className={styles.section}>
+        <div className={styles.head}>
+          <span className={styles.check} aria-hidden="true"><CheckSvg /></span>
+          <div>
+            <h1 className={styles.title}>You&rsquo;re in!</h1>
+            <p className={styles.sub}>Your Lucky Draw entry is confirmed</p>
           </div>
         </div>
 
@@ -354,7 +367,7 @@ export default function EntryReveal({ entered, startRevealed = false, onViewDeta
           <button type="button" className={styles.viewDetails} onClick={onViewDetails}>View Draw Details</button>
         )}
       </div>
-    </div>
+    </CustomerPageShell>
   );
 }
 
@@ -367,6 +380,23 @@ function GiftSvg({ size }) {
       <line x1="12" y1="7" x2="12" y2="22" stroke="rgba(239,158,27,0.6)" strokeWidth="2" />
       <path d="M12 7C12 7 9.5 2 7 3.5C5.5 4.5 7 7 12 7Z" fill="rgba(255,255,255,0.82)" />
       <path d="M12 7C12 7 14.5 2 17 3.5C18.5 4.5 17 7 12 7Z" fill="rgba(255,255,255,0.82)" />
+    </svg>
+  );
+}
+
+function CheckSvg() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12.5 10 17.5 19 7.5" />
+    </svg>
+  );
+}
+
+function CalendarSvg() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M16 3v4M8 3v4M3 10h18" />
     </svg>
   );
 }

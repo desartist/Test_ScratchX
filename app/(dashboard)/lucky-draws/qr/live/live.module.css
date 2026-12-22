@@ -112,7 +112,7 @@
 
 /* ── ScratchX ── */
 .brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 4px; color: rgba(255, 255, 255, 0.55); font-size: 0.85rem; font-weight: 600; }
-.brand img { height: 22px; width: auto; opacity: 0.9; }
+.brand img { height: 34px; width: auto; opacity: 0.9; }
 
 .error { margin: 0 auto; display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: rgba(255, 90, 90, 0.18); border: 1px solid rgba(255, 140, 140, 0.45); color: #ffe1e1; font-size: 0.92rem; font-weight: 600; }
 

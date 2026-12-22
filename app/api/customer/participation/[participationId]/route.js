@@ -54,7 +54,7 @@ export async function GET(request, { params }) {
     const participation = await CustomerParticipation.findById(participationId)
       .populate({
         path: 'campaign_id',
-        select: '_id name campaignName status startDate endDate scratchTotal',
+        select: '_id name campaignName status startDate endDate scratchTotal merchantId',
         // A customer's own coupon must still load if the merchant archived
         // the campaign afterwards — and this handler reads
         // participation.campaign_id.status, which would throw on null.
@@ -62,7 +62,7 @@ export async function GET(request, { params }) {
       })
       .populate({
         path: 'store_id',
-        select: '_id store_name city state address pincode latitude longitude'
+        select: '_id store_name city state address pincode latitude longitude merchant_id'
       })
       .populate({
         path: 'range_id',
@@ -144,6 +144,17 @@ export async function GET(request, { params }) {
       image: scratchCard.reward_image || null,
     } : null;
 
+    // The retailer's social pages (Settings → Social Media), for "Follow us"
+    // on the reward screens. Only checked links on the platforms' own sites.
+    const retailerId = participation.campaign_id?.merchantId || participation.store_id?.merchant_id;
+    let socialLinks = [];
+    if (retailerId) {
+      const { default: Account } = await import('@/models/accountModel');
+      const { toSocialLinkList } = await import('@/lib/brandLinks');
+      const retailer = await Account.findById(retailerId).select('socialLinks').lean();
+      socialLinks = toSocialLinkList(retailer?.socialLinks);
+    }
+
     // Format response
     const formattedParticipation = {
       participationId: participation._id.toString(),
@@ -183,6 +194,7 @@ export async function GET(request, { params }) {
         max: billingRange.maxAmount
       } : null,
       participatedAt: participation.participatedAt || participation.createdAt,
+      socialLinks,
     };
 
     return NextResponse.json(

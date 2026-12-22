@@ -9,6 +9,7 @@ import { ROLE_HOME } from '@/lib/permissions';
 import { createSession, enforceDeviceLimit } from '@/lib/services/sessionManagementService';
 import { getLocationFromIP } from '@/lib/services/geolocationService';
 import { authCookieOptions } from '@/lib/authCookieOptions';
+import { getCookieSecret } from '@/lib/demoMode';
 
 
 export async function GET(request) {
@@ -107,12 +108,13 @@ export async function GET(request) {
       });
     }
 
-    if (!process.env.COOKIE_SECRET) {
+    const cookieSecret = getCookieSecret();
+    if (!cookieSecret) {
       console.error("[GOOGLE-LOGIN] CRITICAL: COOKIE_SECRET environment variable is not set!");
       return NextResponse.redirect('/auth/login?error=server_error');
     }
 
-    const sessionToken = createHmac('sha256', process.env.COOKIE_SECRET)
+    const sessionToken = createHmac('sha256', cookieSecret)
       .update(session._id.toString())
       .digest('hex');
 

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useParams } from "next/navigation";
 import { Award, CalendarDays, Check, Crown, Gift, Lock, Medal, Sparkles, Trophy } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
+import CustomerPageShell from "@/components/customer/CustomerPageShell";
 import { api } from "@/lib/luckyDraw/clientApi";
 import { formatINR, formatNumber } from "@/lib/luckyDraw/calculator";
 import { formatDayTime } from "@/lib/luckyDraw/display";
@@ -213,7 +214,7 @@ function RevealStage() {
       confettiFired.current.add(category.rank);
       const { default: confetti } = await import("canvas-confetti");
       if (cancelled) return;
-      const colors = ["#ef9e1b", "#f6c35a", "#fff4d6", "#ffffff", "#6f86ff"];
+      const colors = ["#ef9e1b", "#f6c35a", "#4f46c8", "#2ed573", "#6f86ff"];
       const grand = category.rank === grandRank;
       confetti({ particleCount: grand ? 160 : 90, spread: grand ? 110 : 80, startVelocity: grand ? 52 : 40, origin: { y: 0.35 }, colors, scalar: 1.05 });
       if (grand) {
@@ -247,7 +248,6 @@ function RevealStage() {
   if (error && !view) {
     return (
       <div className={styles.page}>
-        <div className={styles.backdrop} aria-hidden="true" />
         <div className={styles.shell}><p className={styles.error} role="alert">{error}</p></div>
       </div>
     );
@@ -255,7 +255,6 @@ function RevealStage() {
   if (!view) {
     return (
       <div className={styles.page}>
-        <div className={styles.backdrop} aria-hidden="true" />
         <div className={styles.shell}><p className={styles.sub}>Loading…</p></div>
       </div>
     );
@@ -267,15 +266,26 @@ function RevealStage() {
   const isGrand = category?.rank === grandRank;
   const progress = view.totalCategories ? view.revealedCount / view.totalCategories : 0;
 
+  // Store card (as on the Instant Win screens): one store by name; several as "N participating stores".
+  const storeCount = view.storeNames.length;
+  const storeCardName = storeCount === 1 ? view.storeNames[0] : storeCount > 1 ? `${storeCount} participating stores` : "Lucky Draw";
+  const storeCardPlace = storeCount > 1 ? view.storeNames.join(" · ") : null;
+
   return (
-    <div className={`${styles.page} ${view.status === "live" ? styles.isLive : ""}`}>
-      <div className={styles.backdrop} aria-hidden="true" />
+    <CustomerPageShell
+      wide
+      className={styles.page}
+      storeName={storeCardName}
+      storeLocation={storeCardPlace}
+      socialLinks={view.socialLinks}
+    >
       <div className={styles.shell}>
-        <header className={styles.top}>
-          <span className={styles.stores}>{view.storeNames.join(" · ")}</span>
-          {view.status === "live" && <span className={styles.badge}><span className={styles.liveDot} aria-hidden="true" />Live</span>}
-          {view.status === "done" && <span className={`${styles.badge} ${styles.badgeDone}`}><Sparkles size={13} aria-hidden="true" />Results</span>}
-        </header>
+        {view.status !== "not_started" && (
+          <header className={styles.top}>
+            {view.status === "live" && <span className={styles.badge}><span className={styles.liveDot} aria-hidden="true" />Live</span>}
+            {view.status === "done" && <span className={`${styles.badge} ${styles.badgeDone}`}><Sparkles size={13} aria-hidden="true" />Results</span>}
+          </header>
+        )}
 
         <div className={styles.head}>
           <h1 className={styles.title}>{view.name}</h1>
@@ -375,7 +385,7 @@ function RevealStage() {
           {view.drawType === "physical" ? "Drawn in the store." : "Picked at random from every entry."} One win per customer. Winners are contacted with a claim code to collect their prize at the store.
         </p>
       </div>
-    </div>
+    </CustomerPageShell>
   );
 }
 

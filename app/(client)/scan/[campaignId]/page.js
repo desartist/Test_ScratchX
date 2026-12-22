@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import confetti from "canvas-confetti";
@@ -205,7 +205,7 @@ export default function ScanClientPage() {
   // ===== SINGLE CTA: SHOW MY COUPONS =====
   // Validates → captures GPS silently → verifies with store → submits
   const handleShowCoupons = async (e) => {
-    e.preventDefault();
+    e?.preventDefault();
     setLocationError(null);
     setError(null);
 
@@ -316,6 +316,22 @@ export default function ScanClientPage() {
       setLocationVerifying(false);
     }
   };
+
+  // ===== ONE BILL RANGE: SKIP THE FORM =====
+  // With a single range there's nothing to choose, so run "Show My Coupons"
+  // straight away (location check included). If that fails — location error,
+  // network, etc. — the form shows with the error so the customer can retry;
+  // a cooldown still goes to the "Try Again Later" screen.
+  const singleRange = ranges.length === 1;
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (autoStartedRef.current || step !== "FORM" || !campaign || !singleRange) return;
+    if (formData.selectedRange !== ranges[0]._id) return; // state not applied yet
+    autoStartedRef.current = true;
+    handleShowCoupons();
+    // handleShowCoupons is recreated every render; this runs once per page load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, campaign, singleRange, ranges, formData.selectedRange]);
 
   const submitParticipation = async (verifiedStoreData, lat, lng, acc) => {
     try {
@@ -578,6 +594,20 @@ export default function ScanClientPage() {
       .slice(0, 2)
       .map((w) => w[0]?.toUpperCase() || "")
       .join("");
+
+    // One bill range: the form is skipped (see the effect above) — show progress
+    // instead, unless it failed, in which case the form below shows the error.
+    if (singleRange && !error && !locationError) {
+      return (
+        <div className={styles.container}>
+          <div className={styles.spinner}></div>
+          <p>Getting your coupons…</p>
+          {!(campaign?.skipsGeofence || campaign?.isWholesale) && (
+            <p className={styles.subtitle}>If your browser asks, please allow location access.</p>
+          )}
+        </div>
+      );
+    }
 
     return (
       <div className={styles.container}>

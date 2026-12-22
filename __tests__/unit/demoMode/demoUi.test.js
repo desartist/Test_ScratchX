@@ -176,7 +176,7 @@ describe('/demo landing page', () => {
     const { isDemoPageAllowed } = require('@/lib/demoMode');
     const customer = landing.DEMO_CARDS.filter((c) => c.kind === 'customer');
     expect(customer.map((c) => c.campaign)).toEqual(['instantWin', 'luckyDraw']);
-    for (const path of ['/scan/abc', '/lucky-draw/abc', '/campaign/new', '/lucky-draws/new']) expect([path, isDemoPageAllowed(path)]).toEqual([path, true]);
+    for (const path of ['/scan/abc', '/lucky-draw/abc', '/demo/lucky-draw/abc', '/campaign/new', '/lucky-draws/new']) expect([path, isDemoPageAllowed(path)]).toEqual([path, true]);
     for (const card of customer) expect(landing.DEMO_CARDS.map((c) => c.key)).toContain(card.createCard);
   });
 });
