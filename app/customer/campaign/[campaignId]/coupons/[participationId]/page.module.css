@@ -57,7 +57,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-rows: clamp(100px, calc((100dvh - 430px) / var(--rows, 2) - 10px), 176px);
+  grid-auto-rows: clamp(124px, calc((100dvh - 400px) / var(--rows, 2) - 10px), 190px);
   gap: 10px;
   width: 100%;
   max-width: 440px;
@@ -232,7 +232,7 @@
   align-items: center;
   justify-content: center;
   padding: 24px 24px 6dvh;
-  background: rgba(8, 8, 14, 0.84);
+  background: rgba(8, 8, 14, 0.93);
   animation: overlayIn 0.25s ease-out backwards;
 }
 
