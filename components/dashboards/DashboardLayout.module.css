@@ -49,12 +49,12 @@
 }
 
 .logoImg {
-  height: 32px;
+  height: 40px;
   width: auto;
 }
 
 .trustedLogoImg {
-  height: 22px;
+  height: 28px;
   width: auto;
   opacity: 0.85;
 }

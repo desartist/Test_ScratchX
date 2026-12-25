@@ -73,6 +73,8 @@
   --font-afacad: 'Afacad', system-ui, sans-serif;
   --font-afacad-flux: 'Afacad Flux', system-ui, sans-serif;
   --font-avenir: 'Gill Sans', 'Calibri', 'Trebuchet MS', system-ui, sans-serif;
+  /* Name used by the newer customer screens' stylesheets; on this branch it is the Afacad text font. */
+  --font-text: var(--font-afacad);
 
   /* Font sizes */
   --font-size-xs: 11px;

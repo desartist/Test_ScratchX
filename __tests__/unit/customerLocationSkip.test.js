@@ -41,17 +41,20 @@ async function makeWorld() {
   return { campaign, store, range };
 }
 
-let mobile = 9100000000;
 const VERCEL_GEO = {
   'x-vercel-ip-latitude': '28.4595', 'x-vercel-ip-longitude': '77.0266',
   'x-vercel-ip-city': 'Gurugram', 'x-vercel-ip-country-region': 'HR', 'x-vercel-ip-country': 'IN',
 };
 const headersOf = (h = {}) => ({ get: (k) => h[k.toLowerCase()] ?? null });
 
+// A play has no name or mobile until the customer claims it, so it's hidden from default queries.
+const findPlay = (id) => CustomerParticipation.findById(id).setOptions({ includeUnclaimed: true }).lean();
+
 async function submit({ campaign, store, range }, at, headers = {}) {
+  // Step 1 of the flow (bill range → cards): no name or mobile yet — those come at claim time.
   const body = {
     campaignId: String(campaign._id), rangeId: String(range._id),
-    customerName: 'Riya', customerMobile: String(mobile++), billAmount: 0, customerConsent: true,
+    billAmount: 0,
     verifiedStore: { storeId: String(store._id), storeName: store.store_name, latitude: STORE.lat, longitude: STORE.lng },
     ...(at ? { customerLatitude: at.lat, customerLongitude: at.lng, customerAccuracy: 20 } : {}),
   };
@@ -69,7 +72,7 @@ test('a customer ~5 km from the store still gets their coupons; location + dista
   const w = await makeWorld();
   const { status, body } = await submit(w, FAR);
   expect(status).toBe(201);
-  const p = await CustomerParticipation.findById(body.data.participationId).lean();
+  const p = await findPlay(body.data.participationId);
   expect(p.customer_latitude).toBeCloseTo(FAR.lat, 5);
   expect(p.customer_longitude).toBeCloseTo(FAR.lng, 5);
   expect(p.distance_from_store).toBeGreaterThan(4500);
@@ -79,7 +82,7 @@ test('no GPS (no popup) → coupon issued, approximate location from the IP reco
   const w = await makeWorld();
   const { status, body } = await submit(w, null, VERCEL_GEO);
   expect(status).toBe(201);
-  const p = await CustomerParticipation.findById(body.data.participationId).lean();
+  const p = await findPlay(body.data.participationId);
   expect(p).toMatchObject({ location_source: 'ip', location_city: 'Gurugram, HR, IN' });
   expect(p.customer_latitude).toBeCloseTo(28.4595, 4);
   expect(p.customer_longitude).toBeCloseTo(77.0266, 4);
@@ -90,14 +93,14 @@ test('no GPS and no IP location (e.g. local dev) → still goes through, locatio
   const w = await makeWorld();
   const { status, body } = await submit(w, null);
   expect(status).toBe(201);
-  const p = await CustomerParticipation.findById(body.data.participationId).lean();
+  const p = await findPlay(body.data.participationId);
   expect(p).toMatchObject({ location_source: null, customer_latitude: null, customer_longitude: null });
 });
 
 test('GPS, when sent, is recorded as such', async () => {
   const w = await makeWorld();
   const { body } = await submit(w, FAR, VERCEL_GEO);
-  const p = await CustomerParticipation.findById(body.data.participationId).lean();
+  const p = await findPlay(body.data.participationId);
   expect(p.location_source).toBe('gps');
   expect(p.customer_latitude).toBeCloseTo(FAR.lat, 5);
 });

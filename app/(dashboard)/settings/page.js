@@ -11,6 +11,7 @@ import SettingsSecurityCard from "@/components/settings/SettingsSecurityCard";
 import SettingsNotificationCard from "@/components/settings/SettingsNotificationCard";
 import SettingsBusinessCard from "@/components/settings/SettingsBusinessCard";
 import SettingsPaymentDetailsCard from "@/components/settings/SettingsPaymentDetailsCard";
+import SettingsSocialLinksCard from "@/components/settings/SettingsSocialLinksCard";
 import DistributorPaymentInfoCard from "@/components/settings/DistributorPaymentInfoCard";
 import DangerZoneCard from "@/components/settings/DangerZoneCard";
 import ActiveSessionsCard from "@/components/settings/ActiveSessionsCard";
@@ -64,6 +65,12 @@ export default function SettingsPage() {
 
           {/* Business Information Card - not applicable to store accounts */}
           {!isStoreRole && <SettingsBusinessCard merchant={merchant} />}
+
+          {/* Social Media — the retailer's own pages, shown to their customers
+              on the Instant Win reward screens */}
+          {merchant?.role === "Merchant" && (
+            <SettingsSocialLinksCard key={merchant?._id} socialLinks={merchant?.socialLinks} />
+          )}
 
           {/* Payment Details Card — Distributor fills this in so the
               retailers/wholesalers they manage can pay them directly */}

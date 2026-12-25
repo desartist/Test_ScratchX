@@ -9,10 +9,15 @@ import CustomerParticipation from "@/models/customerParticipationModel";
 import ScratchCardRecord from "@/models/scratchCardRecordModel";
 import { consumeInventory } from "@/lib/services/inventoryManagementService";
 import { validateCoordinates } from "@/lib/utils/geoUtils";
+import crypto from "crypto";
 import {
-  getCooldown,
-  findResumableParticipation,
+  DEVICE_COOKIE,
+  deviceCookieOptions,
+  readDeviceId,
+  getDeviceLock,
+  findResumableForDevice,
 } from "@/lib/participationCooldown";
+import { enforce, clientIp } from "@/lib/rateLimit";
 import {
   pickEligibleReward,
   MESSAGES as REWARD_MESSAGES,
@@ -20,20 +25,35 @@ import {
 import { CUSTOMER_GPS_REQUIRED, CUSTOMER_LOCATION_VALIDATION_ENABLED } from "@/lib/featureFlags";
 import { ipLocationFromRequest, ipLocationLabel } from "@/lib/ipGeolocation";
 
+// New plays one IP may start per campaign per 15 minutes. Generous, because a store's Wi-Fi or a
+// mobile carrier puts many real customers behind one IP; it only bounds someone who clears
+// cookies to get round the device lock.
+const PLAYS_PER_IP = [40, 15 * 60 * 1000];
+
 /**
  * POST /api/customer/participate
- * Submit customer details and create participation record
+ *
+ * Step 1 of the customer flow: the customer picked a bill range, and gets their scratch cards.
+ * No name or mobile yet — those come when they claim the reward after scratching
+ * (POST /api/customer/participate/[id]/claim). The play is tied to this browser (sx_device
+ * cookie): one scratch per device per campaign every 15 minutes, and only this device can claim.
  * NOTE: This version does NOT use MongoDB transactions (for development without replica set)
  */
 export async function POST(request) {
+  // Set the device cookie on every answer when this browser didn't have one yet.
+  const existingDeviceId = readDeviceId(request);
+  const deviceId = existingDeviceId || crypto.randomUUID();
+  const reply = (body, init) => {
+    const res = NextResponse.json(body, init);
+    if (!existingDeviceId) res.cookies.set(DEVICE_COOKIE, deviceId, deviceCookieOptions());
+    return res;
+  };
   try {
     await connectDB();
 
     const body = await request.json();
     console.log("📤 Incoming Request Body:", {
       campaignId: body.campaignId,
-      customerName: body.customerName,
-      customerMobile: body.customerMobile,
       rangeId: body.rangeId,
       verifiedStore: body.verifiedStore
         ? {
@@ -46,9 +66,6 @@ export async function POST(request) {
     const {
       campaignId,
       rangeId,
-      customerName,
-      customerMobile,
-      customerEmail,
       billAmount,
       customerLatitude,
       customerLongitude,
@@ -60,48 +77,15 @@ export async function POST(request) {
 
     // ===== VALIDATION =====
     if (!campaignId) {
-      return NextResponse.json(
+      return reply(
         { success: false, error: "campaignId is required", data: null },
         { status: 400 },
       );
     }
 
     if (!rangeId) {
-      return NextResponse.json(
+      return reply(
         { success: false, error: "rangeId is required", data: null },
-        { status: 400 },
-      );
-    }
-
-    if (!customerName || typeof customerName !== "string") {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "customerName is required and must be a string",
-          data: null,
-        },
-        { status: 400 },
-      );
-    }
-
-    if (!customerMobile || typeof customerMobile !== "string") {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "customerMobile is required and must be a string",
-          data: null,
-        },
-        { status: 400 },
-      );
-    }
-
-    if (!/^[0-9]{10}$/.test(customerMobile)) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "customerMobile must be exactly 10 digits",
-          data: null,
-        },
         { status: 400 },
       );
     }
@@ -112,7 +96,7 @@ export async function POST(request) {
       typeof billAmount !== "number" ||
       billAmount < 0
     ) {
-      return NextResponse.json(
+      return reply(
         {
           success: false,
           error: "billAmount must be a non-negative number",
@@ -129,7 +113,7 @@ export async function POST(request) {
     // to their campaigns.
     const campaignForLocationCheck = await Campaign.findById(campaignId);
     if (!campaignForLocationCheck) {
-      return NextResponse.json(
+      return reply(
         { success: false, error: "Campaign not found", data: null },
         { status: 404 },
       );
@@ -164,7 +148,7 @@ export async function POST(request) {
         typeof customerLongitude !== "number" ||
         !validateCoordinates(customerLatitude, customerLongitude)
       ) {
-        return NextResponse.json(
+        return reply(
           {
             success: false,
             error:
@@ -179,7 +163,7 @@ export async function POST(request) {
       locationSource = "gps";
     } else if (!isWholesale && CUSTOMER_GPS_REQUIRED) {
       // A precise position is needed (distance check / GPS prompt on).
-      return NextResponse.json(
+      return reply(
         {
           success: false,
           error: "customerLatitude is required and must be a number",
@@ -197,8 +181,9 @@ export async function POST(request) {
       }
     }
 
-    if (typeof customerConsent !== "boolean") {
-      return NextResponse.json(
+    // Consent is given with the name and mobile, at claim time.
+    if (customerConsent !== undefined && typeof customerConsent !== "boolean") {
+      return reply(
         {
           success: false,
           error: "customerConsent must be a boolean",
@@ -217,7 +202,7 @@ export async function POST(request) {
         (verifiedStore.latitude === undefined ||
           verifiedStore.longitude === undefined))
     ) {
-      return NextResponse.json(
+      return reply(
         {
           success: false,
           error: "Store location verification failed",
@@ -234,28 +219,20 @@ export async function POST(request) {
       longitude: verifiedStore.longitude,
     });
 
-    // ===== REPEAT CUSTOMER / COOLDOWN CHECK =====
-    // Time-based, not one-participation-ever — customers may visit the store
-    // several times a day. The scan page already gates this via
-    // /api/customer/check-participation; this is the defense-in-depth backup
-    // against direct API calls. Both use the same rule: only a REVEALED coupon
-    // starts the cooldown (lib/participationCooldown.js).
-    const cooldown = await getCooldown(campaignId, customerMobile);
-
-    // A repeat customer is one who has actually won before — abandoned form
-    // submissions don't count as a visit.
-    const isRepeatCustomer = !!cooldown.last;
-
-    if (cooldown.inCooldown) {
-      const { remainingMinutes } = cooldown;
-      return NextResponse.json(
+    // ===== DEVICE LOCK =====
+    // This browser already scratched a card of this campaign in the last 15 minutes. (The
+    // per-mobile cooldown is checked again when the customer claims.)
+    const deviceLock = await getDeviceLock(campaignId, deviceId);
+    if (deviceLock.locked) {
+      const { remainingMinutes } = deviceLock;
+      return reply(
         {
           success: false,
           error: `You can participate again in ${remainingMinutes} minute${remainingMinutes === 1 ? "" : "s"}.`,
           data: {
             cooldown: true,
             remainingMinutes,
-            lastParticipationAt: cooldown.revealedAt,
+            lastParticipationAt: deviceLock.scratchedAt,
           },
         },
         { status: 429 },
@@ -266,7 +243,7 @@ export async function POST(request) {
     const campaign = campaignForLocationCheck;
 
     if (campaign.status !== "active") {
-      return NextResponse.json(
+      return reply(
         { success: false, error: "Campaign is not active", data: null },
         { status: 400 },
       );
@@ -280,7 +257,7 @@ export async function POST(request) {
       !campaign.remaining_scratch_cards ||
       campaign.remaining_scratch_cards <= 0
     ) {
-      return NextResponse.json(
+      return reply(
         {
           success: false,
           error: "All scratch cards for this campaign have been used",
@@ -339,7 +316,7 @@ export async function POST(request) {
         // Only a blocker when the distance check is enforced; otherwise the
         // participation just goes without a recorded distance.
         if (enforceStoreDistance) {
-          return NextResponse.json(
+          return reply(
             {
               success: false,
               error: "Location validation failed: " + err.message,
@@ -357,7 +334,7 @@ export async function POST(request) {
       });
 
       if (enforceStoreDistance && distanceFromStore > effectiveRadiusMeters) {
-        return NextResponse.json(
+        return reply(
           {
             success: false,
             error: `You must be within ${effectiveRadiusMeters}m of the store. You are ${distanceFromStore}m away.`,
@@ -406,14 +383,14 @@ export async function POST(request) {
     // ===== FETCH & VALIDATE RANGE =====
     const range = await Range.findById(rangeId);
     if (!range) {
-      return NextResponse.json(
+      return reply(
         { success: false, error: "Range not found", data: null },
         { status: 404 },
       );
     }
 
     if (range.campaignId.toString() !== campaignId) {
-      return NextResponse.json(
+      return reply(
         {
           success: false,
           error: "Range does not belong to this campaign",
@@ -426,7 +403,7 @@ export async function POST(request) {
     console.log("🎁 Loading rewards for range:", rangeId);
 
     if (!range.rewards || range.rewards.length === 0) {
-      return NextResponse.json(
+      return reply(
         {
           success: false,
           error: "No rewards configured for this range",
@@ -442,7 +419,7 @@ export async function POST(request) {
     // scratch card from the merchant's inventory and rolls a new reward, so
     // re-creating one on each resubmit would drain inventory. Instead, hand
     // back the attempt they already have — same coupon, nothing consumed.
-    const resumable = await findResumableParticipation(campaignId, customerMobile);
+    const resumable = await findResumableForDevice(campaignId, deviceId);
     if (resumable) {
       if (
         String(resumable.range_id) === String(rangeId) &&
@@ -450,7 +427,7 @@ export async function POST(request) {
       ) {
         const participationIdString = resumable._id.toString();
         console.log("↩️ Resuming unrevealed participation:", participationIdString);
-        return NextResponse.json(
+        return reply(
           {
             success: true,
             data: {
@@ -461,8 +438,6 @@ export async function POST(request) {
                 storeId: resumable.store_id,
                 matchedStoreId: resumable.matched_store_id,
                 matchedStoreName: resumable.matched_store_name,
-                customerName: resumable.customer_name,
-                customerMobile: resumable.customer_mobile,
                 status: resumable.status,
                 createdAt: resumable.createdAt,
               },
@@ -482,6 +457,16 @@ export async function POST(request) {
       // customer could reveal two coupons in a single visit.
       resumable.status = "expired";
       await resumable.save();
+    }
+
+    // ===== NEW PLAY: per-IP limit (bounds clearing cookies to dodge the device lock) =====
+    try {
+      await enforce(`iw-play:${campaignId}:${clientIp(request)}`, PLAYS_PER_IP);
+    } catch (err) {
+      if (err?.statusCode === 429) {
+        return reply({ success: false, error: err.message, data: null }, { status: 429 });
+      }
+      throw err;
     }
 
     // ===== PICK AN ELIGIBLE REWARD =====
@@ -517,7 +502,7 @@ export async function POST(request) {
     }
 
     if (!selectedRewardRaw) {
-      return NextResponse.json(
+      return reply(
         {
           success: false,
           error: REWARD_MESSAGES.NO_REWARDS,
@@ -569,7 +554,7 @@ export async function POST(request) {
     );
 
     if (!inventoryResult.success) {
-      return NextResponse.json(
+      return reply(
         { success: false, error: inventoryResult.error, data: null },
         { status: 400 },
       );
@@ -586,16 +571,16 @@ export async function POST(request) {
       // null when there's no GPS position to measure from
       distance_from_store: distanceFromStore,
       range_id: rangeId,
-      customer_name: customerName,
-      customer_mobile: customerMobile,
-      customer_email: customerEmail || "",
-      customer_consent: customerConsent,
+      // Name, mobile and consent are added when the customer claims the reward.
+      customer_email: "",
+      customer_consent: false,
+      device_id: deviceId,
       bill_amount: billAmount,
       customer_latitude: custLat,
       customer_longitude: custLng,
       location_source: locationSource,
       location_city: locationCity,
-      is_repeat_customer: isRepeatCustomer,
+      is_repeat_customer: false,
       handled_by_staff_id: handledByStaffId,
       status: "verified",
       expires_at: new Date(Date.now() + 5 * 60 * 1000),
@@ -631,7 +616,6 @@ export async function POST(request) {
     console.log("✅ Participation created successfully:", {
       participationId: savedParticipation._id,
       campaignId: savedParticipation.campaign_id,
-      customerName: savedParticipation.customer_name,
       matchedStore: matchedStoreName,
       distance: distanceFromStore,
     });
@@ -655,9 +639,6 @@ export async function POST(request) {
         matchedStoreId: savedParticipation.matched_store_id,
         matchedStoreName: savedParticipation.matched_store_name,
         distanceFromStore: savedParticipation.distance_from_store,
-        customerName: savedParticipation.customer_name,
-        customerMobile: savedParticipation.customer_mobile,
-        customerEmail: savedParticipation.customer_email,
         billAmount: savedParticipation.bill_amount,
         status: savedParticipation.status,
         createdAt: savedParticipation.createdAt,
@@ -680,10 +661,9 @@ export async function POST(request) {
     console.log("✅ Successfully created participation:", {
       participationId: participationIdString,
       status: savedParticipation.status,
-      customerName: customerName,
     });
 
-    return NextResponse.json(
+    return reply(
       { success: true, data: response },
       { status: 201 },
     );
@@ -695,13 +675,13 @@ export async function POST(request) {
     });
 
     if (error instanceof SyntaxError) {
-      return NextResponse.json(
+      return reply(
         { success: false, error: "Invalid JSON in request body", data: null },
         { status: 400 },
       );
     }
 
-    return NextResponse.json(
+    return reply(
       {
         success: false,
         error: error.message || "Internal server error",

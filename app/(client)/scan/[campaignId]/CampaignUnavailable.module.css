@@ -10,7 +10,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  font-family: var(--font-afacad, 'Afacad', sans-serif);
+  font-family: var(--font-afacad), system-ui, sans-serif;
   background:
     radial-gradient(ellipse 80% 40% at 50% 0%, rgba(255, 153, 7, 0.12), transparent 70%),
     #fff;
@@ -21,7 +21,7 @@
   padding-bottom: 28px;
 }
 .logo img {
-  width: 140px;
+  width: 170px;
   height: auto;
 }
 

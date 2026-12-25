@@ -203,6 +203,15 @@ const accountSchema = new mongoose.Schema(
       },
     },
 
+    // Retailer's own social pages (Merchant), set in Settings → Social Media and
+    // shown to their customers on the Instant Win reward screens. Stored as
+    // checked https links — see lib/brandLinks.js.
+    socialLinks: {
+      instagram: { type: String, trim: true, default: null },
+      youtube: { type: String, trim: true, default: null },
+      facebook: { type: String, trim: true, default: null },
+    },
+
     // Payment/Payout Details (Distributor) — how a Retailer/Wholesaler the
     // distributor manages can pay them directly (bank transfer, UPI, or by
     // scanning an uploaded QR code). Every field is optional; a distributor

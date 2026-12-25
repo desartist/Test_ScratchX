@@ -11,12 +11,6 @@
   box-sizing: border-box;
 }
 
-.pageDark {
-  background:
-    radial-gradient(ellipse 70% 45% at 50% 42%, rgba(255,152,0,0.14), transparent 70%),
-    linear-gradient(180deg, #0a0a0f 0%, #12101a 100%);
-}
-
 @media (min-width: 500px) {
   .page {
     border-left: 1px solid #f0f0f0;
@@ -38,11 +32,6 @@
   background: #fff;
 }
 
-.pageDark .storeHeader {
-  background: transparent;
-  border-bottom-color: rgba(255,255,255,0.06);
-}
-
 .storeAvatar {
   flex-shrink: 0;
   width: 38px; height: 38px;
@@ -59,8 +48,6 @@
   font-size: 13px; font-weight: 700; color: #010f44;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-
-.pageDark .storeName { color: #fff; }
 
 .campaignTag {
   font-size: 10px; color: #aaa;
@@ -319,14 +306,6 @@
   box-sizing: border-box;
 }
 
-.pageTitleLight { color: #fff; }
-
-.pageSubtitleLight {
-  font-size: clamp(12px, 1.7dvh, 13px);
-  color: rgba(255,255,255,0.5);
-  margin: 0;
-}
-
 /* Card + hint, centred together under the title. The card's height is the
    viewport minus the header/title/hint (~250px), capped by the width so it
    keeps its 280×360 shape — it fits on any phone without scrolling. */
@@ -351,9 +330,8 @@
   overflow: hidden;
   flex-shrink: 0;
   box-shadow:
-    0 0 0 1px rgba(255,255,255,0.08),
-    0 18px 50px -12px rgba(255,152,0,0.55),
-    0 0 80px rgba(255,152,0,0.18);
+    0 18px 40px -14px rgba(255,152,0,0.5),
+    0 0 60px rgba(255,152,0,0.12);
   animation: stageIn 0.45s cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
 }
 
@@ -433,9 +411,9 @@
   margin: clamp(12px, 2.2dvh, 20px) 0 0;
   padding: 8px 16px;
   border-radius: 999px;
-  background: rgba(255,255,255,0.08);
-  border: 1px solid rgba(255,255,255,0.12);
-  color: rgba(255,255,255,0.75);
+  background: #f4f5fb;
+  border: 1px solid #e6e8f0;
+  color: #4a4f63;
   font-size: 12px;
   font-weight: 600;
   transition: opacity 0.3s ease;
@@ -453,87 +431,7 @@
   50%      { transform: translateX(3px) rotate(8deg); }
 }
 
-/* ── REVEALED PHASE ── */
-/* Centred when it fits; scrolls from the top (never clipped) when it doesn't.
-   Auto margins rather than justify-content:center, which would cut off the
-   top of overflowing content. */
-.revealBody {
-  gap: clamp(10px, 1.8dvh, 16px);
-  padding: clamp(8px, 2dvh, 20px) 0 clamp(12px, 2.4dvh, 24px);
-}
-.revealBody > :first-child { margin-top: auto; }
-.revealBody > :last-child { margin-bottom: auto; }
-
-.celebBlock {
-  width: 100%; text-align: center;
-  padding: 0 20px; box-sizing: border-box;
-  flex-shrink: 0;
-}
-
-.celebEmoji { font-size: clamp(32px, 5dvh, 44px); line-height: 1; margin-bottom: 4px; }
-
-.celebTitle {
-  font-size: clamp(26px, 4.2dvh, 34px); font-weight: 900; margin: 0 0 2px;
-  background: linear-gradient(135deg, #ffd54a, #ff7a00);
-  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.celebSub { font-size: 13px; color: rgba(255,255,255,0.5); margin: 0; }
-
-/* Reward ticket. The edge notches are real cut-outs (masks), so they show
-   the page background whatever it is; the shadow sits on the wrapper via
-   drop-shadow because a mask would clip a box-shadow. */
-.ticket {
-  --notch: 11px;
-  width: min(calc(100% - 64px), 300px);
-  flex-shrink: 0;
-  filter: drop-shadow(0 16px 26px rgba(255,138,0,0.28));
-  opacity: 0;
-  transform: scale(0.82) translateY(20px);
-}
-
-.rewardCardIn {
-  animation: popIn 0.5s 0.06s cubic-bezier(0.34,1.56,0.64,1) forwards;
-}
-
-@keyframes popIn {
-  to { opacity: 1; transform: scale(1) translateY(0); }
-}
-
-.ticketTop {
-  position: relative;
-  overflow: hidden;
-  display: flex; flex-direction: column;
-  align-items: center; justify-content: center;
-  gap: 8px;
-  padding: clamp(18px, 3dvh, 26px) 20px clamp(16px, 2.6dvh, 22px);
-  text-align: center;
-  border-radius: 22px 22px 0 0;
-  background:
-    repeating-linear-gradient(135deg, rgba(255,255,255,0.07) 0 10px, transparent 10px 20px),
-    radial-gradient(circle at 18% 10%, rgba(255,255,255,0.35) 0, transparent 40%),
-    linear-gradient(155deg, #ffcf47 0%, #ffab1f 52%, #ff8a00 100%);
-  -webkit-mask:
-    radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) left / 51% 100% no-repeat,
-    radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000) right / 51% 100% no-repeat;
-  mask:
-    radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) left / 51% 100% no-repeat,
-    radial-gradient(circle var(--notch) at 100% 100%, #0000 98%, #000) right / 51% 100% no-repeat;
-}
-
-.ticketShine {
-  position: absolute;
-  top: -20%;
-  left: -60%;
-  width: 40%;
-  height: 140%;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.5), transparent);
-  transform: skewX(-20deg);
-  animation: shine 3.6s ease-in-out 0.8s infinite;
-  pointer-events: none;
-}
-
+/* ── What goes on the reward ticket (components/customer/CustomerTicket) for discounts ── */
 .rewardGiftCircle {
   position: relative;
   width: clamp(54px, 8dvh, 68px); height: clamp(54px, 8dvh, 68px); border-radius: 50%;
@@ -548,130 +446,8 @@
   text-shadow: 0 2px 12px rgba(150,70,0,0.3); line-height: 1.05;
 }
 
-.rewardGiftImg {
-  position: relative;
-  width: clamp(110px, 20dvh, 160px); aspect-ratio: 1; object-fit: cover;
-  border-radius: 16px; box-shadow: 0 6px 18px rgba(120,60,0,0.3);
-  border: 3px solid rgba(255,255,255,0.7);
-}
-
-.ticketStub {
-  display: flex; flex-direction: column;
-  align-items: center; gap: 8px;
-  padding: 14px 20px 16px;
-  text-align: center;
-  background: #fffaf0;
-  border-top: 2px dashed rgba(239,158,27,0.5);
-  border-radius: 0 0 22px 22px;
-  -webkit-mask:
-    radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) left / 51% 100% no-repeat,
-    radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat;
-  mask:
-    radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) left / 51% 100% no-repeat,
-    radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat;
-}
-
-.rewardDesc {
-  font-size: 13px; font-weight: 600; color: #5b4a2e;
-  line-height: 1.4; max-width: 240px;
-}
-
-.rangeChip {
-  display: inline-block;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: #010f44;
-  color: #ffd54a;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-/* Coupon code zone */
-.couponZone { background: rgba(0,0,0,0.12); padding: 12px 20px; }
-
-.couponLabel {
-  font-size: 9px; font-weight: 700; letter-spacing: 1.2px;
-  text-transform: uppercase; color: rgba(255,255,255,0.55);
-  text-align: center; margin-bottom: 6px;
-}
-
-.couponRow { display: flex; align-items: center; justify-content: center; gap: 8px; }
-
-.couponCode {
-  font-size: 16px; font-weight: 800; letter-spacing: 3px; color: #fff;
-  background: rgba(255,255,255,0.14);
-  border: 1px dashed rgba(255,255,255,0.4);
-  border-radius: 8px; padding: 7px 12px;
-  font-family: 'Courier New', monospace;
-}
-
-.copyBtn {
-  padding: 7px 14px; border: none; border-radius: 8px;
-  background: rgba(255,255,255,0.22); color: #fff;
-  font-size: 12px; font-weight: 700; cursor: pointer;
-}
-
-/* Countdown */
-.countdown {
-  width: min(calc(100% - 48px), 320px);
-  flex-shrink: 0;
-  background: rgba(255,255,255,0.06);
-  border: 1px solid rgba(255,255,255,0.1);
-  border-radius: 16px;
-  padding: 12px 16px;
-  box-sizing: border-box;
-}
-
-.countdownWarn { background: rgba(255,100,0,0.1); border-color: rgba(255,100,0,0.35); }
-.countdownDead { background: rgba(239,83,80,0.12); border-color: rgba(239,83,80,0.3); }
-
-.countdownRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  text-align: left;
-}
-
-.countdownLabel {
-  font-size: 10px; font-weight: 700; letter-spacing: 1px;
-  text-transform: uppercase; color: rgba(255,255,255,0.55);
-}
-
-.countdownTime {
-  font-size: 28px; font-weight: 900; color: #ffb020;
-  font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: 2px;
-}
-
-.countdownTimeWarn { color: #ff6b00; animation: pulse 1s ease-in-out infinite; }
-.countdownTimeDead { color: #ef5350; }
-
-.countdownSub { font-size: 11px; color: rgba(255,255,255,0.4); margin-top: 3px; }
-
-.countdownBar {
-  margin-top: 10px;
-  height: 5px;
-  border-radius: 999px;
-  background: rgba(255,255,255,0.1);
-  overflow: hidden;
-}
-.countdownBar span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #ffd54a, #ff8a00);
-  transition: width 0.25s linear;
-}
-.countdownWarn .countdownBar span { background: linear-gradient(90deg, #ff8a00, #ff4d00); }
-
-.claimHint {
-  font-size: 12px; color: rgba(255,255,255,0.45);
-  margin: 0 24px; text-align: center; line-height: 1.5; box-sizing: border-box;
-  flex-shrink: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .scratchCardWrap, .scratchHintIcon, .ticketShine, .countdownTimeWarn { animation: none; }
+  .scratchCardWrap, .scratchHintIcon { animation: none; }
 }
 
 /* ── Loading / Error ── */
@@ -697,12 +473,17 @@
 .errorEmoji { font-size: 40px; }
 .errorTitle { font-size: 19px; font-weight: 700; color: #010f44; margin: 0; }
 
-/* ── Expired session ── */
+/* ── Expired session (back button / timed out) — light, like the claim screens ── */
 .expiredIcon {
-  font-size: 64px;
-  line-height: 1;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: #fdecec;
+  color: #d64541;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin-bottom: 4px;
-  filter: drop-shadow(0 4px 16px rgba(239,158,27,0.4));
   animation: pulse 2s ease-in-out infinite;
 }
 
@@ -711,36 +492,288 @@
   50%       { transform: scale(1.08); }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .expiredIcon { animation: none; }
+}
+
 .expiredTitle {
-  font-size: 26px; font-weight: 900; margin: 0 0 10px;
-  background: linear-gradient(135deg, #ffc107, #ff9800);
-  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-  background-clip: text;
+  font-size: 24px; font-weight: 600; margin: 0 0 8px;
+  color: #0b1347;
 }
 
 .expiredDesc {
-  font-size: 14px; color: rgba(255,255,255,0.5);
+  font-size: 14px; color: #6b6f82;
   line-height: 1.6; margin: 0 0 20px;
   max-width: 280px; text-align: center;
 }
 
 .expiredHint {
-  background: rgba(239,158,27,0.12);
-  border: 1px solid rgba(239,158,27,0.3);
-  border-radius: 14px;
+  background: #fff6ea;
+  border: 1px solid #ffd9a8;
+  border-radius: 12px;
   padding: 12px 20px;
   font-size: 13px; font-weight: 600;
-  color: #ef9e1b;
+  color: #a1520b;
   text-align: center;
   max-width: 280px;
   line-height: 1.5;
 }
 
+/* ══ Claim (step 4), claimed (step 5) and done — inside components/customer/CustomerPageShell,
+      which sets the --cr-* colours. What goes on and under the reward ticket: ══ */
+.crRewardImg {
+  max-width: 70%;
+  max-height: 140px;
+  object-fit: contain;
+  border-radius: 12px; /* photos with a solid background */
+  filter: drop-shadow(0 10px 14px rgba(110,50,0,0.35));
+}
 
-.expiredBlock{
+.crRewardTitle { font-size: 16px; font-weight: 700; color: var(--cr-navy); line-height: 1.3; }
+.crRewardRange { font-size: 13px; color: var(--cr-muted); }
+
+/* Under the ticket (TicketMeta): bill range on the left, time left to claim on the right */
+.crClaimTimer {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff4e5;
+  border: 1px solid #ffd9a8;
+  color: #c26a00;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.crClaimTimerWarn {
+  background: #fdecec;
+  border-color: #f7c1bf;
+  color: #d64541;
+  animation: pulse 1s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .crClaimTimerWarn { animation: none; }
+}
+
+/* Form */
+.crForm {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  margin-top: 100px;
+  padding: 0 30px;
+  margin-top: 34px;
 }
+
+.crTitle {
+  margin: 0 0 18px;
+  font-size: 26px; font-weight: 500; line-height: 1.2;
+  color: var(--cr-navy);
+}
+
+.crLabel {
+  font-size: 14px; color: #14161f;
+  margin: 0 0 8px;
+}
+
+.crInput,
+.crPhone {
+  width: 100%;
+  height: 50px;
+  border: 1px solid #e4e7f0;
+  border-radius: 8px;
+  background: #f8f9fe;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.crInput {
+  padding: 0 14px;
+  font-size: 15px; color: var(--cr-navy);
+  font-family: inherit;
+  outline: none;
+}
+
+.crPhone { display: flex; align-items: center; overflow: hidden; }
+
+.crInput:focus,
+.crPhone:focus-within { border-color: var(--cr-orange); box-shadow: 0 0 0 3px rgba(238,156,28,0.2); background: #fff; }
+
+.crInput::placeholder,
+.crPhoneInput::placeholder { color: #b6bacb; }
+
+.crCountry {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 26px 0 12px;
+  border: none;
+  border-right: 1px solid #e4e7f0;
+  border-radius: 0;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2314161f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 8px center / 12px no-repeat;
+  -webkit-appearance: none;
+  appearance: none;
+  font-size: 15px; color: #14161f;
+  font-family: inherit;
+  outline: none;
+  cursor: pointer;
+}
+
+.crPhoneInput {
+  flex: 1; min-width: 0; height: 100%;
+  border: none; outline: none; background: transparent;
+  padding: 0 12px;
+  font-size: 15px; color: var(--cr-navy);
+  font-family: inherit;
+}
+
+/* Space between the name field and the WhatsApp label */
+.crInput + .crLabel,
+.crFieldError + .crLabel { margin-top: 18px; }
+
+.crInputError { border-color: #e5484d; }
+.crFieldError { font-size: 12px; color: #d63b40; margin-top: 6px; }
+
+.crError {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff4e8;
+  border: 1px solid #ffd3a6;
+  color: #a1520b;
+  font-size: 13px; line-height: 1.4;
+}
+
+.crBtn {
+  align-self: center;
+  width: calc(100% - 44px);
+  height: 58px;
+  margin-top: 26px;
+  border: none;
+  border-radius: 10px;
+  background: var(--cr-orange);
+  color: #fff;
+  font-size: 19px; font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+.crBtn:hover:not(:disabled) { background: #dd8c10; box-shadow: 0 6px 18px rgba(238,156,28,0.35); }
+.crBtn:disabled { opacity: 0.7; cursor: default; }
+
+/* Room above the "Follow us" row / footer */
+.crForm,
+.crSection { margin-bottom: 40px; }
+
+/* ── Claimed (step 5), done and expired — same light page ── */
+.crSection {
+  display: flex;
+  flex-direction: column;
+  padding: 0 30px;
+  margin-top: 40px;
+}
+
+.crCentered { align-items: center; text-align: center; margin-top: 56px; }
+
+.crClaimedHead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.crClaimedHead .crTitle { margin: 0 0 2px; }
+
+.crCheck {
+  flex-shrink: 0;
+  width: 46px; height: 46px;
+  border-radius: 50%;
+  background: #e5f6ec;
+  color: #1f9d55;
+  display: flex; align-items: center; justify-content: center;
+}
+.crCentered .crCheck { margin-bottom: 14px; }
+.crCentered .crTitle { margin-bottom: 6px; }
+.crCheckExpired { background: #fdeceb; color: #d64541; }
+
+.crSub { margin: 0; font-size: 14px; color: var(--cr-muted); line-height: 1.4; }
+
+.crDoneCode { margin: 14px 0 0; font-size: 14px; color: var(--cr-muted); }
+.crDoneCode strong { color: var(--cr-navy); letter-spacing: 0.5px; }
+
+.crBoxLabel {
+  font-size: 12px; font-weight: 600;
+  color: var(--cr-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.crCodeBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px dashed #c9c4f5;
+  border-radius: 10px;
+  background: #f8f7ff;
+}
+
+.crCodeValue {
+  margin-top: 4px;
+  font-size: 24px; font-weight: 700;
+  color: var(--cr-navy);
+  letter-spacing: 1px;
+}
+
+.crCopyBtn {
+  flex-shrink: 0;
+  height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--cr-purple);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--cr-purple);
+  font-size: 14px; font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.crCopyBtn:hover { background: var(--cr-lavender); }
+
+.crTimer {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid #e4e7f0;
+  border-radius: 10px;
+  background: #f8f9fe;
+}
+.crTimerWarn { border-color: #ffc98a; background: #fff6ea; }
+
+.crTimerRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.crTimerSub { margin-top: 3px; font-size: 13px; color: var(--cr-muted); }
+
+.crTimerTime {
+  font-size: 28px; font-weight: 700;
+  color: var(--cr-orange);
+  font-variant-numeric: tabular-nums;
+}
+.crTimerWarn .crTimerTime { color: #e2551b; animation: pulse 1s ease-in-out infinite; }
+
+.crTimerBar {
+  margin-top: 12px;
+  height: 6px;
+  border-radius: 999px;
+  background: #ebedf5;
+  overflow: hidden;
+}
+.crTimerBar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ffbe3d, var(--cr-orange));
+  transition: width 0.25s linear;
+}
+.crTimerWarn .crTimerBar span { background: linear-gradient(90deg, #ff8a00, #e2551b); }
+
+.crNote { margin: 16px 0 0; font-size: 13px; color: var(--cr-muted); text-align: center; line-height: 1.4; }
+.crSection .crBtn { margin-top: 18px; }

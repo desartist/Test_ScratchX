@@ -4,6 +4,8 @@ import { useParams } from "next/navigation";
 import confetti from "canvas-confetti";
 import { useBackNavigationGuard } from "@/hooks/useBackNavigationGuard";
 import SessionExpiredIcon from "@/components/customer/SessionExpiredIcon";
+import CustomerPageShell from "@/components/customer/CustomerPageShell";
+import { CustomerTicket, TicketMeta } from "@/components/customer/CustomerTicket";
 import styles from "./page.module.css";
 
 // ── Canvas scratch overlay ────────────────────────────────────────────────────
@@ -101,12 +103,12 @@ function drawScratchCover(ctx, W, H) {
   ctx.shadowBlur = 4 * S;
   ctx.shadowOffsetY = 1 * S;
   ctx.fillStyle = "#fff";
-  ctx.font = `800 ${17 * S}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.font = `800 ${17 * S}px poppins, system-ui, -apple-system, "Segoe UI", sans-serif`;
   ctx.fillText("S C R A T C H   H E R E", cx, cy + R + 28 * S);
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
   ctx.fillStyle = "rgba(255,255,255,0.85)";
-  ctx.font = `600 ${11.5 * S}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.font = `600 ${11.5 * S}px poppins, system-ui, -apple-system, "Segoe UI", sans-serif`;
   ctx.fillText("to reveal your reward", cx, cy + R + 50 * S);
 }
 
@@ -234,11 +236,11 @@ export default function CouponPage() {
   const participationId = params.participationId;
   const backBlocked     = useBackNavigationGuard();
 
-  const REVEAL_DURATION  = 300; // seconds — 5-min window to show cashier
+  const REVEAL_DURATION  = 300; // seconds — 5-min window to show the cashier, from the claim
 
   const [participation,  setParticipation]  = useState(null);
   const [coupons,        setCoupons]        = useState([]);
-  // phase: 'select' → 'scratch' → 'revealed'
+  // phase: 'select' → 'scratch' → 'claim' (reward + name/mobile) → 'claimed' (Reward ID) → 'done'
   const [phase,          setPhase]          = useState("select");
   const [selectedCoupon, setSelectedCoupon] = useState(null);
   const [loading,        setLoading]        = useState(true);
@@ -247,12 +249,24 @@ export default function CouponPage() {
   const [timeLeft,       setTimeLeft]       = useState(REVEAL_DURATION);
   const [animReady,      setAnimReady]      = useState(false);
   const [scratching,     setScratching]     = useState(false);
+  // Claim form (step 4) and the claimed reward (step 5)
+  const [claimName,      setClaimName]      = useState("");
+  const [claimMobile,    setClaimMobile]    = useState("");
+  const [claimErrors,    setClaimErrors]    = useState({});
+  const [claimError,     setClaimError]     = useState(null);
+  const [claiming,       setClaiming]       = useState(false);
+  const [rewardCode,     setRewardCode]     = useState(null);
+  const [counterEndsAt,  setCounterEndsAt]  = useState(null);
+  const [expiredReason,  setExpiredReason]  = useState(null);
+  const [copied,         setCopied]         = useState(false);
+  // Step 4: the claim window (10 min from the scratch, by the server's clock)
+  const [claimEndsAt,    setClaimEndsAt]    = useState(null);
+  const [claimLeft,      setClaimLeft]      = useState(null);
 
   const canvasRef        = useRef(null);
   const cleanupRef       = useRef(null);
   const hasTriggeredRef  = useRef(false);
   const participationRef = useRef(null);
-  const revealedAtRef    = useRef(null);
 
   // ── Load data ──
   useEffect(() => {
@@ -271,27 +285,22 @@ export default function CouponPage() {
         setParticipation(pJson.data);
         participationRef.current = pJson.data;
 
-        if (pJson.data.status === "revealed" || pJson.data.status === "redeemed") {
-          setPhase("revealed");
+        if (pJson.data.ownDevice === false) {
+          setExpiredReason("This reward was opened on another device. Please scan the QR code again.");
+          setExpired(true);
+          return;
+        }
+        if (pJson.data.status === "scratched") {
+          // Scratched earlier, not claimed yet: straight back to the claim form.
+          setClaimEndsAt(pJson.data.claimBy ? new Date(pJson.data.claimBy).getTime() : null);
+          setPhase("claim");
           setTimeout(() => setAnimReady(true), 80);
-          // Restore persisted reveal time so refresh doesn't reset countdown
-          const storageKey = `reveal_ts_${participationId}`;
-          const saved = localStorage.getItem(storageKey);
-          if (saved) {
-            const elapsed = (Date.now() - parseInt(saved, 10)) / 1000;
-            const timeRemaining = Math.max(0, Math.round(REVEAL_DURATION - elapsed));
-            setTimeLeft(timeRemaining);
-
-            // ===== CRITICAL FIX: Check if already expired =====
-            // If user returns after 5 minutes have passed, show expired immediately
-            if (timeRemaining === 0) {
-              console.log("[Participation] Already expired - showing expired state");
-              // The expired state will be shown by the countdown UI since timeLeft is 0
-            }
-          } else {
-            // First time revealing - set full duration
-            setTimeLeft(REVEAL_DURATION);
-          }
+        } else if (pJson.data.status === "revealed" || pJson.data.status === "redeemed") {
+          // Already claimed: show the Reward ID and the counter window from the server's clock.
+          setRewardCode(pJson.data.rewardCode || null);
+          setCounterEndsAt(pJson.data.rewardClaimExpiresAt ? new Date(pJson.data.rewardClaimExpiresAt).getTime() : null);
+          setPhase("claimed");
+          setTimeout(() => setAnimReady(true), 80);
         }
 
         const cJson = await cRes.json();
@@ -300,17 +309,10 @@ export default function CouponPage() {
         let filteredCoupons = [];
         if (cJson.success && cJson.data?.coupons?.length > 0) {
           const selectedRangeId = pJson.data?.billingRange?._id;
-          console.error("[COUPONS PAGE] Selected range ID:", selectedRangeId);
-          console.error("[COUPONS PAGE] Total coupons from API:", cJson.data.coupons.length);
 
-          filteredCoupons = cJson.data.coupons.filter(coupon => {
-            const couponRangeId = coupon.rangeId;
-            const matches = String(couponRangeId) === String(selectedRangeId);
-            console.error(`[COUPONS PAGE FILTER] Coupon ${coupon.id}: "${couponRangeId}" === "${selectedRangeId}" => ${matches ? "✅ MATCH" : "❌ SKIP"}`);
-            return matches;
-          });
-
-          console.error("[COUPONS PAGE] Filtered coupons:", filteredCoupons.length);
+          filteredCoupons = cJson.data.coupons.filter(
+            (coupon) => String(coupon.rangeId) === String(selectedRangeId),
+          );
         }
 
         setCoupons(filteredCoupons);
@@ -322,45 +324,37 @@ export default function CouponPage() {
     })();
   }, [participationId, campaignId]);
 
-  // ===== CRITICAL: Show expired screen when timer reaches 0 =====
+  // ── Counter countdown (step 5): 5 minutes from the claim, by the server's timestamp ──
   useEffect(() => {
-    if (timeLeft === 0 && phase === "revealed") {
-      console.log("[Timer] Session expired - showing expired screen");
-      // Optionally add visual feedback when timer expires
-    }
-  }, [timeLeft, phase]);
-
-  // ── Countdown timer (persists across refreshes via localStorage) ──
-  useEffect(() => {
-    if (phase !== "revealed") return;
-    const storageKey = `reveal_ts_${participationId}`;
-    // Use persisted timestamp if available, otherwise stamp now (fresh reveal)
-    if (!localStorage.getItem(storageKey)) {
-      localStorage.setItem(storageKey, String(Date.now()));
-    }
-    revealedAtRef.current = parseInt(localStorage.getItem(storageKey), 10);
-    const iv = setInterval(() => {
-      const remaining = Math.max(0, REVEAL_DURATION - (Date.now() - revealedAtRef.current) / 1000);
-      const rounded = Math.round(remaining);
-      setTimeLeft(rounded);
-      if (rounded === 0) {
-        clearInterval(iv);
-        console.log("[Timer] Countdown complete - timer is now 0");
-      }
-    }, 100); // Faster updates for more responsive UI
+    if (phase !== "claimed" || !counterEndsAt) return;
+    const tick = () => setTimeLeft(Math.max(0, Math.round((counterEndsAt - Date.now()) / 1000)));
+    tick();
+    const iv = setInterval(tick, 250);
     return () => clearInterval(iv);
-  }, [phase, participationId]);
+  }, [phase, counterEndsAt]);
+
+  // ── Claim window countdown (step 4). At 0 the server refuses the claim, so
+  //    show the expired screen rather than letting the customer fill the form in vain. ──
+  useEffect(() => {
+    if (phase !== "claim" || !claimEndsAt) return;
+    const tick = () => {
+      const left = Math.max(0, Math.round((claimEndsAt - Date.now()) / 1000));
+      setClaimLeft(left);
+      if (left === 0) {
+        setExpiredReason("The time to claim this reward has passed. Please scan the QR code again.");
+        setExpired(true);
+      }
+    };
+    tick();
+    const iv = setInterval(tick, 250);
+    return () => clearInterval(iv);
+  }, [phase, claimEndsAt]);
 
   // ── Scratch threshold ──
   const handleThreshold = useCallback(async () => {
     if (hasTriggeredRef.current) return;
     hasTriggeredRef.current = true;
-    // Persist the reveal timestamp so refresh doesn't reset the countdown
-    const storageKey = `reveal_ts_${participationId}`;
-    if (!localStorage.getItem(storageKey)) {
-      localStorage.setItem(storageKey, String(Date.now()));
-    }
-    setPhase("revealed");
+    setPhase("claim");
     setTimeout(() => setAnimReady(true), 80);
 
     confetti({
@@ -379,10 +373,11 @@ export default function CouponPage() {
         body: JSON.stringify({ scratchCardId: participationRef.current?.scratchCardId }),
       });
       // The reveal above is optimistic. If the server says this session was
-      // retired (the customer started a newer attempt in another tab), swap
-      // the reward for the expired screen — otherwise the cashier would see
-      // and honour a coupon that was never recorded as won.
-      if (res.status === 410) setExpired(true);
+      // retired (a newer attempt in another tab, or another device), swap the
+      // reward for the expired screen — it can't be claimed.
+      if (res.status === 410 || res.status === 403) { setExpired(true); return; }
+      const json = await res.json().catch(() => null);
+      if (json?.data?.claimBy) setClaimEndsAt(new Date(json.data.claimBy).getTime());
     } catch (_) {}
   }, [participationId]);
 
@@ -394,12 +389,52 @@ export default function CouponPage() {
     return () => cleanupRef.current?.();
   }, [phase, handleThreshold]);
 
+  // ── Claim (step 4): name + mobile keep the reward ──
+  const handleClaim = async (e) => {
+    e.preventDefault();
+    const errors = {};
+    if (claimName.trim().length < 2) errors.name = "Please enter your name";
+    if (!/^[0-9]{10}$/.test(claimMobile)) errors.mobile = "Enter your 10-digit mobile number";
+    setClaimErrors(errors);
+    setClaimError(null);
+    if (Object.keys(errors).length) return;
+    setClaiming(true);
+    try {
+      const res = await fetch(`/api/customer/participate/${participationId}/claim`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customerName: claimName.trim(), customerMobile: claimMobile }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success) {
+        setRewardCode(json.data.rewardCode);
+        setCounterEndsAt(new Date(json.data.rewardClaimExpiresAt).getTime());
+        setPhase("claimed");
+        return;
+      }
+      if (res.status === 410 || res.status === 403) {
+        setExpiredReason(json.error || null);
+        setExpired(true);
+        return;
+      }
+      if (json.data?.field === "customerName") setClaimErrors({ name: json.error });
+      else if (json.data?.field === "customerMobile") setClaimErrors({ mobile: json.error });
+      else setClaimError(json.error || "Couldn't claim your reward. Please try again.");
+    } catch (_) {
+      setClaimError("Couldn't reach the server. Check your connection and try again.");
+    } finally {
+      setClaiming(false);
+    }
+  };
+
   // ── Derived ──
   const storeName     = participation?.store?.storeName || "Store";
   const campaignName  = participation?.campaign?.campaignName || "";
   const storeInitials = storeName.split(" ").filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const reward        = participation?.reward || null;
   const rewardDisplay = formatReward(reward);
+  // The retailer's own social pages (Settings → Social Media), checked by the API.
+  const socialLinks = Array.isArray(participation?.socialLinks) ? participation.socialLinks : [];
 
   // ── Loading ──
   if (loading) {
@@ -416,10 +451,10 @@ export default function CouponPage() {
   // ── Back button pressed — block returning to the scan/participation form ──
   if (backBlocked) {
     return (
-      <div className={`${styles.page} ${styles.pageDark}`}>
+      <div className={styles.page}>
         <div className={styles.centeredState}>
           <div className={styles.expiredIcon}>
-            <SessionExpiredIcon size={64} color="#ffc107" cutout="#0d0b13" />
+            <SessionExpiredIcon size={40} color="#d64541" cutout="#fdecec" />
           </div>
           <h2 className={styles.expiredTitle}>Session Expired</h2>
           <p className={styles.expiredDesc}>
@@ -433,12 +468,12 @@ export default function CouponPage() {
   // ── Expired session ──
   if (expired) {
     return (
-      <div className={`${styles.page} ${styles.pageDark}`}>
+      <div className={styles.page}>
         <div className={styles.centeredState}>
-          <div className={styles.expiredIcon}>⏰</div>
+          <div className={styles.expiredIcon}><ClockSvg size={34} /></div>
           <h2 className={styles.expiredTitle}>Session Expired</h2>
           <p className={styles.expiredDesc}>
-            Your reward session has timed out. Each scratch session is valid for 5 minutes after revealing your reward.
+            {expiredReason || "Your reward session has timed out. Please scan the QR code again to start a new one."}
           </p>
           <div className={styles.expiredHint}>
             Please visit the store again to get a new coupon.
@@ -537,13 +572,13 @@ export default function CouponPage() {
   // ════════════════════════════════════════════
   if (phase === "scratch") {
     return (
-      <div className={`${styles.page} ${styles.pageDark}`}>
+      <div className={styles.page}>
         {storeHeader}
         <div className={`${styles.body} ${styles.bodyFit}`}>
           <div className={styles.scratchBlock}>
             <div className={styles.titleBlock}>
-              <h1 className={`${styles.pageTitle} ${styles.pageTitleLight}`}>Scratch to reveal your reward!</h1>
-              <p className={styles.pageSubtitleLight}>Rub the card — something good is underneath</p>
+              <h1 className={styles.pageTitle}>Scratch to reveal your reward!</h1>
+              <p className={styles.pageSubtitle}>Rub the card — something good is underneath</p>
             </div>
 
             <div className={styles.scratchStage}>
@@ -584,87 +619,195 @@ export default function CouponPage() {
     );
   }
 
+  // ── Steps 4–6 share one light page (design: Claim_Reward.pdf): banner, store
+  //    card, reward ticket, the step's own content, social links, footer.
+  //    Scrolls when it doesn't fit. ──
+  const storeLocation = [participation?.store?.city, participation?.store?.state].filter(Boolean).join(", ");
+  const range = participation?.billingRange;
+  const rewardTitle = reward?.image
+    ? (reward?.description || reward?.rewardName || "Your gift")
+    : (reward?.description || campaignName || "Your reward");
+
+  const rangeLabel = range
+    ? `Bill ₹${range.min?.toLocaleString("en-IN")} – ₹${range.max?.toLocaleString("en-IN")}`
+    : null;
+
+  const lightPage = (content, { showTicket = true, ticketAside = null } = {}) => (
+    <CustomerPageShell storeName={storeName} storeLocation={storeLocation} socialLinks={socialLinks}>
+      {showTicket && (
+        <CustomerTicket
+          animate={animReady}
+          top={reward?.image ? (
+            <img src={reward.image} alt={rewardTitle} className={styles.crRewardImg} />
+          ) : (
+            <>
+              <div className={styles.rewardGiftCircle}><RewardGiftSvg /></div>
+              <div className={styles.rewardValue}>{rewardDisplay}</div>
+            </>
+          )}
+          stub={<div className={styles.crRewardTitle}>{rewardTitle}</div>}
+        />
+      )}
+
+      {/* Under the ticket: the bill range, and (step 4) the time left to claim */}
+      {showTicket && (
+        <TicketMeta
+          left={rangeLabel && <span className={styles.crRewardRange}>{rangeLabel}</span>}
+          right={ticketAside}
+        />
+      )}
+
+      {content}
+    </CustomerPageShell>
+  );
+
   // ════════════════════════════════════════════
-  // REVEALED phase — reward ticket + 5-min countdown
+  // CLAIM phase (step 4) — the reward + name/WhatsApp
+  // ════════════════════════════════════════════
+  if (phase === "claim") {
+    return lightPage(
+      <form className={styles.crForm} onSubmit={handleClaim} noValidate>
+        <h1 className={styles.crTitle}>Your reward is ready!</h1>
+
+        <label className={styles.crLabel} htmlFor="claim-name">Full Name</label>
+        <input
+          id="claim-name"
+          className={`${styles.crInput} ${claimErrors.name ? styles.crInputError : ""}`}
+          placeholder="Enter full name"
+          autoComplete="name"
+          maxLength={100}
+          value={claimName}
+          onChange={(e) => { setClaimName(e.target.value.replace(/[^\p{L}\s.'-]/gu, "")); setClaimErrors((x) => ({ ...x, name: null })); }}
+          aria-invalid={!!claimErrors.name}
+        />
+        {claimErrors.name && <span className={styles.crFieldError} role="alert">{claimErrors.name}</span>}
+
+        <label className={styles.crLabel} htmlFor="claim-mobile">WhatsApp Number</label>
+        <div className={`${styles.crPhone} ${claimErrors.mobile ? styles.crInputError : ""}`}>
+          {/* India only for now; a real (one-option) select rather than a fake dropdown */}
+          <select className={styles.crCountry} aria-label="Country code" defaultValue="+91">
+            <option value="+91">+91</option>
+          </select>
+          <input
+            id="claim-mobile"
+            className={styles.crPhoneInput}
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel-national"
+            placeholder="Enter 10-digit number"
+            maxLength={10}
+            value={claimMobile}
+            onChange={(e) => { setClaimMobile(e.target.value.replace(/\D/g, "")); setClaimErrors((x) => ({ ...x, mobile: null })); }}
+            aria-invalid={!!claimErrors.mobile}
+          />
+        </div>
+        {claimErrors.mobile && <span className={styles.crFieldError} role="alert">{claimErrors.mobile}</span>}
+
+        {claimError && <div className={styles.crError} role="alert">{claimError}</div>}
+
+        <button type="submit" className={styles.crBtn} disabled={claiming}>
+          {claiming ? "Claiming…" : "Claim Reward"}
+        </button>
+      </form>,
+      {
+        ticketAside: claimLeft !== null && (
+          <span
+            className={`${styles.crClaimTimer} ${claimLeft <= 60 ? styles.crClaimTimerWarn : ""}`}
+            role="timer"
+            aria-label={`Time left to claim: ${formatTime(claimLeft)}`}
+          >
+            <ClockSvg size={14} />
+            {formatTime(claimLeft)}
+          </span>
+        ),
+      },
+    );
+  }
+
+  // ════════════════════════════════════════════
+  // DONE — after the customer taps Done
+  // ════════════════════════════════════════════
+  if (phase === "done") {
+    return lightPage(
+      <div className={`${styles.crSection} ${styles.crCentered}`}>
+        <span className={styles.crCheck} aria-hidden="true"><CheckSvg /></span>
+        <h1 className={styles.crTitle}>Thank you!</h1>
+        <p className={styles.crSub}>Enjoy your reward at {storeName}.</p>
+        {rewardCode && <p className={styles.crDoneCode}>Reward ID <strong>{rewardCode}</strong></p>}
+      </div>,
+    );
+  }
+
+  // ════════════════════════════════════════════
+  // CLAIMED phase (step 5) — Reward ID + 5-min counter window
   // ════════════════════════════════════════════
   const isExpiring = timeLeft <= 60 && timeLeft > 0;
   const isExpired  = timeLeft === 0;
   const minutesLeft = Math.ceil(timeLeft / 60);
 
-  return (
-    <div className={`${styles.page} ${styles.pageDark}`}>
-      {storeHeader}
-      {!isExpired && <div className={`${styles.body} ${styles.revealBody}`}>
-        <div className={styles.celebBlock}>
-          <div className={styles.celebEmoji} aria-hidden="true">🎉</div>
-          <h1 className={styles.celebTitle}>You Won!</h1>
-          <p className={styles.celebSub}>Here is your reward</p>
-        </div>
+  if (isExpired) {
+    return lightPage(
+      <div className={`${styles.crSection} ${styles.crCentered}`}>
+        <span className={`${styles.crCheck} ${styles.crCheckExpired}`} aria-hidden="true"><ClockSvg /></span>
+        <h1 className={styles.crTitle}>Session Expired</h1>
+        <p className={styles.crSub}>
+          A claimed reward must be shown at the counter within 5 minutes.
+        </p>
+        <p className={styles.crNote}>Please visit the store again to get a new coupon.</p>
+      </div>,
+      { showTicket: false },
+    );
+  }
 
-        {/* Reward ticket — prize on top, details on the tear-off stub. */}
-        <div className={`${styles.ticket} ${animReady ? styles.rewardCardIn : ""}`}>
-          <div className={styles.ticketTop}>
-            <span className={styles.ticketShine} aria-hidden="true" />
-            {reward?.image ? (
-              <img src={reward.image} alt="Gift reward" className={styles.rewardGiftImg} />
-            ) : (
-              <>
-                <div className={styles.rewardGiftCircle}>
-                  <RewardGiftSvg />
-                </div>
-                <div className={styles.rewardValue}>{rewardDisplay}</div>
-              </>
-            )}
-          </div>
-          <div className={styles.ticketStub}>
-            {reward?.description && (
-              <div className={styles.rewardDesc}>{reward.description}</div>
-            )}
-            {participation?.billingRange ? (
-              <span className={styles.rangeChip}>
-                Bill ₹{participation.billingRange.min?.toLocaleString("en-IN")} – ₹{participation.billingRange.max?.toLocaleString("en-IN")}
-              </span>
-            ) : (
-              !reward?.description && <span className={styles.rangeChip}>{storeName}</span>
-            )}
-          </div>
+  return lightPage(
+    <div className={styles.crSection}>
+      <div className={styles.crClaimedHead}>
+        <span className={styles.crCheck} aria-hidden="true"><CheckSvg /></span>
+        <div>
+          <h1 className={styles.crTitle}>Reward Claimed!</h1>
+          <p className={styles.crSub}>Your reward has been saved successfully</p>
         </div>
+      </div>
 
-        {/* 5-minute countdown */}
-        <div className={`${styles.countdown} ${isExpiring ? styles.countdownWarn : ""}`}>
-          <div className={styles.countdownRow}>
-            <div>
-              <div className={styles.countdownLabel}>Show at the counter within</div>
-              <div className={styles.countdownSub}>
-                {minutesLeft} minute{minutesLeft !== 1 ? "s" : ""} left to redeem
-              </div>
-            </div>
-            <div className={`${styles.countdownTime} ${isExpiring ? styles.countdownTimeWarn : ""}`}>
-              {formatTime(timeLeft)}
-            </div>
+      {rewardCode && (
+        <div className={styles.crCodeBox}>
+          <div>
+            <div className={styles.crBoxLabel}>Reward ID</div>
+            <div className={styles.crCodeValue}>{rewardCode}</div>
           </div>
-          <div className={styles.countdownBar} aria-hidden="true">
-            <span style={{ width: `${(timeLeft / REVEAL_DURATION) * 100}%` }} />
-          </div>
-        </div>
-
-        <p className={styles.claimHint}>Present this screen at the store counter to claim</p>
-      </div>}
-      {isExpired && (
-        <div className={styles.body}>
-          <div className={styles.expiredBlock}>
-            <div className={styles.expiredIcon}>⏰</div>
-            <h2 className={styles.expiredTitle}>Session Expired</h2>
-            <p className={styles.expiredDesc}>
-              Your reward session has timed out. Each scratch session is valid for 5 minutes after revealing your reward.
-            </p>
-            <div className={styles.expiredHint}>
-              Please visit the store again to get a new coupon.
-            </div>
-          </div>
+          <button
+            type="button"
+            className={styles.crCopyBtn}
+            onClick={() => {
+              navigator.clipboard?.writeText(rewardCode)
+                .then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })
+                .catch(() => {});
+            }}
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
         </div>
       )}
-    </div>
+
+      {/* 5-minute counter window, from the claim */}
+      <div className={`${styles.crTimer} ${isExpiring ? styles.crTimerWarn : ""}`}>
+        <div className={styles.crTimerRow}>
+          <div>
+            <div className={styles.crBoxLabel}>Show at the counter within</div>
+            <div className={styles.crTimerSub}>
+              {minutesLeft} minute{minutesLeft !== 1 ? "s" : ""} left to redeem
+            </div>
+          </div>
+          <div className={styles.crTimerTime} role="timer" aria-live="off">{formatTime(timeLeft)}</div>
+        </div>
+        <div className={styles.crTimerBar} aria-hidden="true">
+          <span style={{ width: `${(timeLeft / REVEAL_DURATION) * 100}%` }} />
+        </div>
+      </div>
+
+      <p className={styles.crNote}>Show this screen at the counter to redeem your reward</p>
+      <button type="button" className={styles.crBtn} onClick={() => setPhase("done")}>Done</button>
+    </div>,
   );
 }
 
@@ -701,6 +844,23 @@ function RewardGiftSvg() {
       <line x1="12" y1="7" x2="12" y2="22" stroke="rgba(239,158,27,0.6)" strokeWidth="2" />
       <path d="M12 7C12 7 9.5 2 7 3.5C5.5 4.5 7 7 12 7Z" fill="rgba(255,255,255,0.82)" />
       <path d="M12 7C12 7 14.5 2 17 3.5C18.5 4.5 17 7 12 7Z" fill="rgba(255,255,255,0.82)" />
+    </svg>
+  );
+}
+
+function CheckSvg() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M5 12.5 10 17.5 19 7.5" />
+    </svg>
+  );
+}
+
+function ClockSvg({ size = 22 }) {
+  return (
+    <svg width={size} height={size} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
     </svg>
   );
 }

@@ -117,13 +117,25 @@ describe('CustomerParticipation Model', () => {
       expect(errors.errors.range_id.message).toBe('Range ID is required');
     });
 
-    test('should require customer_name', () => {
-      const data = { ...validParticipationData };
+    // Name and mobile are given when the customer CLAIMS the reward (after scratching), so they
+    // are required on a claimed participation (status revealed/redeemed) and absent before.
+    test('should require customer_name once the reward is claimed', () => {
+      const data = { ...validParticipationData, status: 'revealed' };
       delete data.customer_name;
       const doc = new CustomerParticipation(data);
       const errors = doc.validateSync();
       expect(errors).toBeDefined();
       expect(errors.errors.customer_name.message).toBe('Customer name is required');
+    });
+
+    test('a play that is not claimed yet has no name or mobile', () => {
+      for (const status of ['verified', 'scratched', 'expired']) {
+        const data = { ...validParticipationData, status };
+        delete data.customer_name;
+        delete data.customer_mobile;
+        const errors = new CustomerParticipation(data).validateSync();
+        expect([status, errors?.errors?.customer_name, errors?.errors?.customer_mobile]).toEqual([status, undefined, undefined]);
+      }
     });
 
     test('should enforce customer_name maxlength (100 characters)', () => {
@@ -136,8 +148,8 @@ describe('CustomerParticipation Model', () => {
       expect(errors).toBeDefined();
     });
 
-    test('should require customer_mobile', () => {
-      const data = { ...validParticipationData };
+    test('should require customer_mobile once the reward is claimed', () => {
+      const data = { ...validParticipationData, status: 'redeemed' };
       delete data.customer_mobile;
       const doc = new CustomerParticipation(data);
       const errors = doc.validateSync();
@@ -148,7 +160,7 @@ describe('CustomerParticipation Model', () => {
     test('should validate customer_mobile format (10 digits)', () => {
       const invalidNumbers = ['12345', '1234567890a', '', '999'];
       invalidNumbers.forEach(mobile => {
-        const data = { ...validParticipationData, customer_mobile: mobile };
+        const data = { ...validParticipationData, status: 'revealed', customer_mobile: mobile };
         const doc = new CustomerParticipation(data);
         const errors = doc.validateSync();
         expect(errors).toBeDefined();
