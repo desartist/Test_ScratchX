@@ -29,7 +29,7 @@ export default function CustomerPageShell({ storeName, storeLocation, socialLink
       <FollowUs links={socialLinks} className={styles.social} />
 
       <footer className={styles.footer}>
-        © Copyright {new Date().getFullYear()} | <strong>ScratchX</strong> - Powered by Desartist
+        © {new Date().getFullYear()} <strong>ScratchX</strong> - Powered by Desartist
       </footer>
     </div>
   );

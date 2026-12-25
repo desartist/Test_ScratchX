@@ -5,7 +5,7 @@ import confetti from "canvas-confetti";
 import { useBackNavigationGuard } from "@/hooks/useBackNavigationGuard";
 import SessionExpiredIcon from "@/components/customer/SessionExpiredIcon";
 import CustomerPageShell from "@/components/customer/CustomerPageShell";
-import { CustomerTicket, TicketMeta } from "@/components/customer/CustomerTicket";
+import { CustomerTicket } from "@/components/customer/CustomerTicket";
 import styles from "./page.module.css";
 
 // ── Canvas scratch overlay ────────────────────────────────────────────────────
@@ -96,20 +96,18 @@ function drawScratchCover(ctx, W, H) {
   ctx.fillRect(11.1, 7, 1.8, 15);
   ctx.restore();
 
-  // Labels.
+  // Label (design: Claim_Reward02 — one line, no subtitle).
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.shadowColor = "rgba(150,70,0,0.35)";
+  ctx.shadowColor = "rgba(150,70,0,0.3)";
   ctx.shadowBlur = 4 * S;
   ctx.shadowOffsetY = 1 * S;
   ctx.fillStyle = "#fff";
-  ctx.font = `800 ${17 * S}px poppins, system-ui, -apple-system, "Segoe UI", sans-serif`;
-  ctx.fillText("S C R A T C H   H E R E", cx, cy + R + 28 * S);
+  ctx.font = `500 ${19 * S}px avenir-lt-pro, poppins, system-ui, -apple-system, "Segoe UI", sans-serif`;
+  if ("letterSpacing" in ctx) ctx.letterSpacing = `${0.6 * S}px`;
+  ctx.fillText("SCRATCH HERE", cx, cy + R + 30 * S);
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
-  ctx.fillStyle = "rgba(255,255,255,0.85)";
-  ctx.font = `600 ${11.5 * S}px poppins, system-ui, -apple-system, "Segoe UI", sans-serif`;
-  ctx.fillText("to reveal your reward", cx, cy + R + 50 * S);
 }
 
 function initScratchOverlay(canvas, onThreshold, onStart) {
@@ -240,7 +238,7 @@ export default function CouponPage() {
 
   const [participation,  setParticipation]  = useState(null);
   const [coupons,        setCoupons]        = useState([]);
-  // phase: 'select' → 'scratch' → 'claim' (reward + name/mobile) → 'claimed' (Reward ID) → 'done'
+  // phase: 'select' → 'scratch' (pop-up over the grid) → 'claim' (reward + name/mobile) → 'claimed' (counter timer)
   const [phase,          setPhase]          = useState("select");
   const [selectedCoupon, setSelectedCoupon] = useState(null);
   const [loading,        setLoading]        = useState(true);
@@ -248,17 +246,14 @@ export default function CouponPage() {
   const [expired,        setExpired]        = useState(false);
   const [timeLeft,       setTimeLeft]       = useState(REVEAL_DURATION);
   const [animReady,      setAnimReady]      = useState(false);
-  const [scratching,     setScratching]     = useState(false);
   // Claim form (step 4) and the claimed reward (step 5)
   const [claimName,      setClaimName]      = useState("");
   const [claimMobile,    setClaimMobile]    = useState("");
   const [claimErrors,    setClaimErrors]    = useState({});
   const [claimError,     setClaimError]     = useState(null);
   const [claiming,       setClaiming]       = useState(false);
-  const [rewardCode,     setRewardCode]     = useState(null);
   const [counterEndsAt,  setCounterEndsAt]  = useState(null);
   const [expiredReason,  setExpiredReason]  = useState(null);
-  const [copied,         setCopied]         = useState(false);
   // Step 4: the claim window (10 min from the scratch, by the server's clock)
   const [claimEndsAt,    setClaimEndsAt]    = useState(null);
   const [claimLeft,      setClaimLeft]      = useState(null);
@@ -296,8 +291,7 @@ export default function CouponPage() {
           setPhase("claim");
           setTimeout(() => setAnimReady(true), 80);
         } else if (pJson.data.status === "revealed" || pJson.data.status === "redeemed") {
-          // Already claimed: show the Reward ID and the counter window from the server's clock.
-          setRewardCode(pJson.data.rewardCode || null);
+          // Already claimed: show the counter window from the server's clock.
           setCounterEndsAt(pJson.data.rewardClaimExpiresAt ? new Date(pJson.data.rewardClaimExpiresAt).getTime() : null);
           setPhase("claimed");
           setTimeout(() => setAnimReady(true), 80);
@@ -385,9 +379,22 @@ export default function CouponPage() {
   useEffect(() => {
     if (phase !== "scratch" || !canvasRef.current) return;
     cleanupRef.current?.();
-    cleanupRef.current = initScratchOverlay(canvasRef.current, handleThreshold, () => setScratching(true));
+    cleanupRef.current = initScratchOverlay(canvasRef.current, handleThreshold);
     return () => cleanupRef.current?.();
   }, [phase, handleThreshold]);
+
+  // ── Each new step starts at the top (the claim form is submitted from further down) ──
+  useEffect(() => {
+    if (phase === "claim" || phase === "claimed") window.scrollTo(0, 0);
+  }, [phase]);
+
+  // ── While the scratch pop-up is open, the page behind it doesn't scroll ──
+  useEffect(() => {
+    if (phase !== "scratch") return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [phase]);
 
   // ── Claim (step 4): name + mobile keep the reward ──
   const handleClaim = async (e) => {
@@ -407,7 +414,6 @@ export default function CouponPage() {
       });
       const json = await res.json().catch(() => ({}));
       if (res.ok && json.success) {
-        setRewardCode(json.data.rewardCode);
         setCounterEndsAt(new Date(json.data.rewardClaimExpiresAt).getTime());
         setPhase("claimed");
         return;
@@ -430,7 +436,6 @@ export default function CouponPage() {
   // ── Derived ──
   const storeName     = participation?.store?.storeName || "Store";
   const campaignName  = participation?.campaign?.campaignName || "";
-  const storeInitials = storeName.split(" ").filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const reward        = participation?.reward || null;
   const rewardDisplay = formatReward(reward);
   // The retailer's own social pages (Settings → Social Media), checked by the API.
@@ -496,30 +501,27 @@ export default function CouponPage() {
     );
   }
 
-  // ── Shared store header ──
-  const storeHeader = (
-    <div className={styles.storeHeader}>
-      <div className={styles.storeAvatar}>{storeInitials}</div>
-      <div className={styles.storeText}>
-        <div className={styles.storeName}>{storeName}</div>
-        {campaignName && <div className={styles.campaignTag}>{campaignName}</div>}
-      </div>
-    </div>
-  );
+  // ── Every screen from here on is the light page from the Claim_Reward designs
+  //    (components/customer/CustomerPageShell): banner, store card, the screen's
+  //    content, the retailer's social links (reward screens only), footer. ──
+  const storeLocation = [participation?.store?.city, participation?.store?.state].filter(Boolean).join(", ");
+  const range = participation?.billingRange;
+  const rangeLabel = range
+    ? `Bill Range: ₹${range.min?.toLocaleString("en-IN")} – ₹${range.max?.toLocaleString("en-IN")}`
+    : null;
 
   // ════════════════════════════════════════════
-  // SELECT phase — mystery cards, no values shown
+  // SELECT + SCRATCH — the coupon grid; the picked coupon opens over it as a
+  // pop-up to scratch (designs Claim_Reward01 and Claim_Reward02 (1)).
   // ════════════════════════════════════════════
-  if (phase === "select") {
+  if (phase === "select" || phase === "scratch") {
+    const isScratch = phase === "scratch";
     return (
-      <div className={styles.page}>
-        {storeHeader}
-        {/* Fits one screen: the grid takes whatever height is left and the
-            cards shrink with it, so every coupon is visible without scrolling. */}
-        <div className={`${styles.body} ${styles.bodyFit}`}>
+      <CustomerPageShell storeName={storeName} storeLocation={storeLocation}>
+        <div className={styles.pickBody} aria-hidden={isScratch || undefined}>
           <div className={styles.titleBlock}>
-            <h1 className={styles.pageTitle}>Pick your lucky coupon</h1>
-            <p className={styles.pageSubtitle}>Tap one to scratch — <em>only one</em></p>
+            <h1 className={styles.pageTitle}>Choose your lucky coupon</h1>
+            <p className={styles.pageSubtitle}>Pick one coupon. Your reward is waiting!</p>
           </div>
 
           {coupons.length === 0 ? (
@@ -527,117 +529,85 @@ export default function CouponPage() {
               No coupons available for this range. Please contact the store.
             </p>
           ) : (
-            <>
-              <div className={styles.gridWrap}>
-                <div
-                  className={styles.grid}
-                  style={{ "--rows": Math.ceil(coupons.length / 2) }}
+            <div className={styles.grid} style={{ "--rows": Math.ceil(coupons.length / 2) }}>
+              {coupons.map((coupon, index) => (
+                <button
+                  key={coupon.id || index}
+                  type="button"
+                  className={styles.card}
+                  style={{ "--i": index }}
+                  tabIndex={isScratch ? -1 : 0}
+                  onClick={() => {
+                    if (isScratch) return;
+                    setSelectedCoupon(coupon);
+                    setPhase("scratch");
+                  }}
+                  aria-label={`Select coupon ${index + 1} of ${coupons.length}`}
                 >
-                  {coupons.map((coupon, index) => (
-                    <button
-                      key={coupon.id || index}
-                      type="button"
-                      className={styles.card}
-                      style={{ "--i": index }}
-                      onClick={() => {
-                        setSelectedCoupon(coupon);
-                        setPhase("scratch");
-                      }}
-                      aria-label={`Select coupon ${index + 1} of ${coupons.length}`}
-                    >
-                      <span className={styles.cardShine} aria-hidden="true" />
-                      <span className={styles.cardMain}>
-                        <span className={styles.giftCircle}><GiftSvg /></span>
-                      </span>
-                      <span className={styles.cardStrip}>Tap to scratch</span>
-                      <span className={`${styles.notch} ${styles.notchLeft}`} aria-hidden="true" />
-                      <span className={`${styles.notch} ${styles.notchRight}`} aria-hidden="true" />
-                    </button>
-                  ))}
-                </div>
-
-                {/* <p className={styles.countHint}>
-                  <span className={styles.countPill}>🎁 {coupons.length} mystery coupons · 1 is yours</span>
-                </p> */}
-              </div>
-            </>
+                  <span className={styles.cardShine} aria-hidden="true" />
+                  <span className={styles.cardMain}>
+                    <span className={styles.giftCircle}><GiftSvg /></span>
+                  </span>
+                  <span className={styles.cardStrip}>Tap to select</span>
+                  <span className={`${styles.notch} ${styles.notchLeft}`} aria-hidden="true" />
+                  <span className={`${styles.notch} ${styles.notchRight}`} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
           )}
         </div>
-      </div>
-    );
-  }
 
-  // ════════════════════════════════════════════
-  // SCRATCH phase — selected card large + canvas
-  // ════════════════════════════════════════════
-  if (phase === "scratch") {
-    return (
-      <div className={styles.page}>
-        {storeHeader}
-        <div className={`${styles.body} ${styles.bodyFit}`}>
-          <div className={styles.scratchBlock}>
-            <div className={styles.titleBlock}>
-              <h1 className={styles.pageTitle}>Scratch to reveal your reward!</h1>
-              <p className={styles.pageSubtitle}>Rub the card — something good is underneath</p>
-            </div>
-
-            <div className={styles.scratchStage}>
-              <div className={styles.scratchCardWrap}>
-                <div className={styles.scratchRevealBg}>
-                  <span className={styles.wonPill}>You Won!</span>
-                  {reward?.image ? (
-                    <img src={reward.image} alt="Gift reward" className={styles.scratchRevealGiftImg} />
-                  ) : (
-                    <>
-                      <div className={styles.scratchRevealGiftCircle}>
-                        <RevealGiftSvg />
-                      </div>
-                      <div className={styles.scratchRevealValue}>{rewardDisplay}</div>
-                    </>
-                  )}
-                  {reward?.description && (
-                    <div className={styles.scratchRevealDesc}>{reward.description}</div>
-                  )}
-                </div>
-                <canvas
-                  ref={canvasRef}
-                  width={SCRATCH_W * SCRATCH_SCALE}
-                  height={SCRATCH_H * SCRATCH_SCALE}
-                  className={styles.scratchCanvas}
-                  aria-label="Scratch card — rub to reveal your reward"
-                />
+        {isScratch && (
+          <div className={styles.scratchOverlay} role="dialog" aria-modal="true" aria-label="Scratch your coupon">
+            <div className={styles.scratchCardWrap}>
+              <div className={styles.scratchRevealBg}>
+                <span className={styles.wonPill}>You Won!</span>
+                {reward?.image ? (
+                  <img src={reward.image} alt="Gift reward" className={styles.scratchRevealGiftImg} />
+                ) : (
+                  <>
+                    <div className={styles.scratchRevealGiftCircle}>
+                      <RevealGiftSvg />
+                    </div>
+                    <div className={styles.scratchRevealValue}>{rewardDisplay}</div>
+                  </>
+                )}
+                {reward?.description && (
+                  <div className={styles.scratchRevealDesc}>{reward.description}</div>
+                )}
               </div>
-
-              <p className={`${styles.scratchHint} ${scratching ? styles.scratchHintDone : ""}`}>
-                <span className={styles.scratchHintIcon} aria-hidden="true">👆</span>
-                Use your finger or mouse to scratch
-              </p>
+              <canvas
+                ref={canvasRef}
+                width={SCRATCH_W * SCRATCH_SCALE}
+                height={SCRATCH_H * SCRATCH_SCALE}
+                className={styles.scratchCanvas}
+                aria-label="Scratch card — swipe your finger across it to reveal your reward"
+              />
             </div>
           </div>
-        </div>
-      </div>
+        )}
+      </CustomerPageShell>
     );
   }
 
-  // ── Steps 4–6 share one light page (design: Claim_Reward.pdf): banner, store
-  //    card, reward ticket, the step's own content, social links, footer.
-  //    Scrolls when it doesn't fit. ──
-  const storeLocation = [participation?.store?.city, participation?.store?.state].filter(Boolean).join(", ");
-  const range = participation?.billingRange;
-  const rewardTitle = reward?.image
+  // ── The reward ticket: what was won on the orange part; on the cream stub, its
+  //    name and (gifts) what it's worth, or the reward's description. ──
+  const isGift = !!reward?.image;
+  const rewardTitle = isGift
     ? (reward?.description || reward?.rewardName || "Your gift")
     : (reward?.description || campaignName || "Your reward");
-
-  const rangeLabel = range
-    ? `Bill ₹${range.min?.toLocaleString("en-IN")} – ₹${range.max?.toLocaleString("en-IN")}`
+  const worthLine = isGift && Number(reward?.value) > 0
+    ? `Worth ₹${Number(reward.value).toLocaleString("en-IN")}/-`
     : null;
 
-  const lightPage = (content, { showTicket = true, ticketAside = null } = {}) => (
+  const lightPage = (content, { showTicket = true } = {}) => (
     <CustomerPageShell storeName={storeName} storeLocation={storeLocation} socialLinks={socialLinks}>
+      {showTicket && rangeLabel && <p className={styles.crRange}>{rangeLabel}</p>}
       {showTicket && (
         <CustomerTicket
           animate={animReady}
-          top={reward?.image ? (
+          className={styles.crTicket}
+          top={isGift ? (
             <img src={reward.image} alt={rewardTitle} className={styles.crRewardImg} />
           ) : (
             <>
@@ -645,105 +615,90 @@ export default function CouponPage() {
               <div className={styles.rewardValue}>{rewardDisplay}</div>
             </>
           )}
-          stub={<div className={styles.crRewardTitle}>{rewardTitle}</div>}
+          stub={
+            <>
+              <div className={styles.crRewardTitle}>{rewardTitle}</div>
+              {worthLine && <div className={styles.crRewardWorth}>{worthLine}</div>}
+            </>
+          }
         />
       )}
-
-      {/* Under the ticket: the bill range, and (step 4) the time left to claim */}
-      {showTicket && (
-        <TicketMeta
-          left={rangeLabel && <span className={styles.crRewardRange}>{rangeLabel}</span>}
-          right={ticketAside}
-        />
-      )}
-
       {content}
     </CustomerPageShell>
   );
 
   // ════════════════════════════════════════════
-  // CLAIM phase (step 4) — the reward + name/WhatsApp
+  // CLAIM (step 4) — the reward + name/WhatsApp (design Claim_Reward03 (1))
   // ════════════════════════════════════════════
   if (phase === "claim") {
     return lightPage(
-      <form className={styles.crForm} onSubmit={handleClaim} noValidate>
-        <h1 className={styles.crTitle}>Your reward is ready!</h1>
+      <>
+        {claimLeft !== null && (
+          <p className={styles.crClaimWithin}>
+            Claim within
+            <span
+              className={`${styles.crClaimTimer} ${claimLeft <= 60 ? styles.crClaimTimerWarn : ""}`}
+              role="timer"
+              aria-label={`Time left to claim: ${formatTime(claimLeft)}`}
+            >
+              <ClockSvg size={15} />
+              {formatTime(claimLeft)}
+            </span>
+          </p>
+        )}
 
-        <label className={styles.crLabel} htmlFor="claim-name">Full Name</label>
-        <input
-          id="claim-name"
-          className={`${styles.crInput} ${claimErrors.name ? styles.crInputError : ""}`}
-          placeholder="Enter full name"
-          autoComplete="name"
-          maxLength={100}
-          value={claimName}
-          onChange={(e) => { setClaimName(e.target.value.replace(/[^\p{L}\s.'-]/gu, "")); setClaimErrors((x) => ({ ...x, name: null })); }}
-          aria-invalid={!!claimErrors.name}
-        />
-        {claimErrors.name && <span className={styles.crFieldError} role="alert">{claimErrors.name}</span>}
+        <form className={styles.crForm} onSubmit={handleClaim} noValidate>
+          <h1 className={styles.crTitle}>Your reward is ready</h1>
 
-        <label className={styles.crLabel} htmlFor="claim-mobile">WhatsApp Number</label>
-        <div className={`${styles.crPhone} ${claimErrors.mobile ? styles.crInputError : ""}`}>
-          {/* India only for now; a real (one-option) select rather than a fake dropdown */}
-          <select className={styles.crCountry} aria-label="Country code" defaultValue="+91">
-            <option value="+91">+91</option>
-          </select>
+          <label className={styles.crLabel} htmlFor="claim-name">Full Name</label>
           <input
-            id="claim-mobile"
-            className={styles.crPhoneInput}
-            type="tel"
-            inputMode="numeric"
-            autoComplete="tel-national"
-            placeholder="Enter 10-digit number"
-            maxLength={10}
-            value={claimMobile}
-            onChange={(e) => { setClaimMobile(e.target.value.replace(/\D/g, "")); setClaimErrors((x) => ({ ...x, mobile: null })); }}
-            aria-invalid={!!claimErrors.mobile}
+            id="claim-name"
+            className={`${styles.crInput} ${claimErrors.name ? styles.crInputError : ""}`}
+            placeholder="Enter your full name"
+            autoComplete="name"
+            maxLength={100}
+            value={claimName}
+            onChange={(e) => { setClaimName(e.target.value.replace(/[^\p{L}\s.'-]/gu, "")); setClaimErrors((x) => ({ ...x, name: null })); }}
+            aria-invalid={!!claimErrors.name}
           />
-        </div>
-        {claimErrors.mobile && <span className={styles.crFieldError} role="alert">{claimErrors.mobile}</span>}
+          {claimErrors.name && <span className={styles.crFieldError} role="alert">{claimErrors.name}</span>}
 
-        {claimError && <div className={styles.crError} role="alert">{claimError}</div>}
+          <label className={styles.crLabel} htmlFor="claim-mobile">WhatsApp Number</label>
+          <div className={`${styles.crPhone} ${claimErrors.mobile ? styles.crInputError : ""}`}>
+            {/* India only for now; a real (one-option) select rather than a fake dropdown */}
+            <select className={styles.crCountry} aria-label="Country code" defaultValue="+91">
+              <option value="+91">+91</option>
+            </select>
+            <input
+              id="claim-mobile"
+              className={styles.crPhoneInput}
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              placeholder="Enter 10-digit number"
+              maxLength={10}
+              value={claimMobile}
+              onChange={(e) => { setClaimMobile(e.target.value.replace(/\D/g, "")); setClaimErrors((x) => ({ ...x, mobile: null })); }}
+              aria-invalid={!!claimErrors.mobile}
+            />
+          </div>
+          {claimErrors.mobile && <span className={styles.crFieldError} role="alert">{claimErrors.mobile}</span>}
 
-        <button type="submit" className={styles.crBtn} disabled={claiming}>
-          {claiming ? "Claiming…" : "Claim Reward"}
-        </button>
-      </form>,
-      {
-        ticketAside: claimLeft !== null && (
-          <span
-            className={`${styles.crClaimTimer} ${claimLeft <= 60 ? styles.crClaimTimerWarn : ""}`}
-            role="timer"
-            aria-label={`Time left to claim: ${formatTime(claimLeft)}`}
-          >
-            <ClockSvg size={14} />
-            {formatTime(claimLeft)}
-          </span>
-        ),
-      },
+          {claimError && <div className={styles.crError} role="alert">{claimError}</div>}
+
+          <button type="submit" className={styles.crBtn} disabled={claiming}>
+            {claiming ? "Claiming…" : "Claim Reward"}
+          </button>
+        </form>
+      </>,
     );
   }
 
   // ════════════════════════════════════════════
-  // DONE — after the customer taps Done
-  // ════════════════════════════════════════════
-  if (phase === "done") {
-    return lightPage(
-      <div className={`${styles.crSection} ${styles.crCentered}`}>
-        <span className={styles.crCheck} aria-hidden="true"><CheckSvg /></span>
-        <h1 className={styles.crTitle}>Thank you!</h1>
-        <p className={styles.crSub}>Enjoy your reward at {storeName}.</p>
-        {rewardCode && <p className={styles.crDoneCode}>Reward ID <strong>{rewardCode}</strong></p>}
-      </div>,
-    );
-  }
-
-  // ════════════════════════════════════════════
-  // CLAIMED phase (step 5) — Reward ID + 5-min counter window
+  // CLAIMED (step 5) — design Claim_Reward04, plus the 5-minute counter window
   // ════════════════════════════════════════════
   const isExpiring = timeLeft <= 60 && timeLeft > 0;
   const isExpired  = timeLeft === 0;
-  const minutesLeft = Math.ceil(timeLeft / 60);
 
   if (isExpired) {
     return lightPage(
@@ -760,53 +715,32 @@ export default function CouponPage() {
   }
 
   return lightPage(
-    <div className={styles.crSection}>
-      <div className={styles.crClaimedHead}>
-        <span className={styles.crCheck} aria-hidden="true"><CheckSvg /></span>
-        <div>
-          <h1 className={styles.crTitle}>Reward Claimed!</h1>
-          <p className={styles.crSub}>Your reward has been saved successfully</p>
-        </div>
-      </div>
+    <div className={`${styles.crSection} ${styles.crClaimed}`}>
+      <h1 className={styles.crTitle}>Reward claimed</h1>
+      <p className={styles.crSub}>
+        Your reward has been saved successfully.<br />Show this at the store counter.
+      </p>
 
-      {rewardCode && (
-        <div className={styles.crCodeBox}>
-          <div>
-            <div className={styles.crBoxLabel}>Reward ID</div>
-            <div className={styles.crCodeValue}>{rewardCode}</div>
-          </div>
-          <button
-            type="button"
-            className={styles.crCopyBtn}
-            onClick={() => {
-              navigator.clipboard?.writeText(rewardCode)
-                .then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); })
-                .catch(() => {});
-            }}
-          >
-            {copied ? "Copied" : "Copy"}
-          </button>
-        </div>
-      )}
+      <img
+        src="/customer/reward-claimed-gift.webp"
+        alt=""
+        width={480}
+        height={528}
+        className={styles.crClaimedGift}
+      />
 
       {/* 5-minute counter window, from the claim */}
-      <div className={`${styles.crTimer} ${isExpiring ? styles.crTimerWarn : ""}`}>
-        <div className={styles.crTimerRow}>
-          <div>
-            <div className={styles.crBoxLabel}>Show at the counter within</div>
-            <div className={styles.crTimerSub}>
-              {minutesLeft} minute{minutesLeft !== 1 ? "s" : ""} left to redeem
-            </div>
-          </div>
-          <div className={styles.crTimerTime} role="timer" aria-live="off">{formatTime(timeLeft)}</div>
-        </div>
-        <div className={styles.crTimerBar} aria-hidden="true">
-          <span style={{ width: `${(timeLeft / REVEAL_DURATION) * 100}%` }} />
-        </div>
-      </div>
-
-      <p className={styles.crNote}>Show this screen at the counter to redeem your reward</p>
-      <button type="button" className={styles.crBtn} onClick={() => setPhase("done")}>Done</button>
+      <p className={styles.crClaimWithin}>
+        Show at the counter within
+        <span
+          className={`${styles.crClaimTimer} ${isExpiring ? styles.crClaimTimerWarn : ""}`}
+          role="timer"
+          aria-live="off"
+        >
+          <ClockSvg size={15} />
+          {formatTime(timeLeft)}
+        </span>
+      </p>
     </div>,
   );
 }
@@ -844,14 +778,6 @@ function RewardGiftSvg() {
       <line x1="12" y1="7" x2="12" y2="22" stroke="rgba(239,158,27,0.6)" strokeWidth="2" />
       <path d="M12 7C12 7 9.5 2 7 3.5C5.5 4.5 7 7 12 7Z" fill="rgba(255,255,255,0.82)" />
       <path d="M12 7C12 7 14.5 2 17 3.5C18.5 4.5 17 7 12 7Z" fill="rgba(255,255,255,0.82)" />
-    </svg>
-  );
-}
-
-function CheckSvg() {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M5 12.5 10 17.5 19 7.5" />
     </svg>
   );
 }

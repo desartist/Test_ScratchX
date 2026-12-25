@@ -85,7 +85,8 @@
   padding: 22px 20px;
   border-top: 1px solid #e6e6ea;
   text-align: center;
-  font-size: 13px;
+  font-family: var(--font-avenir);
+  font-size: 14px;
   color: var(--cr-muted);
 }
 .footer strong { color: #3b3e4d; font-weight: 700; }
