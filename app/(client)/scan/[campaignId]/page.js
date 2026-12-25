@@ -4,6 +4,8 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import confetti from "canvas-confetti";
 import CampaignUnavailable from "./CampaignUnavailable";
+import { CUSTOMER_GPS_REQUIRED, CUSTOMER_LOCATION_VALIDATION_ENABLED } from "@/lib/featureFlags";
+import { findNearestStore } from "@/lib/utils/distanceCalculator";
 import styles from "./page.module.css";
 
 export default function ScanClientPage() {
@@ -203,13 +205,34 @@ export default function ScanClientPage() {
   };
 
   // ===== SINGLE CTA: SHOW MY COUPONS =====
-  // Validates → captures GPS silently → verifies with store → submits
+  // Validates → (GPS only when CUSTOMER_GPS_REQUIRED; otherwise straight on —
+  // the server records an IP-based location) → verifies with store (unless
+  // CUSTOMER_LOCATION_VALIDATION_ENABLED is off) → submits
   const handleShowCoupons = async (e) => {
     e?.preventDefault();
     setLocationError(null);
     setError(null);
 
     if (!validateForm()) return;
+
+    // GPS popup switched off (lib/featureFlags.js CUSTOMER_GPS_PROMPT_ENABLED):
+    // never ask the browser for location — the server records an approximate
+    // location from the customer's connection instead. Credit the staff
+    // member's store (staff QR) or the campaign's first store.
+    if (!CUSTOMER_GPS_REQUIRED) {
+      const storesList = staffStoreId
+        ? (campaign?.assignedStores || []).filter((s) => String(s.storeId) === String(staffStoreId))
+        : campaign?.assignedStores;
+      if (!storesList?.length) {
+        setLocationError({ title: "Store not found", body: "No stores are assigned to this campaign. Contact the merchant." });
+        return;
+      }
+      const verifiedStoreData = storesList[0];
+      setMatchedStore(verifiedStoreData);
+      setLocationVerified(true);
+      submitParticipation(verifiedStoreData, null, null, null);
+      return;
+    }
 
     // Wholesale merchants sell in bulk to other businesses rather than
     // walk-in customers, so there's no "is the customer at the store"
@@ -280,6 +303,19 @@ export default function ScanClientPage() {
     if (!storesList?.length) {
       setLocationError({ title: "Store not found", body: "No stores are assigned to this campaign. Contact the merchant." });
       setLocationVerifying(false);
+      return;
+    }
+
+    // Store-distance check switched off (lib/featureFlags.js): the location
+    // above is still required and is recorded with the participation, but
+    // nobody is turned away for being too far. Credit the nearest assigned
+    // store (or the staff member's store from a staff QR).
+    if (!CUSTOMER_LOCATION_VALIDATION_ENABLED) {
+      const verifiedStoreData = findNearestStore(lat, lng, storesList)?.store || storesList[0];
+      setMatchedStore(verifiedStoreData);
+      setLocationVerified(true);
+      setLocationVerifying(false);
+      submitParticipation(verifiedStoreData, lat, lng, acc);
       return;
     }
 
@@ -602,7 +638,7 @@ export default function ScanClientPage() {
         <div className={styles.container}>
           <div className={styles.spinner}></div>
           <p>Getting your coupons…</p>
-          {!(campaign?.skipsGeofence || campaign?.isWholesale) && (
+          {CUSTOMER_GPS_REQUIRED && !(campaign?.skipsGeofence || campaign?.isWholesale) && (
             <p className={styles.subtitle}>If your browser asks, please allow location access.</p>
           )}
         </div>

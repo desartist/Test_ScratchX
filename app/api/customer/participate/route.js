@@ -23,6 +23,8 @@ import {
   pickEligibleReward,
   MESSAGES as REWARD_MESSAGES,
 } from "@/lib/services/rewardInventoryService";
+import { CUSTOMER_GPS_REQUIRED, CUSTOMER_LOCATION_VALIDATION_ENABLED } from "@/lib/featureFlags";
+import { ipLocationFromRequest, ipLocationLabel } from "@/lib/ipGeolocation";
 
 // New plays one IP may start per campaign per 15 minutes. Generous, because a store's Wi-Fi or a
 // mobile carrier puts many real customers behind one IP; it only bounds someone who clears
@@ -124,42 +126,30 @@ export async function POST(request) {
       .lean();
     const isWholesale =
       merchantForLocationCheck?.profile?.businessModel === "Wholesale";
-    // No "customer is at the store" check for wholesale merchants, nor on demo.thescratchx.com
-    // (its stores are sample addresses and prospects play from wherever they are).
-    const skipsGeofence = isWholesale || IS_DEMO;
+    // Whether being too far from the store turns the customer away — off
+    // for now (lib/featureFlags.js CUSTOMER_LOCATION_VALIDATION_ENABLED), and never on
+    // demo.thescratchx.com (its stores are sample addresses; prospects play from anywhere).
+    const enforceStoreDistance = !isWholesale && !IS_DEMO && CUSTOMER_LOCATION_VALIDATION_ENABLED;
 
-    if (!skipsGeofence) {
+    // ===== CUSTOMER LOCATION =====
+    // GPS from the scan page when it sent one; otherwise (the GPS popup is
+    // switched off — CUSTOMER_GPS_PROMPT_ENABLED) an approximate, city-level
+    // location from the request's IP, so a location is still recorded
+    // without asking the customer anything.
+    let custLat = null;
+    let custLng = null;
+    let locationSource = null;
+    let locationCity = null;
+    const sentGps =
+      customerLatitude !== undefined && customerLatitude !== null &&
+      customerLongitude !== undefined && customerLongitude !== null;
+
+    if (sentGps) {
       if (
-        customerLatitude === undefined ||
-        customerLatitude === null ||
-        typeof customerLatitude !== "number"
+        typeof customerLatitude !== "number" ||
+        typeof customerLongitude !== "number" ||
+        !validateCoordinates(customerLatitude, customerLongitude)
       ) {
-        return reply(
-          {
-            success: false,
-            error: "customerLatitude is required and must be a number",
-            data: null,
-          },
-          { status: 400 },
-        );
-      }
-
-      if (
-        customerLongitude === undefined ||
-        customerLongitude === null ||
-        typeof customerLongitude !== "number"
-      ) {
-        return reply(
-          {
-            success: false,
-            error: "customerLongitude is required and must be a number",
-            data: null,
-          },
-          { status: 400 },
-        );
-      }
-
-      if (!validateCoordinates(customerLatitude, customerLongitude)) {
         return reply(
           {
             success: false,
@@ -169,6 +159,27 @@ export async function POST(request) {
           },
           { status: 400 },
         );
+      }
+      custLat = customerLatitude;
+      custLng = customerLongitude;
+      locationSource = "gps";
+    } else if (!isWholesale && !IS_DEMO && CUSTOMER_GPS_REQUIRED) {
+      // A precise position is needed (distance check / GPS prompt on).
+      return reply(
+        {
+          success: false,
+          error: "customerLatitude is required and must be a number",
+          data: null,
+        },
+        { status: 400 },
+      );
+    } else {
+      const ipLoc = ipLocationFromRequest(request);
+      if (ipLoc) {
+        custLat = ipLoc.latitude;
+        custLng = ipLoc.longitude;
+        locationSource = "ip";
+        locationCity = ipLocationLabel(ipLoc);
       }
     }
 
@@ -184,12 +195,12 @@ export async function POST(request) {
       );
     }
 
-    // Validate verified store — wholesale campaigns only need a store
-    // identified, not GPS-matched, since there's no proximity requirement.
+    // Validate verified store — wholesale campaigns (and every campaign while
+    // the distance check is off) only need a store identified, not GPS-matched.
     if (
       !verifiedStore ||
       !verifiedStore.storeId ||
-      (!skipsGeofence &&
+      (enforceStoreDistance &&
         (verifiedStore.latitude === undefined ||
           verifiedStore.longitude === undefined))
     ) {
@@ -258,10 +269,14 @@ export async function POST(request) {
       );
     }
 
-    // ===== RE-VALIDATE LOCATION (skipped entirely for wholesale merchants) =====
+    // ===== RE-VALIDATE LOCATION =====
+    // Wholesale: skipped entirely. Otherwise the distance is always worked
+    // out and recorded; it only REJECTS when the store-distance check is on.
     let distanceFromStore = null;
 
-    if (!skipsGeofence) {
+    // Only from real GPS — a distance worked out from an IP estimate would be
+    // kilometres off and misleading in reports.
+    if (!isWholesale && locationSource === "gps") {
       const ALLOWED_RADIUS_METERS = 250;
       // Same accuracy-aware widening as /api/customer/location-verify — a
       // customer's own GPS uncertainty is added to the base radius (capped),
@@ -283,13 +298,6 @@ export async function POST(request) {
       const storeLat = liveStore?.latitude ?? verifiedStore.latitude;
       const storeLon = liveStore?.longitude ?? verifiedStore.longitude;
 
-      console.log("🔍 Re-validating location with verified store:", {
-        customerLat: customerLatitude,
-        customerLon: customerLongitude,
-        storeLat,
-        storeLon,
-      });
-
       try {
         if (typeof storeLat !== "number" || typeof storeLon !== "number") {
           throw new Error(
@@ -299,31 +307,35 @@ export async function POST(request) {
 
         distanceFromStore = Math.round(
           calculateDistance(
-            customerLatitude,
-            customerLongitude,
+            custLat,
+            custLng,
             storeLat,
             storeLon,
           ),
         );
       } catch (err) {
         console.error("❌ Distance calculation error:", err.message);
-        return reply(
-          {
-            success: false,
-            error: "Location validation failed: " + err.message,
-            data: null,
-          },
-          { status: 400 },
-        );
+        // Only a blocker when the distance check is enforced; otherwise the
+        // participation just goes without a recorded distance.
+        if (enforceStoreDistance) {
+          return reply(
+            {
+              success: false,
+              error: "Location validation failed: " + err.message,
+              data: null,
+            },
+            { status: 400 },
+          );
+        }
       }
 
       console.log("📏 Distance calculated:", {
         distance: distanceFromStore,
         allowedRadius: effectiveRadiusMeters,
-        isValid: distanceFromStore <= effectiveRadiusMeters,
+        enforced: enforceStoreDistance,
       });
 
-      if (distanceFromStore > effectiveRadiusMeters) {
+      if (enforceStoreDistance && distanceFromStore > effectiveRadiusMeters) {
         return reply(
           {
             success: false,
@@ -333,7 +345,7 @@ export async function POST(request) {
           { status: 400 },
         );
       }
-    } else {
+    } else if (isWholesale) {
       console.log("🏬 Wholesale merchant — skipping customer location validation entirely");
     }
 
@@ -558,6 +570,7 @@ export async function POST(request) {
       store_id: matchedStoreId,
       matched_store_id: matchedStoreId,
       matched_store_name: matchedStoreName,
+      // null when there's no GPS position to measure from
       distance_from_store: distanceFromStore,
       range_id: rangeId,
       // Name, mobile and consent are added when the customer claims the reward.
@@ -565,8 +578,10 @@ export async function POST(request) {
       customer_consent: false,
       device_id: deviceId,
       bill_amount: billAmount,
-      customer_latitude: customerLatitude,
-      customer_longitude: customerLongitude,
+      customer_latitude: custLat,
+      customer_longitude: custLng,
+      location_source: locationSource,
+      location_city: locationCity,
       is_repeat_customer: false,
       handled_by_staff_id: handledByStaffId,
       status: "verified",

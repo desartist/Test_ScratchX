@@ -68,12 +68,15 @@ const scanPageCampaign = async (campaignRoute, campaign) => (await (await campai
   { params: Promise.resolve({ id: String(campaign._id) }) },
 )).json()).data.campaign;
 
-test('production: a retail campaign still needs the customer within range of the store', async () => {
+// The store-distance check is switched off everywhere for now (lib/featureFlags.js
+// CUSTOMER_LOCATION_VALIDATION_ENABLED = false), so a far customer plays in production too; the
+// difference left between production and demo is the scan page's skipsGeofence flag.
+test('production: with the store-distance check off, a far customer still plays', async () => {
   const mods = load(false);
   const world = await retailWorld(mods);
   const res = await playFrom(mods.participate, world, FAR);
-  expect(res.status).toBe(400);
-  expect((await res.json()).error).toMatch(/You must be within \d+m of the store/);
+  const body = await res.json();
+  expect([res.status, body.success]).toEqual([201, true]);
   expect(await scanPageCampaign(mods.campaignRoute, world.campaign)).toMatchObject({ isWholesale: false, skipsGeofence: false });
 });
 
