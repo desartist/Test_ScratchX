@@ -142,6 +142,8 @@ function EntryPage() {
   const [otp, setOtp] = useState("");
   const [otpError, setOtpError] = useState("");
   const [otpSentTo, setOtpSentTo] = useState("");
+  // Where the last code went: "whatsapp" (to the mobile) or "email" (the old way, and the fallback).
+  const [otpChannel, setOtpChannel] = useState("whatsapp");
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
@@ -299,6 +301,9 @@ function EntryPage() {
   const showFieldError = (key, message) => message && setErrors((e) => ({ ...e, [key]: message }));
   const customerFields = campaign?.customerFields || {};
   const emailRequired = campaign?.emailOtpRequired === true;
+  // A code is needed to enter; it goes to WhatsApp when that is set up (the email is then optional).
+  const codeRequired = campaign?.codeRequired ?? emailRequired;
+  const whatsappCode = codeRequired && campaign?.codeChannel === "whatsapp";
   // One entry per bill: the form asks for the bill amount; another bill means scanning the QR again.
   const perBill = campaign?.entryRule === "one_per_bill";
   const minBill = Number(campaign?.minBillAmount) || 0;
@@ -337,6 +342,7 @@ function EntryPage() {
       body: { campaignId, accessToken: access.accessToken, customerMobile: form.customerMobile, customerEmail: form.customerEmail.trim() },
     });
     setOtpSentTo(sent.sentTo);
+    setOtpChannel(sent.channel === "email" ? "email" : "whatsapp");
     setResendAt(Date.now() + sent.resendInSeconds * 1000);
     setNow(Date.now());
   }
@@ -352,7 +358,7 @@ function EntryPage() {
       window.requestAnimationFrame(() => focusFirstError(found, qrFieldId));
       return;
     }
-    if (!emailRequired) {
+    if (!codeRequired) {
       setStep("details");
       return;
     }
@@ -375,7 +381,7 @@ function EntryPage() {
     event.preventDefault();
     setError("");
     if (!/^\d{6}$/.test(otp)) {
-      setOtpError("Enter the 6-digit code we sent to your email.");
+      setOtpError("Enter the 6-digit code we sent you.");
       document.getElementById("ld-otp")?.focus();
       return;
     }
@@ -553,11 +559,13 @@ function EntryPage() {
   } else if (step === "otp") {
     main = (
       <form className={s.form} onSubmit={submitOtp} noValidate aria-labelledby="ld-otp-title">
-        <h2 className={s.sectionTitle} id="ld-otp-title">Verify Your Email</h2>
+        <h2 className={s.sectionTitle} id="ld-otp-title">{otpChannel === "whatsapp" ? "Verify Your Number" : "Verify Your Email"}</h2>
         {IS_DEMO ? (
           <p className={s.lead}>
-            This is a demo, so no email is sent. Use the demo code <strong>{DEMO_OTP_CODE}</strong>.
+            This is a demo, so no code is sent. Use the demo code <strong>{DEMO_OTP_CODE}</strong>.
           </p>
+        ) : otpChannel === "whatsapp" ? (
+          <p className={s.lead}>Enter the 6-digit code we sent on <strong>WhatsApp</strong> to <strong>{otpSentTo}</strong>.</p>
         ) : (
           <p className={s.lead}>Enter the 6-digit code sent to <strong>{otpSentTo || form.customerEmail}</strong>. Check your inbox (and spam).</p>
         )}
@@ -611,16 +619,20 @@ function EntryPage() {
           {errors.customerMobile && <p className={s.error} role="alert">{errors.customerMobile}</p>}
         </div>
         <div className={s.field}>
-          <label className={s.label} htmlFor={qrFieldId("customerEmail")}>Email</label>
+          <label className={s.label} htmlFor={qrFieldId("customerEmail")}>Email{!emailRequired && <span className={s.optional}> (optional)</span>}</label>
           <input id={qrFieldId("customerEmail")} className={inputClass("customerEmail")} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} placeholder="your@email.com" value={form.customerEmail} onChange={(e) => set("customerEmail", e.target.value)} aria-invalid={!!errors.customerEmail} />
           {errors.customerEmail ? (
             <p className={s.error} role="alert">{errors.customerEmail}</p>
           ) : (
-            emailRequired && <p className={s.hint}>We&rsquo;ll send a 6-digit code to this email.</p>
+            emailRequired ? (
+              <p className={s.hint}>We&rsquo;ll send a 6-digit code to this email.</p>
+            ) : (
+              whatsappCode && <p className={s.hint}>For your entry confirmation. The code comes on WhatsApp.</p>
+            )
           )}
         </div>
         <button type="submit" className={s.cta} disabled={busy || !contactReady}>
-          {busy ? "Sending Code…" : emailRequired ? "Get Verification Code" : "Continue"}
+          {busy ? "Sending Code…" : codeRequired ? "Get Verification Code" : "Continue"}
         </button>
         <p className={s.ctaNote}><Link href={termsHref} target="_blank" rel="noopener">Privacy Notice</Link></p>
       </form>

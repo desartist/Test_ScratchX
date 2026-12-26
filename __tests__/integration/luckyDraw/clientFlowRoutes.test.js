@@ -12,7 +12,11 @@ import { requireAuth } from '@/lib/auth';
 import { sendSms } from '@/lib/services/luckyDraw/notifier';
 import { GET as listEntriesRoute, POST as addEntryRoute } from '@/app/api/lucky-draws/campaigns/[id]/entries/route';
 import { GET as staffDrawsRoute } from '@/app/api/lucky-draws/staff/draws/route';
-import { POST as picksRoute } from '@/app/api/lucky-draws/draws/[drawId]/picks/route';
+import { GET as pickStateRoute, POST as picksRoute } from '@/app/api/lucky-draws/draws/[drawId]/picks/route';
+import { GET as lookupRoute } from '@/app/api/lucky-draws/draws/[drawId]/picks/lookup/route';
+import { DELETE as undoRoute } from '@/app/api/lucky-draws/draws/[drawId]/picks/[winnerId]/route';
+import { POST as finishRoute } from '@/app/api/lucky-draws/draws/[drawId]/finish/route';
+import { GET as slipsRoute } from '@/app/api/lucky-draws/campaigns/[id]/slips/route';
 import { createCampaign, createOpenDraw, createEntry, nextPhone, newId, DAY } from '../../helpers/luckyDrawFixtures';
 
 beforeAll(() => LuckyDraw.init());
@@ -78,20 +82,42 @@ describe('staff entries', () => {
 });
 
 describe('picking physical winners', () => {
-  it('saves the picks for the owner and refuses store staff', async () => {
+  it('lets the owner look up a slip, pick, undo and finish; refuses store staff', async () => {
     const campaign = await createCampaign({ drawType: 'physical', startDate: new Date(Date.now() - 5 * DAY), endDate: new Date(Date.now() - 1000) });
     const draw = await createOpenDraw(campaign);
-    const a = await createEntry(campaign, draw, { customerPhone: nextPhone() });
-    const b = await createEntry(campaign, draw, { customerPhone: nextPhone() });
-    const picks = [{ rank: 1, entryId: String(a._id) }, { rank: 2, entryId: String(b._id) }];
+    const a = await createEntry(campaign, draw, { customerPhone: nextPhone(), entryCode: 'SX-2K26-810001' });
+    const b = await createEntry(campaign, draw, { customerPhone: nextPhone(), entryCode: 'SX-2K26-810002' });
+    const drawParams = params({ drawId: String(draw._id) });
 
     as({ _id: newId(), role: 'Store_Staff' });
-    expect((await picksRoute(req('POST', '/x', { picks }), params({ drawId: String(draw._id) }))).status).toBe(403);
+    expect((await picksRoute(req('POST', '/x', { entryCode: a.entryCode }), drawParams)).status).toBe(403);
+    expect((await pickStateRoute(req('GET', '/x'), drawParams)).status).toBe(403);
+    expect((await slipsRoute(req('GET', '/x'), params({ id: String(campaign._id) }))).status).toBe(403);
 
     as({ _id: campaign.merchantId, role: 'Merchant' });
-    const res = await picksRoute(req('POST', '/x', { picks }), params({ drawId: String(draw._id) }));
-    expect(res.status).toBe(200);
-    expect((await res.json()).data.winners).toHaveLength(2);
-    expect((await picksRoute(req('POST', '/x', { picks }), params({ drawId: String(draw._id) }))).status).toBe(409);
+    const slips = await slipsRoute(req('GET', '/x'), params({ id: String(campaign._id) }));
+    expect(slips.status).toBe(200);
+    expect(slips.headers.get('content-type')).toBe('application/pdf');
+    expect(slips.headers.get('content-disposition')).toMatch(/attachment; filename=".*-entry-slips\.pdf"/);
+
+    const looked = await lookupRoute(req('GET', '/x?code=810001'), drawParams);
+    expect((await looked.json()).data.entry.entryCode).toBe(a.entryCode);
+    expect((await lookupRoute(req('GET', '/x?code=999999'), drawParams)).status).toBe(404);
+
+    const first = await picksRoute(req('POST', '/x', { entryCode: a.entryCode }), drawParams);
+    expect(first.status).toBe(201);
+    const { winner } = (await first.json()).data;
+    const undone = await undoRoute(req('DELETE', '/x'), params({ drawId: String(draw._id), winnerId: String(winner._id) }));
+    expect(undone.status).toBe(200);
+    expect((await undone.json()).data.state.filled).toBe(0);
+
+    expect((await finishRoute(req('POST', '/x'), drawParams)).status).toBe(409);
+    expect((await picksRoute(req('POST', '/x', { entryCode: a.entryCode }), drawParams)).status).toBe(201);
+    expect((await picksRoute(req('POST', '/x', { entryCode: a.entryCode }), drawParams)).status).toBe(409);
+    expect((await picksRoute(req('POST', '/x', { entryCode: b.entryCode }), drawParams)).status).toBe(201);
+    const finished = await finishRoute(req('POST', '/x'), drawParams);
+    expect(finished.status).toBe(200);
+    expect((await finished.json()).data.completed).toBe(true);
+    expect(sendSms).toHaveBeenCalledTimes(2);
   });
 });

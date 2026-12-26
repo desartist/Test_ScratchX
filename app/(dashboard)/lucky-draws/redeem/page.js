@@ -18,6 +18,7 @@ function problemTitle(message = "") {
   if (m.includes("expired")) return "Claim code expired";
   if (m.includes("not found")) return "Claim code not found";
   if (m.includes("withdrawn")) return "Prize withdrawn";
+  if (m.includes("hasn't claimed")) return "Customer hasn’t claimed yet";
   if (m.includes("store")) return "Not valid at this store";
   if (m.includes("enter the claim code")) return "Enter the claim code";
   return "Couldn’t redeem this code";

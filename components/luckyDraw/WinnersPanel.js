@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertCircle, ChevronDown, ChevronUp, Hash, Store } from "lucide-react";
+import { AlertCircle, CheckCircle2, ChevronDown, ChevronUp, Clock, Hash, Link2, MessageSquare, PackageCheck, Smartphone, Store, Unlock } from "lucide-react";
 import Sheet from "@/components/luckyDraw/Sheet";
+import ConfirmModal from "@/components/luckyDraw/ConfirmModal";
 import SelectMenu from "@/components/luckyDraw/SelectMenu";
 import { levelIcon } from "@/components/luckyDraw/icons";
 import { api, formatDateTime } from "@/lib/luckyDraw/clientApi";
@@ -25,7 +26,24 @@ const PROBLEM = ["rejected", "unreachable"];
 // Replaced winners count under "Rejected / unreachable" only.
 const matches = (w, filter) =>
   filter === "all" ||
-  (filter === "problem" ? PROBLEM.includes(w.workflowStatus) : !w.supersededAt && (filter === "todo" ? TODO.includes(w.workflowStatus) : w.workflowStatus === filter));
+  (filter === "claimed" ? !w.supersededAt && w.status === "claimed" : false) ||
+  (filter !== "claimed" && (filter === "problem" ? PROBLEM.includes(w.workflowStatus) : !w.supersededAt && (filter === "todo" ? TODO.includes(w.workflowStatus) : w.workflowStatus === filter)));
+
+/** Winners picked from slips claim on their phone: where that stands, for the store. */
+function claimState(w) {
+  if (w.status === "redeemed") return { key: "handed", label: w.redeemedAt ? `Handed over ${formatDay(w.redeemedAt)}` : "Handed over", tone: "ok", icon: PackageCheck };
+  if (w.status === "expired") return { key: "expired", label: "Claim expired", tone: "off", icon: Clock };
+  if (w.status === "claimed") return { key: "claimed", label: w.claimedAt ? `Claimed by the customer ${formatDay(w.claimedAt)}` : "Claimed by the customer", tone: "ok", icon: CheckCircle2 };
+  return { key: "won", label: "Waiting for the customer to claim", tone: "wait", icon: Clock };
+}
+
+function messageState(w, paused) {
+  if (w.undoUntil && new Date(w.undoUntil) > new Date()) return { label: "Message after the undo time", tone: "wait" };
+  if (w.linkSent || w.notifiedAt) return { label: w.notifiedAt ? `Prize link sent ${formatDay(w.notifiedAt)}` : "Prize link sent", tone: "ok" };
+  if (paused) return { label: "Message paused until WhatsApp messages are set up", tone: "off" };
+  if (w.status === "pending" && w.workflowStatus === "contact_pending") return { label: "Message failed, retrying", tone: "bad" };
+  return { label: "Sending the prize link…", tone: "wait" };
+}
 
 /** The owner asks ScratchX to draw a replacement for a rejected or unreachable winner. */
 function ReplacementSheet({ winner, onClose, onSaved }) {
@@ -79,7 +97,10 @@ const CHOICES = WINNER_WORKFLOW_STATUSES.filter((s) => s !== "selected");
 
 /** The owner records where they are with one winner, with an optional note (required to reject). */
 function WorkflowSheet({ winner, onClose, onSaved }) {
-  const [status, setStatus] = useState(CHOICES.find((s) => s !== winner.workflowStatus) || "contacted");
+  // A prize picked from a slip is handed over only after the customer claims it on their phone.
+  const waitingForClaim = winner.needsCustomerClaim && winner.status !== "claimed";
+  const choices = CHOICES.filter((s) => s !== winner.workflowStatus && !(waitingForClaim && s === "prize_delivered"));
+  const [status, setStatus] = useState(choices[0] || "contacted");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -121,11 +142,12 @@ function WorkflowSheet({ winner, onClose, onSaved }) {
           <SelectMenu
             id="ld-workflow-status"
             value={status}
-            options={CHOICES.filter((s) => s !== winner.workflowStatus).map((s) => ({ value: s, label: WORKFLOW_LABEL[s] }))}
+            options={choices.map((s) => ({ value: s, label: WORKFLOW_LABEL[s] }))}
             onChange={setStatus}
           />
         </div>
         {status === "prize_delivered" && <p className={styles.hint} style={{ margin: 0 }}>This also uses up the winner&rsquo;s claim code.</p>}
+        {waitingForClaim && <p className={styles.hint} style={{ margin: 0 }}>&ldquo;Prize delivered&rdquo; becomes available once the customer claims the prize on their phone.</p>}
         {status === "rejected" && <p className={styles.hint} style={{ margin: 0 }}>The winner&rsquo;s claim code stops working. Replacing them needs an admin-approved redraw.</p>}
         <div className={styles.field}>
           <label className={styles.label} htmlFor="ld-workflow-note">
@@ -143,12 +165,39 @@ function WorkflowSheet({ winner, onClose, onSaved }) {
  * The Winners tab: each winner with their prize (and picture), entry ID, store, draw date and where
  * the follow-up is, with its history. Contact details are masked.
  */
-export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests = [], onChanged, className = "" }) {
+export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests = [], messagesPaused = false, onChanged, className = "" }) {
   const [filter, setFilter] = useState("all");
   const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState(null);
   const [updating, setUpdating] = useState(null);
   const [replacing, setReplacing] = useState(null);
+  // Prize-link follow-up: { kind: 'handover' | 'resend' | 'reset', winner }, plus busy/error/notice.
+  const [action, setAction] = useState(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  async function runAction() {
+    const { kind, winner } = action;
+    setActionBusy(true);
+    setActionError("");
+    try {
+      if (kind === "handover") await api(`/api/lucky-draws/winners/${winner._id}/claim`, { method: "PATCH", body: {} });
+      if (kind === "resend") await api(`/api/lucky-draws/winners/${winner._id}/resend-link`, { method: "POST" });
+      if (kind === "reset") await api(`/api/lucky-draws/winners/${winner._id}/reset-lock`, { method: "POST" });
+      setNotice(
+        kind === "handover" ? `${winner.customerName}'s prize is marked as handed over.`
+          : kind === "resend" ? `A new prize link was sent to ${winner.customerName}. The old link no longer works.`
+            : `${winner.customerName} can now open the prize link on another phone.`,
+      );
+      setAction(null);
+      onChanged();
+    } catch (err) {
+      setActionError(err.message);
+    } finally {
+      setActionBusy(false);
+    }
+  }
   // The latest replacement request for each winner.
   const requestByWinner = new Map();
   for (const r of redrawRequests) if (!requestByWinner.has(String(r.winnerId))) requestByWinner.set(String(r.winnerId), r);
@@ -163,7 +212,9 @@ export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests
   }
 
   const imageByRank = new Map(prizes.map((p) => [p.rank, p.imageUrl]));
-  const counts = Object.fromEntries(FILTERS.map(([key]) => [key, winners.filter((w) => matches(w, key)).length]));
+  // Draws picked from slips get a "Claimed, to hand over" filter.
+  const filters = winners.some((w) => w.needsCustomerClaim) ? [FILTERS[0], ["claimed", "Claimed, to hand over"], ...FILTERS.slice(1)] : FILTERS;
+  const counts = Object.fromEntries(filters.map(([key]) => [key, winners.filter((w) => matches(w, key)).length]));
   const filtered = winners.filter((w) => matches(w, filter));
   const shown = showAll ? filtered : filtered.slice(0, PREVIEW);
 
@@ -175,12 +226,19 @@ export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests
       </div>
       {/* The app's pill filters (as on the Campaigns list). */}
       <div className={tabStyles.tabsContainer} role="tablist" aria-label="Filter winners" style={{ marginBottom: 12 }}>
-        {FILTERS.map(([key, label]) => (
+        {filters.map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={filter === key} className={`${tabStyles.tab} ${filter === key ? tabStyles.active : ""}`} onClick={() => { setFilter(key); setShowAll(false); }}>
             <span>{label}</span> <span className={styles.pillCount}>{counts[key]}</span>
           </button>
         ))}
       </div>
+      {notice && (
+        <p className={p.linkNotice} role="status">
+          <CheckCircle2 size={16} aria-hidden="true" />
+          <span>{notice}</span>
+          <button type="button" className={p.btnGhost} onClick={() => setNotice("")} aria-label="Dismiss">×</button>
+        </p>
+      )}
       {shown.length === 0 ? (
         <p className={styles.emptyNote}>No winners here.</p>
       ) : (
@@ -201,6 +259,18 @@ export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests
               request?.status === "declined" && !w.supersededAt && "Replacement declined",
             ].filter(Boolean);
             const hasHistory = (w.workflowHistory || []).length > 0;
+            // Prize link follow-up, for winners picked from slips.
+            // (Not called "open": that name is the expanded-history state above.)
+            const active = !w.supersededAt && w.workflowStatus !== "rejected" && !["redeemed", "expired"].includes(w.status);
+            const link = w.needsCustomerClaim
+              ? {
+                  claim: claimState(w),
+                  message: messageState(w, messagesPaused),
+                  canHandOver: active && w.status === "claimed",
+                  canResend: active && !messagesPaused && !(w.undoUntil && new Date(w.undoUntil) > new Date()),
+                  canReset: active && w.phoneLocked,
+                }
+              : null;
             return (
               <li key={w._id} className={`${p.card} ${w.supersededAt ? p.dim : ""}`}>
                 <div className={p.head}>
@@ -237,7 +307,15 @@ export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests
                 </div>
                 {notes.length > 0 && <div className={p.notes}>{notes.map((n) => <span key={n} className={p.note}>{n}</span>)}</div>}
 
-                {(hasHistory || canAskReplacement || !closed) && (
+                {link && (
+                  <div className={p.linkBox}>
+                    <span className={`${p.linkRow} ${p[`tone_${link.claim.tone}`]}`}><link.claim.icon size={14} aria-hidden="true" />{link.claim.label}</span>
+                    <span className={`${p.linkRow} ${p[`tone_${link.message.tone}`]}`}><MessageSquare size={14} aria-hidden="true" />{link.message.label}</span>
+                    {w.phoneLocked && <span className={`${p.linkRow} ${p.tone_info}`}><Smartphone size={14} aria-hidden="true" />Opened on the customer&rsquo;s phone</span>}
+                  </div>
+                )}
+
+                {(hasHistory || canAskReplacement || !closed || link?.canHandOver) && (
                   <div className={p.foot}>
                     {hasHistory ? (
                       <button type="button" className={`${p.btn} ${p.btnGhost}`} onClick={() => setOpen(expanded ? null : w._id)} aria-expanded={expanded}>
@@ -245,6 +323,19 @@ export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests
                       </button>
                     ) : <span />}
                     <span className={p.actions}>
+                      {link?.canReset && <button type="button" className={`${p.btn} ${p.btnGhost}`} onClick={() => { setActionError(""); setAction({ kind: "reset", winner: w }); }}><Unlock size={14} aria-hidden="true" />Reset phone lock</button>}
+                      {link?.canResend && <button type="button" className={p.btn} onClick={() => { setActionError(""); setAction({ kind: "resend", winner: w }); }}><Link2 size={14} aria-hidden="true" />Resend link</button>}
+                      {link && link.claim.key !== "handed" && link.claim.key !== "expired" && (
+                        <button
+                          type="button"
+                          className={`${p.btn} ${link.canHandOver ? p.btnPrimary : ""}`}
+                          disabled={!link.canHandOver}
+                          title={link.canHandOver ? undefined : "Available once the customer claims the prize on their phone"}
+                          onClick={() => { setActionError(""); setAction({ kind: "handover", winner: w }); }}
+                        >
+                          <PackageCheck size={14} aria-hidden="true" />Handed over
+                        </button>
+                      )}
                       {canAskReplacement && <button type="button" className={p.btn} onClick={() => setReplacing(w)}>Ask for replacement</button>}
                       {!closed && <button type="button" className={p.btn} onClick={() => setUpdating(w)}>Update status</button>}
                     </span>
@@ -280,6 +371,24 @@ export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests
           }}
         />
       )}
+      <ConfirmModal
+        isOpen={!!action}
+        title={action?.kind === "handover" ? "Prize handed over?" : action?.kind === "resend" ? "Send the prize link again?" : "Reset the phone lock?"}
+        confirmLabel={action?.kind === "handover" ? "Yes, handed over" : action?.kind === "resend" ? "Send link" : "Reset lock"}
+        busyLabel="Saving…"
+        busy={actionBusy}
+        error={actionError}
+        onConfirm={runAction}
+        onClose={() => setAction(null)}
+      >
+        {action && (
+          <p className={styles.muted} style={{ marginTop: 0 }}>
+            {action.kind === "handover" && <>Mark <strong>{action.winner.customerName}</strong>&rsquo;s {prizeLevelLabel(action.winner.rank)} ({action.winner.prizeDescription}) as handed over. Check the claimed screen on their phone first: the claim code there should be <strong>{action.winner.claimCode}</strong>.</>}
+            {action.kind === "resend" && <><strong>{action.winner.customerName}</strong> gets a new prize link by SMS to {maskPhone(action.winner.customerPhone)}. The old link stops working.</>}
+            {action.kind === "reset" && <>Use this when <strong>{action.winner.customerName}</strong> needs to open the prize link on a different phone. The next phone that enters the last 4 digits of their mobile gets it.</>}
+          </p>
+        )}
+      </ConfirmModal>
       {updating && (
         <WorkflowSheet
           winner={updating}

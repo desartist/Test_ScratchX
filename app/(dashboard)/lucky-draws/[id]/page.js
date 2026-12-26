@@ -3,7 +3,7 @@
 import Link from "next/link";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { AlertCircle, AlertTriangle, CalendarClock, CalendarDays, CalendarPlus, CheckCircle2, ChevronLeft, Clock, Eye, Gift, IndianRupee, KeyRound, Mail, MonitorSmartphone, Pause, Pencil, Play, Plus, QrCode, Radio, Send, Settings2, Store, Ticket, Trash2, Trophy, Users, XCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, CalendarClock, CalendarDays, CalendarPlus, CheckCircle2, ChevronLeft, Clock, Eye, FileDown, Gift, IndianRupee, KeyRound, Mail, MonitorSmartphone, Pause, Pencil, Play, Plus, QrCode, Radio, Send, Settings2, Store, Ticket, Trash2, Trophy, Users, XCircle } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
 import ActionRow from "@/components/luckyDraw/ActionRow";
 import AddEntryModal from "@/components/luckyDraw/AddEntryModal";
@@ -398,7 +398,7 @@ function LuckyDrawDetail() {
     if (unclaimed > 0) primary = { label: "Redeem a claim code", icon: Ticket, href: "/lucky-draws/redeem" };
     else if (drawType === "live_online" && latestDraw) primary = { label: "See the reveal", icon: Radio, href: livePath };
   } else if (entriesClosed && openDraw) {
-    if (drawType === "physical") primary = { label: "Pick winners", icon: Trophy, href: `/lucky-draws/${id}/pick` };
+    if (drawType === "physical") primary = { label: openDraw.picking?.startedAt ? "Continue picking winners" : "Pick winners", icon: Trophy, href: `/lucky-draws/${id}/pick` };
     else if (drawType === "live_online") primary = { label: "Go to live reveal", icon: Radio, href: livePath };
     else primary = { label: "Run draw", icon: Trophy, onClick: openRun, disabled: busy !== "" };
   } else if (campaign.status === "paused") primary = { label: busy === "status" ? "Opening…" : "Resume entries", icon: Play, onClick: () => setStatus("active"), disabled: busy === "status" };
@@ -413,6 +413,8 @@ function LuckyDrawDetail() {
   if (takesQr && !isDraft && !ended && primary?.icon !== QrCode) actions.push({ key: "qr", icon: QrCode, label: "Printed QR code", sub: "One per store, for the counter", onClick: () => openQr(), disabled: busy === "qr" });
   if (canAddEntries && primary?.icon !== Plus) actions.push({ key: "add", icon: Plus, label: "Add entry", onClick: () => setShowAddEntry(true) });
   if (drawType === "live_online" && !isDraft && primary?.href !== livePath) actions.push({ key: "live", icon: Radio, label: "Live reveal", sub: `Reveal ${formatDayTime(reveal)}`, href: livePath });
+  // Physical draws: the slips the owner prints, cuts and puts in the bowl (name and entry ID only).
+  if (drawType === "physical" && !isDraft && !cancelled && (openDraw?.entryCount ?? 0) > 0) actions.push({ key: "slips", icon: FileDown, label: "Entry slips (PDF)", sub: entriesClosed ? "Name and entry ID, ready to print and cut" : "Entries are still open: later entries won't be on it", href: `/api/lucky-draws/campaigns/${id}/slips`, download: true });
   if (canExtend) actions.push({ key: "extend", icon: CalendarPlus, label: "Extend dates", sub: entriesClosed ? `Draw ${formatDayTime(reveal)}` : `Entries close ${formatDayTime(campaign.endDate)}`, onClick: () => setShowExtend(true) });
   if (campaign.status === "active" && !entriesClosed) actions.push({ key: "pause", icon: Pause, label: "Pause entries", onClick: () => setStatus("paused"), disabled: busy === "status", tone: styles.rowIconMuted });
   if (winners.length > 0 && primary?.icon !== Ticket) actions.push({ key: "redeem", icon: Ticket, label: "Redeem a claim code", href: "/lucky-draws/redeem" });
@@ -753,7 +755,7 @@ function LuckyDrawDetail() {
               ))}
 
             {tab === "winners" && (
-              <WinnersPanel className={d.card} winners={winners} prizes={campaign.prizeTiers} drawDate={latestDraw?.executedAt} redrawRequests={detail.redrawRequests || []} onChanged={load} />
+              <WinnersPanel className={d.card} winners={winners} prizes={campaign.prizeTiers} drawDate={latestDraw?.executedAt} redrawRequests={detail.redrawRequests || []} messagesPaused={!!detail.messagesPaused} onChanged={load} />
             )}
 
             {tab === "reports" &&

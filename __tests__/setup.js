@@ -1,5 +1,10 @@
 // Load environment variables first
 require('dotenv').config();
+// Tests never send real WhatsApp codes: a test that needs Voixt sets these itself (with a fake fetch).
+delete process.env.WHATSAPP_API_KEY;
+delete process.env.VOIXT_CONNECTION_ID;
+// Customer SMS is paused in the product (lib/featureFlags.js); tests exercise the SMS paths.
+process.env.CUSTOMER_SMS_ENABLED = 'true';
 
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');

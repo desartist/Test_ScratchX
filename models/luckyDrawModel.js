@@ -57,6 +57,13 @@ const luckyDrawSchema = new mongoose.Schema(
       initiatedByAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account', default: null },
       completedAt: { type: Date, default: null },
     },
+    // Physical draws: winners are recorded one at a time, smallest prize first. `plan` is the prize
+    // (rank) of every slot to fill, in pick order, fixed when the first winner is picked.
+    picking: {
+      plan: { type: [Number], default: undefined },
+      startedAt: { type: Date, default: null },
+      startedByAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account', default: null },
+    },
     prizeTiersSnapshot: { type: [prizeSnapshotSchema], default: [] },
     entryCount: { type: Number, default: 0 },
     winnerCount: { type: Number, default: 0 },

@@ -67,7 +67,7 @@ function Terms() {
     { title: "When", body: `Entries open ${formatDateTime(campaign.startDate)} and close ${formatDateTime(campaign.endDate)} (India time). Entries outside these times are not accepted.` },
     {
       title: "How to enter",
-      body: `Scan the Lucky Draw QR code at a participating store. With the printed QR you also enter a one-time code from the store staff.${campaign.emailOtpRequired ? " You then confirm your entry with a 6-digit code sent to your email." : ""}`,
+      body: `Scan the Lucky Draw QR code at a participating store. With the printed QR you also enter a one-time code from the store staff.${campaign.codeChannel === "whatsapp" ? " You then confirm your entry with a 6-digit code sent to your mobile on WhatsApp." : campaign.emailOtpRequired ? " You then confirm your entry with a 6-digit code sent to your email." : ""}`,
     },
     {
       title: "How many entries",

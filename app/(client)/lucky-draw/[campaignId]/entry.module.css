@@ -56,6 +56,7 @@
 .form { display: flex; flex-direction: column; }
 .field { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .label { font-size: 13px; font-weight: 500; color: var(--ld-text); }
+.optional { font-weight: 400; color: var(--ld-muted); }
 .input,
 .phone {
   width: 100%;

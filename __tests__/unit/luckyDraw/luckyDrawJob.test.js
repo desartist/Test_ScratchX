@@ -28,7 +28,7 @@ describe('runLuckyDrawJob', () => {
   it('never runs a draw by itself, even when its date has passed', async () => {
     const { draw } = await dueDraw();
     const result = await runLuckyDrawJob();
-    expect(result).toEqual({ notified: 0, expired: 0 });
+    expect(result).toEqual({ notified: 0, expired: 0, pickedDrawsCompleted: 0 });
     expect((await LuckyDraw.findById(draw._id)).status).toBe('scheduled');
   });
 

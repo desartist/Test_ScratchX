@@ -7,7 +7,8 @@ import { requireEntryAccess } from '@/lib/services/luckyDraw/verificationService
 import { sendEntryCode } from '@/lib/services/luckyDraw/emailOtpService';
 
 /**
- * Public. Step 2 of a QR entry: emails the 6-digit verification code to the customer (never by SMS). Needs the
+ * Public. Step 2 of a QR entry: sends the 6-digit verification code to the customer on WhatsApp (or by
+ * email, the old way and the fallback; answers { channel }). Needs the
  * entry access token from /verify (same browser session). The code is never in the response.
  * Answers 409 ALREADY_REGISTERED, without sending anything, when the number is already entered.
  *

@@ -9,12 +9,19 @@ const OTPSchema = new mongoose.Schema(
       index: true,
     },
 
-    // OTP code
+    // OTP code. Not stored for WhatsApp codes: Voixt makes and checks those (providerRef).
     code: {
       type: String,
-      required: true,
+      required: function () {
+        return this.channel !== 'whatsapp';
+      },
       length: 6,
     },
+
+    // How the code was sent: 'sms' (we made it; SMS or the dev console) or 'whatsapp' (Voixt made it).
+    channel: { type: String, enum: ['sms', 'whatsapp'], default: 'sms' },
+    // Voixt's otp_id for a WhatsApp code.
+    providerRef: { type: String, default: null },
 
     // Verification
     isVerified: {

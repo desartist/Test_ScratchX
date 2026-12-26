@@ -92,3 +92,21 @@ img.prizeMedia { background: #f8f9ff; border: 1.5px solid #e8eaff; }
 .barTop small { margin-left: 6px; color: #9ba8b8; font-weight: 600; }
 .track { height: 8px; border-radius: 999px; background: #eef1f6; overflow: hidden; }
 .track > span { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ef9e1b, #f5b23a); }
+
+/* Winners picked from slips: the prize link follow-up (claim, message, phone lock). */
+.linkBox { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: #f8f9fd; border: 1px solid #eef0f8; }
+.linkRow { display: inline-flex; align-items: center; gap: 7px; font-size: 0.84rem; font-weight: 600; color: #4a5468; }
+.linkRow svg { flex: none; }
+.tone_ok { color: #0b7a34; }
+.tone_wait { color: #b26a00; }
+.tone_bad { color: #c0392b; }
+.tone_off { color: #8a95a8; }
+.tone_info { color: #3d4bb8; }
+.btnPrimary { background: #ef9e1b; border-color: #ef9e1b; color: #fff; }
+.btnPrimary:hover { background: #d98e14; border-color: #d98e14; color: #fff; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn:disabled:hover { background: #fff; border-color: #e0e4ff; color: #4a5468; }
+.linkNotice { margin: 0 0 12px; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: #eefaf2; color: #0b6b2f; font-size: 0.9rem; }
+.linkNotice svg { flex: none; }
+.linkNotice span { flex: 1; }
+.linkNotice .btnGhost { padding: 2px 8px; font-size: 1.1rem; line-height: 1; color: #0b6b2f; border: 0; background: none; cursor: pointer; }

@@ -10,7 +10,7 @@ import { assertNotRegistered, maskEmailAddress, verifyEntryCode } from '@/lib/se
 
 /**
  * Public. Step 2 of a QR entry (mobile + email → CODE → name + consent → ticket): checks the
- * 6-digit code that was emailed for this mobile + email and uses it up. Answers with a short-lived
+ * 6-digit code sent to this mobile on WhatsApp (or by email) and uses it up. Answers with a short-lived
  * proof (verifiedToken) that step 3 sends with the name instead of the code. Needs the entry
  * access token from /verify (same browser session).
  *
@@ -32,7 +32,7 @@ export async function POST(request) {
     return ok({
       verifiedToken: verifiedContactToken({ campaignId: campaign._id, phone: body.customerMobile, email, sessionId, now: now.getTime() }),
       maskedMobile: maskPhone(body.customerMobile),
-      maskedEmail: maskEmailAddress(email),
+      maskedEmail: email ? maskEmailAddress(email) : null,
     });
   } catch (err) {
     return errorResponse(err);

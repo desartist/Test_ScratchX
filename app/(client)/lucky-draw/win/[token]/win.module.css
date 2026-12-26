@@ -1,0 +1,86 @@
+/* Lucky Draw winner's prize page. Sits inside components/customer/CustomerPageShell (banner, store
+   card, --cr-* colours, social links, footer), in the same style as the Instant Win claim screens. */
+
+/* Loading / bad link (no shell) */
+.bare { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box; background: #fff; font-family: var(--font-text, 'Poppins', sans-serif); }
+.bareCard { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 320px; text-align: center; color: #0b1347; }
+.bareCard strong { font-size: 20px; font-weight: 600; }
+.bareCard span:not(.badge) { font-size: 14px; color: #6b6f82; line-height: 1.45; }
+.spinner { width: 40px; height: 40px; border-radius: 50%; border: 4px solid #f3e3c4; border-top-color: #ee9c1c; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.section { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 30px; margin: 26px 0 36px; }
+
+.badge { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; margin-bottom: 14px; background: var(--cr-lavender); color: var(--cr-purple); }
+.badgeOk { background: #e6f6ec; color: #16a34a; }
+.badgeWarn { background: #fdeceb; color: #d64541; }
+
+.title { margin: 0 0 6px; font-size: 25px; font-weight: 500; line-height: 1.2; color: var(--cr-navy); }
+.sub { margin: 0; font-family: var(--font-avenir); font-size: 14px; color: var(--cr-muted); line-height: 1.5; max-width: 320px; }
+.sub strong { color: var(--cr-navy); font-weight: 600; }
+
+/* Ticket contents */
+.ticket { margin-top: 26px; }
+.levelPill { padding: 4px 12px; border-radius: 999px; background: #010f44; color: #ffc107; font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
+.giftCircle { width: 58px; height: 58px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.22); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.45), 0 4px 10px rgba(180,90,0,0.22); }
+.prizeImg { max-height: 70px; max-width: 60%; object-fit: contain; border-radius: 10px; }
+.prizeName { font-size: 19px; font-weight: 700; color: #fff; line-height: 1.2; text-shadow: 0 2px 10px rgba(150,70,0,0.3); overflow-wrap: anywhere; }
+.worth { font-size: 16px; font-weight: 600; color: var(--cr-navy); }
+.stubId { font-family: var(--font-avenir); font-size: 13px; color: var(--cr-muted); letter-spacing: 0.3px; }
+
+/* Confirm-it's-you form */
+.form { width: 100%; max-width: 320px; display: flex; flex-direction: column; margin-top: 22px; text-align: left; }
+.label { font-size: 14px; color: #14161f; margin: 0 0 8px; line-height: 1.35; }
+.digitsRow { display: flex; align-items: center; height: 50px; border: 1px solid #e4e7f0; border-radius: 10px; background: #fafbff; overflow: hidden; }
+.digitsRow:focus-within { border-color: var(--cr-orange); box-shadow: 0 0 0 3px rgba(238,156,28,0.2); background: #fff; }
+.digitsPrefix { display: inline-flex; align-items: center; gap: 6px; height: 100%; padding: 0 12px; border-right: 1px solid #e4e7f0; color: #9aa0b4; font-family: var(--font-avenir); font-size: 15px; letter-spacing: 1px; background: #f3f4fa; }
+.digits { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; padding: 0 14px; font-family: var(--font-avenir); font-size: 22px; letter-spacing: 8px; color: var(--cr-navy); }
+.digits::placeholder { color: #c3c7d6; letter-spacing: 6px; }
+.inputError { color: #d63b40; }
+.digitsRow:has(.inputError) { border-color: #e5484d; }
+.fieldError { margin: 8px 0 0; font-size: 13px; color: #d63b40; line-height: 1.4; }
+.codeInput { height: 54px; border: 1px solid #e4e7f0; border-radius: 10px; background: #fafbff; padding: 0 14px; font-family: var(--font-avenir); font-size: 26px; letter-spacing: 10px; text-align: center; color: var(--cr-navy); outline: none; }
+.codeInput:focus { border-color: var(--cr-orange); box-shadow: 0 0 0 3px rgba(238,156,28,0.2); background: #fff; }
+.codeInput::placeholder { color: #c3c7d6; }
+.codeInput.inputError { border-color: #e5484d; color: #d63b40; }
+.btnIcon { vertical-align: -4px; margin-right: 8px; }
+.linkBtn { align-self: center; margin-top: 14px; border: 0; background: none; font-family: inherit; font-size: 14px; font-weight: 600; color: var(--cr-purple); cursor: pointer; }
+.linkBtn:disabled { color: var(--cr-muted); font-weight: 500; cursor: default; }
+
+.btn { align-self: stretch; height: 50px; margin-top: 22px; border: none; border-radius: 10px; background: var(--cr-orange); color: #fff; font-size: 17px; font-weight: 600; font-family: inherit; cursor: pointer; transition: background 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease; }
+.btn:hover:not(:disabled) { background: #dd8c10; box-shadow: 0 6px 18px rgba(238,156,28,0.35); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn:focus-visible { outline: 2px solid var(--cr-navy); outline-offset: 2px; }
+.section > .btn { width: 100%; max-width: 320px; align-self: center; }
+
+.note { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin: 14px 0 0; font-family: var(--font-avenir); font-size: 13px; color: var(--cr-muted); }
+
+/* Details list */
+.facts { width: 100%; max-width: 320px; margin: 18px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.facts > div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.facts dt { color: var(--cr-muted); font-family: var(--font-avenir); }
+.facts dd { margin: 0; color: var(--cr-navy); font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.factsPlain { padding: 14px 16px; border-radius: 12px; background: #f7f8fc; }
+
+.terms { width: 100%; max-width: 320px; display: flex; align-items: flex-start; gap: 10px; margin-top: 18px; text-align: left; font-size: 14px; color: #14161f; cursor: pointer; line-height: 1.4; }
+.terms input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--cr-orange); cursor: pointer; }
+.terms a { color: var(--cr-purple); font-weight: 600; }
+
+/* Claimed: what the customer shows at the counter. The moving shine and ticking clock make a
+   screenshot easy to tell apart from the live page. */
+.counterCard { position: relative; overflow: hidden; width: 100%; max-width: 320px; margin-top: 20px; padding: 18px 18px 16px; border-radius: 16px; box-sizing: border-box; background: linear-gradient(160deg, #0b1347, #1d2a7a); color: #fff; display: flex; flex-direction: column; align-items: center; gap: 4px; box-shadow: 0 14px 30px rgba(11,19,71,0.25); }
+.counterCard::after { content: ''; position: absolute; top: 0; bottom: 0; width: 40%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255,255,255,0.16), transparent); animation: shine 2.6s ease-in-out infinite; pointer-events: none; }
+.counterCardDone { background: linear-gradient(160deg, #5a6078, #7b8198); }
+.counterCardDone::after { display: none; }
+@keyframes shine { to { left: 120%; } }
+.clock { padding: 3px 12px; border-radius: 999px; background: rgba(255,255,255,0.14); font-family: var(--font-avenir); font-size: 13px; font-variant-numeric: tabular-nums; letter-spacing: 0.5px; margin-bottom: 8px; }
+.counterLabel { font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: #c9cdf0; }
+.counterCode { font-family: var(--font-avenir); font-size: 26px; font-weight: 700; letter-spacing: 1.5px; color: #ffc107; }
+.counterCard .facts { margin-top: 12px; padding-top: 12px; border-top: 1px dashed rgba(255,255,255,0.25); }
+.counterCard .facts dt { color: #c9cdf0; }
+.counterCard .facts dd { color: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 2s; }
+  .counterCard::after { animation: none; display: none; }
+}

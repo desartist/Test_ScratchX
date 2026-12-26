@@ -19,6 +19,27 @@ const luckyDrawWinnerSchema = new mongoose.Schema(
     // until the owner reveals their prize, so nothing gives the result away early.
     hiddenUntilReveal: { type: Boolean, default: false },
     notifiedAt: { type: Date },
+    // Physical draws picked one at a time: which slot of the draw's pick plan this winner fills, and
+    // until when the owner can still undo the pick (the winner is not messaged before then).
+    slotIndex: { type: Number, default: undefined, min: 0 },
+    undoUntil: { type: Date, default: null },
+    // The customer's prize link (physical draws picked from slips). Only a hash of the secret link is
+    // stored. The first phone that opens it and confirms the mobile's last 4 digits is locked in.
+    claimLinkHash: { type: String, default: null },
+    claimLinkIssuedAt: { type: Date, default: null },
+    claimDeviceHash: { type: String, default: null },
+    claimDeviceLockedAt: { type: Date, default: null },
+    verifyFailures: { type: Number, default: 0 },
+    // WhatsApp code for opening the prize link (Voixt's otp_id), when it was sent, and whether sending
+    // failed so the page fell back to the last-4-digits check.
+    claimOtpRef: { type: String, default: null },
+    claimOtpSentAt: { type: Date, default: null },
+    claimOtpFallback: { type: Boolean, default: false },
+    verifyLockedUntil: { type: Date, default: null },
+    termsAcceptedAt: { type: Date, default: null },
+    claimedAt: { type: Date, default: null },
+    // Short lock while a message is being sent, so two passes never message the same winner twice.
+    notifyLockUntil: { type: Date, default: null },
     redeemedByAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account' },
     redeemedAtStoreId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store' },
     redeemedAt: { type: Date },
@@ -53,5 +74,18 @@ const luckyDrawWinnerSchema = new mongoose.Schema(
 
 luckyDrawWinnerSchema.index({ campaignId: 1, customerPhone: 1 });
 luckyDrawWinnerSchema.index({ status: 1, expiresAt: 1 });
+// One-at-a-time picks: each slot is filled once, and one customer wins one prize per draw.
+luckyDrawWinnerSchema.index(
+  { drawId: 1, slotIndex: 1 },
+  { unique: true, partialFilterExpression: { slotIndex: { $type: 'number' } }, name: 'one_winner_per_pick_slot' },
+);
+luckyDrawWinnerSchema.index(
+  { claimLinkHash: 1 },
+  { unique: true, partialFilterExpression: { claimLinkHash: { $type: 'string' } }, name: 'claim_link' },
+);
+luckyDrawWinnerSchema.index(
+  { drawId: 1, customerPhone: 1 },
+  { unique: true, partialFilterExpression: { slotIndex: { $type: 'number' } }, name: 'one_pick_per_customer' },
+);
 
 export default mongoose.models.LuckyDrawWinner || mongoose.model('LuckyDrawWinner', luckyDrawWinnerSchema);
