@@ -10,6 +10,7 @@ import { hashSecret, readVerifiedContactToken } from '@/lib/luckyDraw/tokens';
 import { attachRememberedCustomer, rememberedCustomer } from '@/lib/luckyDraw/rememberedCustomer';
 import { loadOpenCampaign, withCode } from '@/lib/services/luckyDraw/entryGate';
 import { consumeEntryAccess, requireEntryAccess } from '@/lib/services/luckyDraw/verificationService';
+import { releaseQrCode } from '@/lib/services/luckyDraw/qrCodeService';
 import { assertNotRegistered, verifyEntryCode } from '@/lib/services/luckyDraw/emailOtpService';
 import { createEntry, confirmEntry, validateEntryInput } from '@/lib/services/luckyDraw/entryService';
 
@@ -29,7 +30,7 @@ function assertBill(amount, campaign) {
  *   2. form checks (name, mobile, email, bill amount, consent) and the per-IP limit;
  *   3. already registered? (one-per-customer draws; no code is used up);
  *   4. the code emailed to the customer (LUCKY_DRAW_EMAIL_OTP_REQUIRED);
- *   5. the access token is used up (one QR check, one entry);
+ *   5. the QR check is used up (one live QR, one entry), and given back if the entry can't be saved;
  *   6. createEntry re-checks the campaign, the store and the entry rule.
  *
  * One-entry-per-bill draws also ask for the bill amount. Every entry needs its own QR scan and
@@ -96,12 +97,13 @@ export async function POST(request) {
       await verifyEntryCode({ campaignId: campaign._id, phone: contact.customerMobile, email: contact.customerEmail, code: body.otp, now });
       verified = true;
     }
-    await consumeEntryAccess(access, now);
+    await consumeEntryAccess(access, sessionId, now);
 
     const result = await createEntry(
       {
         campaignId: access.campaignId,
         storeId: access.storeId,
+        qrCodeId: access.qrCodeId,
         verificationMode: access.mode,
         emailVerified: verified,
         customerName: contact.customerName,
@@ -120,7 +122,14 @@ export async function POST(request) {
         source: 'qr',
       },
       now,
-    );
+    ).catch(async (error) => {
+      // Not saved (too far from the store, a repeated bill…): this customer can fix it and try again
+      // with the same scan. Unless the code did make an entry, which is final.
+      if (error.code !== 'QR_USED') {
+        await releaseQrCode({ qrCodeId: access.qrCodeId, sessionId }).catch((e) => console.error('[LuckyDraw] QR release failed', e.message));
+      }
+      throw error;
+    });
 
     const { smsSent: confirmationSent, emailSent } = await confirmEntry({
       drawId: result.drawId,

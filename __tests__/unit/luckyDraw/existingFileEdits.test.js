@@ -58,7 +58,7 @@ describe('dashboard navigation', () => {
     expect(source).toContain('{ label: "Instant Win", href: "/campaign" }');
     expect(source).toMatch(/label: "Lucky Draw",\s*href: "\/lucky-draws"/);
     expect(source).not.toMatch(/label: "Lucky Draw",\s*href: "\/lucky-draws",\s*iconKey/);
-    // Customer codes and the live QR screen are on each draw's page, not a menu item.
+    // The live QR screen is on each draw's page, not a menu item.
     expect(source).not.toContain('"Customer QR & codes"');
     expect(source).toContain('{ label: "Redeem prizes", href: "/lucky-draws/redeem" }');
     // No Lucky Draw items in the Manager / store staff menus.

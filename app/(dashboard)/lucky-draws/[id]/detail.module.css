@@ -76,23 +76,20 @@
   .statValue { font-size: 0.98rem; }
 }
 
-.overviewFoot { display: flex; justify-content: flex-end; }
+.overviewFoot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 .overviewFoot > * { min-width: 200px; }
-@media (max-width: 599px) { .overviewFoot > * { width: 100%; } }
+@media (max-width: 599px) {
+  .overviewFoot { flex-direction: column; align-items: stretch; }
+  .overviewFoot > * { width: 100%; }
+}
 
-/* While entries are open: the store (when there are several), then Customer code and Live QR screen side by side. */
-.qrTools { display: flex; flex-direction: column; gap: 12px; }
-.toolStores { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+/* While entries are open: which store's Live QR screen to open, when there are several. */
+.toolStores { flex: 1 1 auto; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .toolStores::-webkit-scrollbar { display: none; }
 .toolStore { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border: 1.5px solid #e3e6f2; border-radius: 999px; background: #fff; color: #4b5263; font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .toolStore:hover { border-color: #c5cbfa; color: #010f44; }
 .toolStoreOn, .toolStoreOn:hover { background: #010f44; border-color: #010f44; color: #fff; }
 .toolStore:focus-visible { outline: 2px solid #ef9e1b; outline-offset: 2px; }
-.toolButtons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.toolButtons > * { width: 100%; justify-content: center; min-height: 48px; white-space: nowrap; }
-.toolLive { color: #01188e; }
-@media (max-width: 360px) { .toolButtons { grid-template-columns: 1fr; } }
-
 /* ── Tabs: the Campaigns list's pill tabs (components/dashboard/FilterTabs) ─ */
 .tabCount { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 6px; border-radius: 999px; background: #fff; color: #637080; font-size: 0.7rem; font-weight: 700; line-height: 1; }
 
@@ -193,9 +190,8 @@ img.prizeMedia { background: #f8f9ff; border: 1.5px solid #e8eaff; }
 .stateOn { background: #e6f5eb; color: #0b7a34; }
 .stateIdle { background: #eef0ff; color: #3d4bb8; }
 .stateOff { background: #f1f2f5; color: #6b7280; }
-.qrButton { align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; background: #fff; border: 1.5px solid #f3d6a4; border-radius: 12px; color: #c07107; font-family: inherit; font-size: 0.88rem; font-weight: 700; cursor: pointer; white-space: nowrap; transition: background 0.15s, border-color 0.15s; }
-.qrButton:hover:not(:disabled) { background: #fff8ee; border-color: #ef9e1b; }
-.qrButton:disabled { opacity: 0.6; cursor: wait; }
+.qrButton { align-self: center; display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; background: #fff; border: 1.5px solid #f3d6a4; border-radius: 12px; color: #c07107; font-family: inherit; font-size: 0.88rem; font-weight: 700; text-decoration: none; white-space: nowrap; transition: background 0.15s, border-color 0.15s; }
+.qrButton:hover { background: #fff8ee; border-color: #ef9e1b; }
 .qrButton:focus-visible { outline: 2px solid #01188e; outline-offset: 2px; }
 @media (max-width: 479px) {
   .qrButton { width: 100%; justify-content: center; }

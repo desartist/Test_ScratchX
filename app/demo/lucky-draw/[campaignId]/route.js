@@ -2,16 +2,17 @@ import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/connectDB';
 import { IS_DEMO } from '@/lib/demoMode';
 import { loadOpenCampaign, assertStoreTakesEntries } from '@/lib/services/luckyDraw/entryGate';
-import { dynamicQrToken } from '@/lib/luckyDraw/tokens';
+import { createQrCode } from '@/lib/services/luckyDraw/qrCodeService';
+import { liveQrToken } from '@/lib/luckyDraw/tokens';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * Demo only: the Lucky Draw customer journey from the landing page (its QR and "Open on this
- * device"). In a real store the customer scans the store screen's live QR, which changes every
- * 30 seconds — a QR printed on the landing page can't carry one. So the landing page links here,
- * and this mints a fresh live-QR token for the draw's first store that takes entries, exactly as
- * the store screen would, then sends the visitor to the entry page with it. From there it is the
+ * device"). In a real store the customer scans the store screen's live QR, which works for one
+ * customer only — the landing page's own QR can't carry one. So the landing page links here,
+ * and this makes a fresh live QR for the draw's first store that takes entries (its own, so the
+ * store screen's code doesn't change), then sends the visitor to the entry page with it. From there it is the
  * production flow: mobile + email → code (the demo code, no email sent) → details → ticket.
  *
  * If the draw isn't open or has no store taking entries, the entry page (without a token)
@@ -29,7 +30,8 @@ export async function GET(request, { params }) {
       if (store.status !== 'active') continue;
       try {
         await assertStoreTakesEntries(campaign, store.storeId);
-        page.searchParams.set('token', dynamicQrToken(campaign._id, store.storeId).token);
+        const code = await createQrCode({ campaignId: campaign._id, storeId: store.storeId, source: 'demo' });
+        page.searchParams.set('token', liveQrToken(code._id));
         break;
       } catch {
         // This store isn't taking entries: try the next one.

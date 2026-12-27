@@ -120,7 +120,7 @@ describe('cancelling a Lucky Draw', () => {
     expect(res.data).toMatchObject({ status: 'cancelled', cancelReason: 'Store closed' });
     expect((await LuckyDraw.findById(draw._id)).status).toBe('cancelled');
 
-    const scan = await json(await verify(postAs('/x', { campaignId: String(campaign._id), token: liveToken(campaign) })));
+    const scan = await json(await verify(postAs('/x', { campaignId: String(campaign._id), token: await liveToken(campaign) })));
     expect(scan).toMatchObject({ status: 409, code: 'NOT_OPEN' });
   });
 

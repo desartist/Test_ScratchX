@@ -5,7 +5,9 @@
 .page { padding: 16px; font-family: var(--font-afacad), system-ui, sans-serif; }
 @media (min-width: 768px) { .page { padding: 24px 28px; } }
 
+/* Laid out by the poster's own width, not the window's: beside the dashboard menu it is much narrower. */
 .screen {
+  container-type: inline-size;
   position: relative;
   min-height: calc(100dvh - 120px);
   box-sizing: border-box;
@@ -38,20 +40,20 @@
 .intro { grid-area: intro; }
 .qrCard { grid-area: qr; }
 .details { grid-area: details; }
-@media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+@container (min-width: 820px) { @media (min-aspect-ratio: 1/1) {
   .layout { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "intro qr" "details qr"; column-gap: clamp(32px, 4vw, 64px); row-gap: 22px; justify-items: stretch; }
   .intro { align-self: end; }
   .details { align-self: start; }
   /* Leave the draw side room: the QR takes at most ~40% of the width. */
-  .qrFrame { width: min(38vw, 58vmin, 460px); }
-  .title { font-size: clamp(2rem, 4.2vw, 3.8rem); }
-}
+  .qrFrame { width: min(40cqw, 58vmin, 460px); }
+  .title { font-size: clamp(2rem, 4.6cqw, 3.8rem); }
+} }
 
 /* ── The draw ── */
 .intro { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; min-width: 0; }
-@media (min-width: 900px) and (min-aspect-ratio: 1/1) { .intro { align-items: flex-start; text-align: left; } }
+@container (min-width: 820px) { @media (min-aspect-ratio: 1/1) { .intro { align-items: flex-start; text-align: left; } } }
 .eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px; background: linear-gradient(135deg, #ef9e1b, #f5b23a); color: #fff; font-size: 0.85rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; box-shadow: 0 8px 22px rgba(239, 158, 27, 0.35); }
-.title { margin: 0; font-size: clamp(2.2rem, 6.4vw, 4rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; overflow-wrap: anywhere; text-shadow: 0 4px 24px rgba(5, 8, 40, 0.35); }
+.title { margin: 0; font-size: clamp(1.7rem, 7.5cqw, 4rem); font-weight: 800; line-height: 1.05; letter-spacing: -0.02em; overflow-wrap: anywhere; text-shadow: 0 4px 24px rgba(5, 8, 40, 0.35); }
 .store { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.16); color: rgba(255, 255, 255, 0.9); font-size: clamp(0.95rem, 2vw, 1.15rem); font-weight: 600; }
 
 /* ── Prize, steps, dates ── */
@@ -74,47 +76,67 @@
 .stepIcon { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: rgba(255, 255, 255, 0.12); color: #ffc46b; }
 .stepNo { position: absolute; top: -7px; left: -7px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #ef9e1b; color: #fff; font-size: 0.75rem; font-weight: 800; box-shadow: 0 0 0 3px #1a1c62; }
 /* Wide screens: the three steps in a row. */
-@media (min-width: 1100px) and (min-aspect-ratio: 1/1) {
+@container (min-width: 1040px) { @media (min-aspect-ratio: 1/1) {
   .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .steps li { flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; }
-}
+} }
 
 .dates { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 1rem; color: rgba(255, 255, 255, 0.78); }
 .dates > span:not(.datesDot) { display: inline-flex; align-items: center; gap: 7px; }
 .dates svg { color: #ffc46b; }
 .dates strong { color: #fff; }
 .datesDot { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, 0.4); }
-@media (max-width: 899px), (max-aspect-ratio: 1/1) { .dates { justify-content: center; } }
+@container (max-width: 819.98px) { .dates { justify-content: center; } }
+@media (max-aspect-ratio: 1/1) { .dates { justify-content: center; } }
 
 /* ── The QR card ── */
-.qrCard { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 22px 22px 20px; border-radius: 30px; background: #fff; color: #0b1442; box-shadow: 0 30px 70px rgba(5, 8, 40, 0.5), 0 0 0 6px rgba(255, 255, 255, 0.08); }
+/* As wide as the code itself: the text below it wraps instead of stretching the card. */
+.qrCard { box-sizing: border-box; width: min-content; max-width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 22px 22px 20px; border-radius: 30px; background: #fff; color: #0b1442; box-shadow: 0 30px 70px rgba(5, 8, 40, 0.5), 0 0 0 6px rgba(255, 255, 255, 0.08); transition: box-shadow 0.2s; }
+.qrCardScanned { box-shadow: 0 30px 70px rgba(5, 8, 40, 0.5), 0 0 0 8px #34c474; }
 .qrHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.call { margin: 0; font-size: clamp(1.35rem, 3vw, 1.9rem); font-weight: 800; letter-spacing: -0.01em; }
+.call { margin: 0; font-size: clamp(1.15rem, 4.4cqw, 1.9rem); white-space: nowrap; font-weight: 800; letter-spacing: -0.01em; }
 .liveTag { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 999px; background: #e7f8ee; color: #1f8a4c; font-size: 0.82rem; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap; }
 .liveTagWait { background: #fff3e0; color: #b86e00; }
 .liveDot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.75); } }
 
-.qrFrame { position: relative; display: grid; place-items: center; width: min(74vw, 60vmin, 460px); aspect-ratio: 1; border-radius: 20px; background: #fff; box-sizing: border-box; }
-.qr { width: 100%; height: 100%; transition: opacity 0.3s; }
+.qrFrame { position: relative; display: grid; place-items: center; width: min(calc(100cqw - 44px), 62vh, 460px); aspect-ratio: 1; border-radius: 20px; background: #fff; box-sizing: border-box; }
+.qr { width: 100%; height: 100%; transition: opacity 0.3s; animation: newCode 0.25s ease-out; }
+@keyframes newCode { from { opacity: 0; transform: scale(0.97); } }
 .qrStale { opacity: 0.12; }
 .qrOverlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #3d4bb8; font-weight: 800; font-size: 1.05rem; }
 .qrLoading { color: #8a95a8; font-weight: 700; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.timer { display: flex; flex-direction: column; gap: 8px; }
-.timerText { display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: #4a5468; font-size: 1rem; font-weight: 600; }
-.timerText svg { color: #ef9e1b; }
-.timerText strong { color: #0b1442; font-variant-numeric: tabular-nums; }
-.timerBar { display: block; height: 6px; border-radius: 999px; background: #eef0fb; overflow: hidden; }
-.timerBar > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #ef9e1b, #f5b23a); transition: width 1s linear; }
+/* Below the code: the rule, or "Scanned!" for a moment. Same height for both, so the code never moves. */
+.rule { margin: 0; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; box-sizing: border-box; padding: 6px 12px; border-radius: 14px; background: #f4f5fc; color: #4a5468; font-size: 0.95rem; font-weight: 600; line-height: 1.3; text-align: left; transition: background 0.2s, color 0.2s; }
+.rule svg { flex: none; color: #ef9e1b; }
+.ruleScanned { background: #1f8a4c; color: #fff; font-size: 1rem; }
+.ruleScanned svg { color: #fff; }
+
+/* Entries closed, signed out…: said where the code was. */
+.stopped { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; width: min(calc(100cqw - 44px), 62vh, 460px); min-height: 280px; text-align: center; }
+.stoppedIcon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: #fff3e0; color: #b86e00; }
+.stoppedTitle { font-size: clamp(1.3rem, 3vw, 1.7rem); font-weight: 800; line-height: 1.2; }
+.stoppedText { color: #4a5468; font-size: 1rem; line-height: 1.45; }
+.signIn { margin-top: 6px; padding: 12px 22px; border-radius: 14px; background: #0b1442; color: #fff; font-weight: 700; text-decoration: none; }
+.signIn:focus-visible { outline: 2px solid #f5b23a; outline-offset: 2px; }
 
 /* ── ScratchX ── */
 .brand { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 4px; color: rgba(255, 255, 255, 0.55); font-size: 0.85rem; font-weight: 600; }
 .brand img { height: 34px; width: auto; opacity: 0.9; }
 
-.error { margin: 0 auto; display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; background: rgba(255, 90, 90, 0.18); border: 1px solid rgba(255, 140, 140, 0.45); color: #ffe1e1; font-size: 0.92rem; font-weight: 600; }
+/* A phone as the store's screen: smaller words, so the code is in view without scrolling. */
+@container (max-width: 480px) {
+  .layout { gap: 16px; }
+  .intro { gap: 8px; }
+  .eyebrow { display: none; }
+  .store { padding: 4px 12px; font-size: 0.85rem; }
+  .qrCard { padding: 14px 16px 16px; gap: 10px; border-radius: 24px; }
+  .qrFrame, .stopped { width: calc(100cqw - 32px); max-width: 62vh; }
+  .rule { font-size: 0.85rem; padding: 6px 10px; }
+}
 
 /* Opened without a draw. */
 .notice { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 460px; margin: 40px auto; padding: 36px 24px; text-align: center; border-radius: 24px; color: #fff; background: linear-gradient(140deg, #0b1442, #3b2bd0); }
@@ -123,6 +145,6 @@
 .noticeIcon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 16px; background: rgba(240, 162, 46, 0.2); color: #ffc46b; }
 
 @media (prefers-reduced-motion: reduce) {
-  .spin, .liveDot { animation: none; }
-  .timerBar > span, .qr { transition: none; }
+  .spin, .liveDot, .qr { animation: none; }
+  .qr, .qrCard, .rule { transition: none; }
 }

@@ -5,6 +5,7 @@ jest.mock('@/lib/featureFlags', () => ({ LUCKY_DRAW_ENABLED: true }));
 jest.mock('next/navigation', () => ({
   useParams: () => ({ id: '64b0c0c0c0c0c0c0c0c0c0c0', campaignId: '64b0c0c0c0c0c0c0c0c0c0c0' }),
   useRouter: () => ({ push: jest.fn() }),
+  useSearchParams: () => new URLSearchParams('campaign=64b0c0c0c0c0c0c0c0c0c0c0'),
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND');
   },
@@ -29,12 +30,11 @@ jest.mock('@/app/(dashboard)/lucky-draws/[id]/detail.module.css', () => new Prox
 jest.mock('@/app/(dashboard)/lucky-draws/redeem/redeem.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/app/(dashboard)/lucky-draws/calculator/calculator.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/app/(dashboard)/lucky-draws/[id]/pick/pick.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
+jest.mock('@/app/(dashboard)/lucky-draws/qr/live/live.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/luckyDraw/entryReveal.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/luckyDraw/wizard.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/luckyDraw/panels.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/luckyDraw/entriesTable.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
-jest.mock('@/components/luckyDraw/printedQr.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
-jest.mock('@/components/luckyDraw/customerCode.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/customer/FollowUs.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/customer/CustomerPageShell.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
 jest.mock('@/components/customer/CustomerTicket.module.css', () => new Proxy({}, { get: (_target, key) => String(key) }));
@@ -57,6 +57,7 @@ const pages = [
   ['public reveal', '@/app/(client)/lucky-draw/[campaignId]/reveal/page', 'Loading'],
   ['campaign detail', '@/app/(dashboard)/lucky-draws/[id]/page', 'Loading'],
   ['pick winners', '@/app/(dashboard)/lucky-draws/[id]/pick/page', 'Loading'],
+  ['live QR screen', '@/app/(dashboard)/lucky-draws/qr/live/page', 'Loading the QR'],
   ['redeem', '@/app/(dashboard)/lucky-draws/redeem/page', 'Redeem prizes'],
   ['customer terms', '@/app/(client)/lucky-draw/[campaignId]/terms/page', 'Loading'],
   ['staff entries', '@/app/(dashboard)/lucky-draws/entries/page', 'Lucky Draw entries'],

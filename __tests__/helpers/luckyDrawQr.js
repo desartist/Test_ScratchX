@@ -1,4 +1,5 @@
-import { dynamicQrToken, printedQrToken } from '@/lib/luckyDraw/tokens';
+import { createQrCode } from '@/lib/services/luckyDraw/qrCodeService';
+import { encodeToken, liveQrToken } from '@/lib/luckyDraw/tokens';
 import { POST as verify } from '@/app/api/customer/lucky-draw/verify/route';
 
 let ipSeq = 0;
@@ -13,13 +14,19 @@ export function postAs(url, body, { cookie = null, ip = nextIp() } = {}) {
 }
 
 export const storeIdOf = (campaign, index = 0) => String(campaign.assignedStores[index].storeId);
-export const liveToken = (campaign, index = 0, now = Date.now()) => dynamicQrToken(campaign._id, storeIdOf(campaign, index), now).token;
-export const printedToken = (campaign, index = 0) => printedQrToken(campaign._id, storeIdOf(campaign, index));
+/** A new live QR of its own (many per store, so tests don't have to scan the store screen's one). */
+export async function liveToken(campaign, index = 0, now = Date.now()) {
+  const storeId = storeIdOf(campaign, index);
+  const code = await createQrCode({ campaignId: campaign._id, storeId, source: 'demo', now: new Date(now) });
+  return liveQrToken(code._id);
+}
+/** What an old printed poster carries: genuine, but no longer a way in. */
+export const printedToken = (campaign, index = 0) => encodeToken({ k: 'p', c: String(campaign._id), s: storeIdOf(campaign, index) });
 
 /** Runs the QR check with a live (dynamic) QR and returns the access token and the session cookie. */
-export async function verifiedAccess(campaign, { index = 0, token = null, staffOtp = null, ip } = {}) {
+export async function verifiedAccess(campaign, { index = 0, token = null, ip } = {}) {
   const res = await verify(
-    postAs('/api/customer/lucky-draw/verify', { campaignId: String(campaign._id), token: token || liveToken(campaign, index), staffOtp }, { ip }),
+    postAs('/api/customer/lucky-draw/verify', { campaignId: String(campaign._id), token: token || (await liveToken(campaign, index)) }, { ip }),
   );
   const json = await res.json();
   if (res.status !== 200) throw new Error(`verify failed ${res.status}: ${json.error}`);

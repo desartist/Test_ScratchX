@@ -4,7 +4,7 @@ const routes = [
   ['app/api/lucky-draws/campaigns/route', ['GET', 'POST']],
   ['app/api/lucky-draws/campaigns/[id]/route', ['GET']],
   ['app/api/lucky-draws/campaigns/[id]/status/route', ['PATCH']],
-  ['app/api/lucky-draws/campaigns/[id]/qr/route', ['GET']],
+  ['app/api/lucky-draws/campaigns/[id]/live-qr/route', ['GET']],
   ['app/api/lucky-draws/draws/[drawId]/run/route', ['POST']],
   ['app/api/lucky-draws/draws/[drawId]/date/route', ['PATCH']],
   ['app/api/lucky-draws/redeem/route', ['POST']],

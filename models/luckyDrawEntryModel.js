@@ -52,6 +52,8 @@ const luckyDrawEntrySchema = new mongoose.Schema(
     statusChangedAt: { type: Date, default: null },
     statusChangedByAccountId: { type: mongoose.Schema.Types.ObjectId, ref: 'Account', default: null },
     verificationMode: { type: String, enum: [...VERIFICATION_MODES, null], default: null },
+    // The live QR code this entry was made with (one entry per code, by the index below).
+    qrCodeId: { type: mongoose.Schema.Types.ObjectId, ref: 'LuckyDrawQrCode', default: undefined },
     // Older entries were checked by SMS; new QR entries are checked with a code sent to the email.
     mobileVerified: { type: Boolean, default: false },
     emailVerified: { type: Boolean, default: false },
@@ -78,6 +80,10 @@ luckyDrawEntrySchema.index({ campaignId: 1, entryNumber: 1 }, { unique: true, pa
 luckyDrawEntrySchema.index(
   { campaignId: 1, customerKey: 1 },
   { unique: true, name: 'one_entry_per_customer', partialFilterExpression: { customerKey: { $type: 'string' } } },
+);
+luckyDrawEntrySchema.index(
+  { qrCodeId: 1 },
+  { unique: true, name: 'one_entry_per_qr', partialFilterExpression: { qrCodeId: { $type: 'objectId' } } },
 );
 luckyDrawEntrySchema.index({ entryCode: 1 }, { unique: true, partialFilterExpression: { entryCode: { $type: 'string' } } });
 

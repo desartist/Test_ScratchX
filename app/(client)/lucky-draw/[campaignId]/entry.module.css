@@ -135,6 +135,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
 .loading { margin: 0; color: var(--ld-muted); font-size: 13px; }
 .success { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px 18px; border: 1px solid var(--ld-line); border-radius: 16px; text-align: center; }
 .successIcon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #e7f6ec; color: #16a34a; }
+.usedIcon { background: var(--ld-cream); color: var(--ld-orange-dark); }
 .successTitle { margin: 0; font-size: 18px; font-weight: 600; color: var(--ld-navy); }
 .successText { margin: 0; font-size: 13px; line-height: 1.55; color: var(--ld-muted); }
 .successText strong { color: var(--ld-navy); font-weight: 600; }

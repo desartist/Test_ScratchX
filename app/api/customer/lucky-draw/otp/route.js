@@ -21,7 +21,13 @@ export async function POST(request) {
     await connectDB();
     const body = await readJson(request);
     const access = requireEntryAccess(body.accessToken, entrySessionId(request), body.campaignId);
-    const result = await sendEntryCode({ campaignId: access.campaignId, phone: body.customerMobile, email: body.customerEmail, ip: clientIp(request) });
+    const result = await sendEntryCode({
+      campaignId: access.campaignId,
+      phone: body.customerMobile,
+      email: body.customerEmail,
+      qrCodeId: access.qrCodeId,
+      ip: clientIp(request),
+    });
     return ok(result);
   } catch (err) {
     return errorResponse(err);

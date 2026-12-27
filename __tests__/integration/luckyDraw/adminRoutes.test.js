@@ -107,7 +107,7 @@ describe('suspending a draw', () => {
     const suspended = await json(await suspendRoute(req('POST', '/x', { reason: 'Complaints about fake prizes' }), params({ id })));
     expect(suspended.data).toMatchObject({ status: 'suspended', suspendedFromStatus: 'active' });
 
-    const scan = await json(await verify(postAs('/x', { campaignId: id, token: liveToken(campaign) })));
+    const scan = await json(await verify(postAs('/x', { campaignId: id, token: await liveToken(campaign) })));
     expect(scan).toMatchObject({ status: 409, code: 'NOT_OPEN' });
 
     const lifted = await json(await unsuspendRoute(req('POST', '/x', {}), params({ id })));

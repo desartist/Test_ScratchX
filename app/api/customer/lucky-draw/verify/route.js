@@ -6,11 +6,11 @@ import { clientIp } from '@/lib/rateLimit';
 import { verifyQrAccess } from '@/lib/services/luckyDraw/verificationService';
 
 /**
- * Public. Step 1 of a QR entry: the scanned QR token (plus the staff's 6-digit code for a
- * printed QR) is checked against the campaign and store. Answers an entry access token for
- * this browser session; the session cookie is set here.
+ * Public. Step 1 of a QR entry: the scanned live QR is checked against the campaign and store and
+ * claimed for this customer. Answers an entry access token for this browser session; the session
+ * cookie is set here.
  *
- * Body: { campaignId, token, staffOtp? }
+ * Body: { campaignId, token }
  */
 export async function POST(request) {
   const disabled = luckyDrawDisabledResponse();
@@ -22,7 +22,6 @@ export async function POST(request) {
     const result = await verifyQrAccess({
       campaignId: body.campaignId,
       token: body.token,
-      staffOtp: body.staffOtp ?? null,
       ip: clientIp(request),
       sessionId,
     });

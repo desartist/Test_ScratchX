@@ -4,8 +4,6 @@ import mongoose from 'mongoose';
  * One-time codes for Lucky Draw entries. Only a keyed hash of the code is stored
  * (lib/luckyDraw/tokens.js hashSecret), never the code itself.
  *
- *   kind 'store'   a staff member generated it for the printed QR at one store:
- *                  6 digits, 60 seconds, one customer. Bound to campaignId + storeId.
  *   kind 'email'   sent to the customer's email to verify the entry:
  *                  6 digits, 5 minutes, limited attempts. Bound to campaignId + phone + email.
  *   kind 'whatsapp' sent to the customer's WhatsApp by Voixt (lib/whatsapp/voixt.js), which makes
@@ -13,7 +11,7 @@ import mongoose from 'mongoose';
  */
 const luckyDrawOtpSchema = new mongoose.Schema(
   {
-    // 'mobile' is kept only so older documents still validate; new customer codes are 'email'.
+    // 'store' (staff codes for the old printed QR) and 'mobile' are kept only so older documents still validate.
     kind: { type: String, enum: ['store', 'email', 'mobile', 'whatsapp'], required: true },
     campaignId: { type: mongoose.Schema.Types.ObjectId, ref: 'LuckyDrawCampaign', required: true },
     storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', default: null },
@@ -36,8 +34,7 @@ const luckyDrawOtpSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-// Store codes are looked up by their hash, mobile codes by the number they were sent to.
-luckyDrawOtpSchema.index({ kind: 1, campaignId: 1, storeId: 1, codeHash: 1 });
+// Codes are looked up by the number they were sent to.
 luckyDrawOtpSchema.index({ kind: 1, campaignId: 1, phone: 1, createdAt: -1 });
 // Kept for an hour after expiry (so a reused code still reads as "used"), then deleted by MongoDB.
 luckyDrawOtpSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 3600 });

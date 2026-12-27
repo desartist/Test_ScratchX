@@ -1,4 +1,4 @@
-import { QR_EYE, QR_NAVY, brandedQrImage, brandedQrSvg, svgDataUrl } from '@/lib/luckyDraw/brandedQr';
+import { QR_EYE, QR_NAVY, brandedQrSvg, svgDataUrl } from '@/lib/luckyDraw/brandedQr';
 import { QR_LOGO_PNG } from '@/lib/luckyDraw/qrLogo';
 
 const url = 'https://app.example.com/lucky-draw/64b0c0c0c0c0c0c0c0c0c0c0?token=abc.def';
@@ -19,16 +19,5 @@ describe('brandedQrSvg', () => {
 
   it('can be used as an image source', () => {
     expect(svgDataUrl('<svg/>')).toBe(`data:image/svg+xml;base64,${Buffer.from('<svg/>').toString('base64')}`);
-  });
-});
-
-describe('brandedQrImage', () => {
-  it('returns a PNG for download and printing', async () => {
-    const image = await brandedQrImage(url, { size: 256 });
-    expect(image.format).toBe('png');
-    expect(image.dataUrl).toMatch(/^data:image\/png;base64,/);
-    const png = Buffer.from(image.dataUrl.split(',')[1], 'base64');
-    expect(png.subarray(1, 4).toString()).toBe('PNG');
-    expect(png.readUInt32BE(16)).toBe(256);
   });
 });

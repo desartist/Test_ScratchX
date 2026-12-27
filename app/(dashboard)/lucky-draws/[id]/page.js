@@ -3,7 +3,7 @@
 import Link from "next/link";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
-import { AlertCircle, AlertTriangle, CalendarClock, CalendarDays, CalendarPlus, CheckCircle2, ChevronLeft, Clock, Eye, FileDown, Gift, IndianRupee, KeyRound, Mail, MonitorSmartphone, Pause, Pencil, Play, Plus, QrCode, Radio, Send, Settings2, Store, Ticket, Trash2, Trophy, Users, XCircle } from "lucide-react";
+import { AlertCircle, AlertTriangle, CalendarClock, CalendarDays, CalendarPlus, CheckCircle2, ChevronLeft, Clock, Eye, FileDown, Gift, IndianRupee, MessageCircle, MonitorSmartphone, Pause, Pencil, Play, Plus, QrCode, Radio, Send, Settings2, Store, Ticket, Trash2, Trophy, Users, XCircle } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
 import ActionRow from "@/components/luckyDraw/ActionRow";
 import AddEntryModal from "@/components/luckyDraw/AddEntryModal";
@@ -13,8 +13,6 @@ import Badge from "@/components/dashboard/Badge";
 import tabStyles from "@/components/dashboard/FilterTabs.module.css";
 import SelectMenu from "@/components/luckyDraw/SelectMenu";
 import Sheet from "@/components/luckyDraw/Sheet";
-import PrintedQrSheet from "@/components/luckyDraw/PrintedQrSheet";
-import CustomerCodeSheet from "@/components/luckyDraw/CustomerCodeSheet";
 import StepBar from "@/components/luckyDraw/StepBar";
 import EntriesTable from "@/components/luckyDraw/EntriesTable";
 import ReportPanel from "@/components/luckyDraw/ReportPanel";
@@ -222,13 +220,9 @@ function LuckyDrawDetail() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState("");
-  const [qr, setQr] = useState(null);
-  // The store whose QR code the sheet shows: each store gets its own (?store=), as in the scratch campaign QR studio.
-  const [qrStoreId, setQrStoreId] = useState("");
   const [showExtend, setShowExtend] = useState(false);
-  // The two entry tools (Customer code, Live QR screen): the store they're for, and the open code sheet.
+  // The store whose Live QR screen the main button opens.
   const [toolStoreId, setToolStoreId] = useState("");
-  const [codeStoreId, setCodeStoreId] = useState(null);
   const [showRun, setShowRun] = useState(false);
   const [runError, setRunError] = useState("");
   const [showAddEntry, setShowAddEntry] = useState(false);
@@ -348,23 +342,8 @@ function LuckyDrawDetail() {
   const setStatus = (status) =>
     perform("status", () => api(`/api/lucky-draws/campaigns/${id}/status`, { method: "PATCH", body: { status } }), status === "paused" ? "Entries paused." : status === "active" && !isDraft ? "Entries open again." : "");
   const qrStores = entryDraw.stores;
-  const qrStore = qrStores.find((s) => String(s.storeId) === String(qrStoreId)) || qrStores[0] || null;
-  async function openQr(storeId = qrStore?.storeId) {
-    setBusy("qr");
-    setError("");
-    try {
-      const query = storeId ? `?store=${encodeURIComponent(String(storeId))}` : "";
-      setQr(await api(`/api/lucky-draws/campaigns/${id}/qr${query}`));
-      setQrStoreId(storeId ? String(storeId) : "");
-    } catch (err) {
-      showError(err.message);
-    } finally {
-      setBusy("");
-    }
-  }
   const toolStore = qrStores.find((s) => String(s.storeId) === String(toolStoreId)) || qrStores[0] || null;
   const liveScreenHref = (storeId) => `/lucky-draws/qr/live?campaign=${id}${storeId ? `&store=${encodeURIComponent(String(storeId))}` : ""}`;
-  const qrFileName = `lucky-draw-${id}${qrStore ? `-${qrStore.storeName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}` : ""}.${qr?.format === "svg" ? "svg" : "png"}`;
   const openRun = () => {
     setRunError("");
     setShowRun(true);
@@ -403,14 +382,11 @@ function LuckyDrawDetail() {
     else primary = { label: "Run draw", icon: Trophy, onClick: openRun, disabled: busy !== "" };
   } else if (campaign.status === "paused") primary = { label: busy === "status" ? "Opening…" : "Resume entries", icon: Play, onClick: () => setStatus("active"), disabled: busy === "status" };
   else if (canAddEntries) primary = { label: "Add entry", icon: Plus, onClick: () => setShowAddEntry(true) };
-  // While entries are open, the main job is getting customers in: a 6-digit code for the printed QR,
-  // or the live QR screen. Both buttons sit right here.
-  else if (takesQr && entriesOpen) primary = { kind: "qrTools" };
-  else if (takesQr) primary = { label: busy === "qr" ? "Loading…" : "QR code", icon: QrCode, onClick: () => openQr(), disabled: busy === "qr" };
+  // While entries are open, the main job is getting customers in: the live QR on the store's screen.
+  else if (takesQr && entriesOpen) primary = { liveQr: true, label: "Live QR screen", icon: MonitorSmartphone, href: liveScreenHref(toolStore?.storeId) };
 
   // Everything else the owner can do here, as rows (the review step's list style).
   const actions = [];
-  if (takesQr && !isDraft && !ended && primary?.icon !== QrCode) actions.push({ key: "qr", icon: QrCode, label: "Printed QR code", sub: "One per store, for the counter", onClick: () => openQr(), disabled: busy === "qr" });
   if (canAddEntries && primary?.icon !== Plus) actions.push({ key: "add", icon: Plus, label: "Add entry", onClick: () => setShowAddEntry(true) });
   if (drawType === "live_online" && !isDraft && primary?.href !== livePath) actions.push({ key: "live", icon: Radio, label: "Live reveal", sub: `Reveal ${formatDayTime(reveal)}`, href: livePath });
   // Physical draws: the slips the owner prints, cuts and puts in the bowl (name and entry ID only).
@@ -423,15 +399,17 @@ function LuckyDrawDetail() {
   if (canEdit) actions.push({ key: "cancel", icon: XCircle, label: "Cancel lucky draw", sub: "Stops entries; the draw never runs", onClick: () => setShowCancel(true), tone: styles.rowIconMuted });
   if (detail.canDelete) actions.push({ key: "delete", icon: Trash2, label: "Delete lucky draw", sub: "Nobody has entered yet, so it can be removed for good", onClick: () => { setDeleteError(""); setShowDelete(true); }, tone: styles.rowIconMuted });
 
-  // The QR tools sit in their own sidebar card (as the Campaign page's QR card); the rest under Manage.
-  const qrRows = [];
-  if (takesQr && !isDraft && !ended) qrRows.push({ key: "qr", icon: QrCode, label: "Printed QR code", sub: "One per store, for the counter", onClick: () => openQr(), disabled: busy === "qr" });
   // Not repeated when it is already the main button in the overview card.
-  if (takesQr && entriesOpen && primary?.kind !== "qrTools") {
-    qrRows.push({ key: "code", icon: KeyRound, label: "Customer code", sub: "6-digit code for the printed QR", onClick: () => setCodeStoreId(String(toolStore?.storeId || "")) });
-    qrRows.push({ key: "liveQr", icon: MonitorSmartphone, label: "Live QR screen", sub: "For a tablet or TV; no code needed", href: liveScreenHref(toolStore?.storeId) });
-  }
-  const manage = actions.filter((a) => a.key !== "qr");
+  const showLiveQrRow = takesQr && entriesOpen && !primary?.liveQr;
+  const qrNote = entriesOpen
+    ? "Show the live QR on a screen in the store. Each code lets one customer in, then a new one shows."
+    : isDraft
+      ? "The live QR is ready once the draw is published."
+      : ended || entriesClosed
+        ? "This draw no longer takes entries."
+        : campaign.status === "paused"
+          ? "Entries are paused. The live QR works again when you resume them."
+          : `The live QR starts when entries open, ${formatDayTime(campaign.startDate)}.`;
   const entryCount = openDraw?.entryCount ?? latestDraw?.entryCount ?? 0;
   const customerCount = openDraw?.customerCount ?? latestDraw?.customerCount ?? 0;
   const storeCount = campaign.assignedStores.length;
@@ -457,8 +435,8 @@ function LuckyDrawDetail() {
   );
   // Cancel and Delete sit apart at the bottom of Manage.
   const DANGER = ["cancel", "delete"];
-  const manageMain = manage.filter((a) => !DANGER.includes(a.key));
-  const manageDanger = manage.filter((a) => DANGER.includes(a.key));
+  const manageMain = actions.filter((a) => !DANGER.includes(a.key));
+  const manageDanger = actions.filter((a) => DANGER.includes(a.key));
 
   return (
     <div className={d.container}>
@@ -524,9 +502,9 @@ function LuckyDrawDetail() {
               ))}
             </div>
             <StepBar steps={progress.steps} done={progress.done} current={progress.current} label="Draw progress" />
-            {primary?.kind === "qrTools" ? (
-              <div className={d.qrTools}>
-                {qrStores.length > 1 && (
+            {primary && (
+              <div className={d.overviewFoot}>
+                {primary.liveQr && qrStores.length > 1 && (
                   <div className={d.toolStores} role="radiogroup" aria-label="Store">
                     {qrStores.map((s) => {
                       const on = String(s.storeId) === String(toolStore?.storeId);
@@ -538,17 +516,8 @@ function LuckyDrawDetail() {
                     })}
                   </div>
                 )}
-                <div className={d.toolButtons}>
-                  <button type="button" className={styles.primaryButton} onClick={() => setCodeStoreId(String(toolStore?.storeId || ""))}>
-                    <KeyRound size={16} aria-hidden="true" />Customer code
-                  </button>
-                  <Link href={liveScreenHref(toolStore?.storeId)} className={`${styles.secondaryButton} ${d.toolLive}`}>
-                    <MonitorSmartphone size={16} aria-hidden="true" />Live QR screen
-                  </Link>
-                </div>
+                {primaryButton(primary)}
               </div>
-            ) : (
-              primary && <div className={d.overviewFoot}>{primaryButton(primary)}</div>
             )}
           </section>
 
@@ -693,7 +662,7 @@ function LuckyDrawDetail() {
                   <ul className={d.tileGrid}>
                     {campaign.assignedStores.map((s) => {
                       const active = s.status === "active";
-                      const qrReady = takesQr && !isDraft && !ended && active;
+                      const qrReady = takesQr && entriesOpen && active;
                       const state = !active ? ["Not taking entries", d.stateOff] : ended ? ["Closed", d.stateOff] : entriesOpen ? ["Taking entries", d.stateOn] : isDraft ? ["Not published", d.stateIdle] : ["Ready", d.stateIdle];
                       return (
                         <li key={String(s.storeId)} className={`${d.tile} ${d.storeTile}`}>
@@ -704,17 +673,15 @@ function LuckyDrawDetail() {
                             <span className={`${d.stateTag} ${state[1]}`}>{state[0]}</span>
                           </span>
                           {qrReady && (
-                            <button type="button" className={d.qrButton} onClick={() => openQr(s.storeId)} disabled={busy === "qr"}>
-                              <QrCode size={16} aria-hidden="true" />Printed QR
-                            </button>
+                            <Link href={liveScreenHref(s.storeId)} className={d.qrButton}>
+                              <MonitorSmartphone size={16} aria-hidden="true" />Open live QR
+                            </Link>
                           )}
                         </li>
                       );
                     })}
                   </ul>
-                  {(!takesQr || isDraft || ended) && (
-                    <p className={styles.emptyNote}>{!takesQr ? "This draw has no customer QR code." : isDraft ? "QR codes are ready once the draw is published." : "This draw no longer takes entries."}</p>
-                  )}
+                  {(!takesQr || !entriesOpen) && <p className={styles.emptyNote}>{takesQr ? qrNote : "This draw has no customer QR code."}</p>}
                 </section>
 
                 {takesQr && (
@@ -723,15 +690,15 @@ function LuckyDrawDetail() {
                     <ol className={d.steps}>
                       <li>
                         <span className={d.stepIcon}><QrCode size={18} aria-hidden="true" /></span>
-                        <span><strong>Scan the store&rsquo;s QR</strong><span>The printed QR at the counter, or the live QR screen that changes every 30 seconds.</span></span>
+                        <span><strong>Scan the live QR</strong><span>Open the Live QR screen on a tablet, TV or phone in the store. Each code lets one customer in, then a new one shows.</span></span>
                       </li>
                       <li>
-                        <span className={d.stepIcon}><KeyRound size={18} aria-hidden="true" /></span>
-                        <span><strong>Prove they&rsquo;re in the store</strong><span>With the printed QR, they type a 6-digit code you create with Customer code on this page. The live QR needs no code.</span></span>
+                        <span className={d.stepIcon}><MessageCircle size={18} aria-hidden="true" /></span>
+                        <span><strong>Confirm their number</strong><span>They get a 6-digit code on WhatsApp, or by email when WhatsApp isn&rsquo;t available.</span></span>
                       </li>
                       <li>
-                        <span className={d.stepIcon}><Mail size={18} aria-hidden="true" /></span>
-                        <span><strong>Confirm by email</strong><span>A 6-digit code is emailed to them; once entered they get their LD entry ID. One entry per customer.</span></span>
+                        <span className={d.stepIcon}><Ticket size={18} aria-hidden="true" /></span>
+                        <span><strong>Get their entry ID</strong><span>They add their name and get a ticket. {campaign.entryRule === "one_per_bill" ? "One entry per bill; each bill needs a new scan." : "One entry per customer."}</span></span>
                       </li>
                     </ol>
                   </section>
@@ -773,20 +740,16 @@ function LuckyDrawDetail() {
           {takesQr && (
             <section className={d.card} aria-labelledby="ld-qr-title">
               <div className={d.sideHead}><QrCode size={20} aria-hidden="true" /><h2 className={d.sideTitle} id="ld-qr-title">Customer QR</h2></div>
-              {qrRows.length > 0 ? (
-                <>
-                  <p className={d.sideText}>Customers scan the store&rsquo;s QR and register themselves; their code comes by email.</p>
-                  <div className={`${styles.rowList} ${d.flatList}`}>
-                    {qrRows.map(({ key, ...row }) => <ActionRow key={key} {...row} />)}
-                  </div>
-                </>
-              ) : (
-                <p className={d.sideText}>{isDraft ? "QR codes are ready once the draw is published." : "This draw no longer takes entries."}</p>
+              <p className={d.sideText}>{qrNote}</p>
+              {showLiveQrRow && (
+                <div className={`${styles.rowList} ${d.flatList}`}>
+                  <ActionRow icon={MonitorSmartphone} label="Live QR screen" sub="For a tablet, TV or phone in the store" href={liveScreenHref(toolStore?.storeId)} />
+                </div>
               )}
             </section>
           )}
 
-          {manage.length > 0 && (
+          {actions.length > 0 && (
             <section className={d.card} aria-labelledby="ld-manage-title">
               <div className={d.sideHead}><Settings2 size={20} aria-hidden="true" /><h2 className={d.sideTitle} id="ld-manage-title">Manage</h2></div>
               {manageMain.length > 0 && (
@@ -820,24 +783,6 @@ function LuckyDrawDetail() {
           }}
         />
       )}
-
-      <PrintedQrSheet
-        qr={qr}
-        drawName={campaign.name}
-        stores={qrStores}
-        store={qrStore}
-        busy={busy === "qr"}
-        fileName={qrFileName}
-        onPickStore={(storeId) => openQr(storeId)}
-        onClose={() => setQr(null)}
-        entriesOpen={takesQr && entriesOpen}
-        liveHref={liveScreenHref(qrStore?.storeId)}
-        onCustomerCode={() => {
-          setQr(null);
-          setCodeStoreId(String(qrStore?.storeId || ""));
-        }}
-      />
-      {codeStoreId !== null && <CustomerCodeSheet campaignId={id} storeId={codeStoreId || undefined} onClose={() => setCodeStoreId(null)} />}
 
       <ConfirmModal
         isOpen={showRun}

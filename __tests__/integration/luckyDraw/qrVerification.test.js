@@ -14,14 +14,14 @@ import LuckyDrawWinner from '@/models/luckyDrawWinnerModel';
 import RateLimitBucket from '@/models/rateLimitBucketModel';
 import { requireAuth } from '@/lib/auth';
 import { sendEmail, sendSms } from '@/lib/services/luckyDraw/notifier';
-import { DYNAMIC_QR_GRACE_MS, DYNAMIC_QR_PERIOD_MS } from '@/lib/luckyDraw/constants';
-import { decodeToken, dynamicQrToken, encodeToken, printedQrToken, readQrToken } from '@/lib/luckyDraw/tokens';
-import { enforce } from '@/lib/rateLimit';
+import { LIVE_QR_GRACE_MS, LIVE_QR_IDLE_MS, RATE_LIMITS } from '@/lib/luckyDraw/constants';
+import { decodeToken, encodeToken, entryAccessToken, liveQrToken, readQrToken } from '@/lib/luckyDraw/tokens';
+import { enforce, hit } from '@/lib/rateLimit';
+import { createQrCode } from '@/lib/services/luckyDraw/qrCodeService';
 import { runDraw } from '@/lib/services/luckyDraw/drawService';
 import { POST as verify } from '@/app/api/customer/lucky-draw/verify/route';
 import { POST as sendOtp } from '@/app/api/customer/lucky-draw/otp/route';
 import { POST as participate } from '@/app/api/customer/lucky-draw/participate/route';
-import { POST as issueStoreOtp } from '@/app/api/lucky-draws/campaigns/[id]/store-otp/route';
 import { GET as liveQr } from '@/app/api/lucky-draws/campaigns/[id]/live-qr/route';
 import { GET as staffDraws } from '@/app/api/lucky-draws/staff/draws/route';
 import { messages } from '@/lib/services/luckyDraw/notifier';
@@ -39,7 +39,7 @@ beforeEach(() => {
 
 const params = (value) => ({ params: Promise.resolve(value) });
 const json = async (res) => ({ status: res.status, ...(await res.json()) });
-const verifyBody = (campaign, extra = {}) => ({ campaignId: String(campaign._id), token: liveToken(campaign), ...extra });
+const verifyBody = async (campaign, extra = {}) => ({ campaignId: String(campaign._id), token: extra.token || (await liveToken(campaign)), ...extra });
 const as = (account) => requireAuth.mockResolvedValue({ account, error: null });
 const twoStoreCampaign = (overrides = {}) =>
   createCampaign({
@@ -56,29 +56,27 @@ const lastEmailCode = () => sendEmail.mock.calls.filter((c) => c[1] === 'luckyDr
 const codeEmails = () => sendEmail.mock.calls.filter((c) => c[1] === 'luckyDrawOtp');
 
 describe('signed tokens', () => {
-  it('reads printed and live tokens, and refuses tampered ones', () => {
-    const campaignId = String(newId());
-    const storeId = String(newId());
-    expect(readQrToken(printedQrToken(campaignId, storeId))).toEqual({ kind: 'printed', campaignId, storeId });
+  it('reads live tokens, and refuses tampered ones', () => {
+    const qrCodeId = String(newId());
+    const token = liveQrToken(qrCodeId);
+    expect(readQrToken(token)).toEqual({ qrCodeId });
+    // Another code's id with this signature, and a cut signature.
+    expect(readQrToken(token.replace(qrCodeId, String(newId()))).error).toBeTruthy();
+    expect(readQrToken(token.slice(0, -1)).error).toBeTruthy();
 
-    const { token } = dynamicQrToken(campaignId, storeId);
-    expect(readQrToken(token)).toEqual({ kind: 'dynamic', campaignId, storeId });
-
-    // Change the store inside the payload but keep the old signature.
-    const [, signature] = printedQrToken(campaignId, storeId).split('.');
-    const forgedBody = Buffer.from(JSON.stringify({ k: 'p', c: campaignId, s: String(newId()) })).toString('base64url');
-    expect(readQrToken(`${forgedBody}.${signature}`).error).toBeTruthy();
-    expect(readQrToken('garbage').error).toBeTruthy();
-    expect(readQrToken(undefined).error).toBeTruthy();
+    expect(readQrToken('garbage')).toMatchObject({ code: 'QR_INVALID' });
+    expect(readQrToken(undefined)).toMatchObject({ code: 'QR_INVALID' });
     expect(decodeToken(`${token}.extra`)).toBeNull();
   });
 
-  it('expires a live token after its 30 s period plus grace, and refuses one from the future', () => {
-    const now = Date.now();
-    const { token } = dynamicQrToken(newId(), newId(), now);
-    expect(readQrToken(token, now + DYNAMIC_QR_PERIOD_MS).kind).toBe('dynamic');
-    expect(readQrToken(token, now + DYNAMIC_QR_PERIOD_MS + DYNAMIC_QR_GRACE_MS + 1000)).toMatchObject({ expired: true });
-    expect(readQrToken(token, now - 60 * 1000).error).toBeTruthy();
+  it('knows an old printed QR and an old 30 s live code, but only genuine ones', () => {
+    const body = { c: String(newId()), s: String(newId()) };
+    const printed = encodeToken({ k: 'p', ...body });
+    expect(readQrToken(printed)).toMatchObject({ code: 'QR_PRINTED' });
+    expect(readQrToken(encodeToken({ k: 'd', ...body, p: 1, n: 'x' }))).toMatchObject({ code: 'QR_EXPIRED' });
+
+    const forged = Buffer.from(JSON.stringify({ k: 'p', ...body, s: String(newId()) })).toString('base64url');
+    expect(readQrToken(`${forged}.${printed.split('.')[1]}`)).toMatchObject({ code: 'QR_INVALID' });
   });
 
   it('never puts a random seed or secret into a token', () => {
@@ -90,7 +88,7 @@ describe('signed tokens', () => {
 describe('POST /api/customer/lucky-draw/verify: live QR', () => {
   it('accepts a current live QR, sets the session cookie and returns the store', async () => {
     const campaign = await createCampaign();
-    const res = await verify(postAs('/x', verifyBody(campaign)));
+    const res = await verify(postAs('/x', await verifyBody(campaign)));
     const body = await json(res);
     expect(body.status).toBe(200);
     expect(body.data).toMatchObject({ mode: 'dynamic_qr', store: { storeId: storeIdOf(campaign), storeName: 'Main Store', city: 'Mumbai' } });
@@ -98,19 +96,11 @@ describe('POST /api/customer/lucky-draw/verify: live QR', () => {
     expect(res.headers.get('set-cookie')).toMatch(/^ld_sid=[a-f0-9]{48}; Path=\/api\/customer\/lucky-draw; HttpOnly; SameSite=Lax/);
   });
 
-  it('lets many customers scan the same live code', async () => {
-    const campaign = await createCampaign();
-    const token = liveToken(campaign);
-    for (let i = 0; i < 4; i += 1) {
-      expect((await verify(postAs('/x', verifyBody(campaign, { token })))).status).toBe(200);
-    }
-  });
-
   it('refuses an expired live code, and keeps refusing it', async () => {
     const campaign = await createCampaign();
-    const old = liveToken(campaign, 0, Date.now() - 2 * (DYNAMIC_QR_PERIOD_MS + DYNAMIC_QR_GRACE_MS));
+    const old = await liveToken(campaign, 0, Date.now() - LIVE_QR_IDLE_MS - LIVE_QR_GRACE_MS - 1000);
     for (let i = 0; i < 2; i += 1) {
-      const body = await json(await verify(postAs('/x', verifyBody(campaign, { token: old }))));
+      const body = await json(await verify(postAs('/x', await verifyBody(campaign, { token: old }))));
       expect(body).toMatchObject({ status: 400, code: 'QR_EXPIRED' });
     }
   });
@@ -118,19 +108,19 @@ describe('POST /api/customer/lucky-draw/verify: live QR', () => {
   it('refuses a QR for another campaign, an unassigned store and an inactive store', async () => {
     const campaign = await createCampaign();
     const other = await createCampaign();
-    expect(await json(await verify(postAs('/x', verifyBody(campaign, { token: liveToken(other) }))))).toMatchObject({ status: 400, code: 'QR_INVALID' });
+    expect(await json(await verify(postAs('/x', await verifyBody(campaign, { token: await liveToken(other) }))))).toMatchObject({ status: 400, code: 'QR_INVALID' });
 
-    const unassigned = dynamicQrToken(campaign._id, newId()).token;
-    expect(await json(await verify(postAs('/x', verifyBody(campaign, { token: unassigned }))))).toMatchObject({ status: 400, code: 'WRONG_STORE' });
+    const unassigned = liveQrToken((await createQrCode({ campaignId: campaign._id, storeId: newId(), source: 'demo' }))._id);
+    expect(await json(await verify(postAs('/x', await verifyBody(campaign, { token: unassigned }))))).toMatchObject({ status: 400, code: 'WRONG_STORE' });
 
     await Account.db.collection('stores').updateOne({ _id: campaign.assignedStores[0].storeId }, { $set: { status: 'inactive' } });
-    expect(await json(await verify(postAs('/x', verifyBody(campaign))))).toMatchObject({ status: 409, code: 'STORE_INACTIVE' });
+    expect(await json(await verify(postAs('/x', await verifyBody(campaign))))).toMatchObject({ status: 409, code: 'STORE_INACTIVE' });
   });
 
   it('refuses a store that belongs to another merchant even if the snapshot lists it', async () => {
     const campaign = await createCampaign();
     await Account.db.collection('stores').updateOne({ _id: campaign.assignedStores[0].storeId }, { $set: { merchant_id: newId() } });
-    expect((await verify(postAs('/x', verifyBody(campaign)))).status).toBe(409);
+    expect((await verify(postAs('/x', await verifyBody(campaign)))).status).toBe(409);
   });
 
   it('refuses inactive, unstarted and ended campaigns', async () => {
@@ -140,108 +130,74 @@ describe('POST /api/customer/lucky-draw/verify: live QR', () => {
       [{ startDate: new Date(Date.now() - 5 * DAY), endDate: new Date(Date.now() - DAY) }, 'ENDED'],
     ]) {
       const campaign = await createCampaign(patch);
-      expect(await json(await verify(postAs('/x', verifyBody(campaign))))).toMatchObject({ status: 409, code });
+      expect(await json(await verify(postAs('/x', await verifyBody(campaign))))).toMatchObject({ status: 409, code });
     }
   });
 
   it('rate-limits checks per IP', async () => {
     const campaign = await createCampaign();
     const ip = nextIp();
-    for (let i = 0; i < 30; i += 1) await verify(postAs('/x', verifyBody(campaign), { ip }));
-    const blocked = await verify(postAs('/x', verifyBody(campaign), { ip }));
+    for (let i = 0; i < RATE_LIMITS.verifyPerIp[0] - 1; i += 1) await hit(`ld:verify:ip:${ip}`, RATE_LIMITS.verifyPerIp[1]);
+    expect((await verify(postAs('/x', await verifyBody(campaign), { ip }))).status).toBe(200);
+    const blocked = await verify(postAs('/x', await verifyBody(campaign), { ip }));
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get('retry-after')).toBeTruthy();
   });
 });
 
-describe('printed QR + staff OTP', () => {
-  async function staffCode(campaign, account, storeId) {
-    as(account);
-    const res = await issueStoreOtp(postAs('/x', storeId ? { storeId } : {}), params({ id: String(campaign._id) }));
-    return json(res);
-  }
-  const merchantOf = (campaign) => ({ _id: campaign.merchantId, role: 'Merchant' });
-
-  it('needs a staff code; a good code works once, then is used up', async () => {
+describe('old printed QR', () => {
+  it('tells the customer to scan the live QR, with or without a staff code, and counts no scan', async () => {
     const campaign = await createCampaign();
     const token = printedToken(campaign);
-
-    expect(await json(await verify(postAs('/x', verifyBody(campaign, { token }))))).toMatchObject({ status: 400, code: 'STAFF_OTP_REQUIRED' });
-
-    const issued = await staffCode(campaign, merchantOf(campaign));
-    expect(issued.status).toBe(201);
-    expect(issued.data.code).toMatch(/^\d{6}$/);
-    expect(new Date(issued.data.expiresAt) - Date.now()).toBeLessThanOrEqual(60 * 1000);
-
-    const ok = await json(await verify(postAs('/x', verifyBody(campaign, { token, staffOtp: issued.data.code }))));
-    expect(ok).toMatchObject({ status: 200, data: { mode: 'staff_otp' } });
-
-    const reuse = await json(await verify(postAs('/x', verifyBody(campaign, { token, staffOtp: issued.data.code }))));
-    expect(reuse).toMatchObject({ status: 400, code: 'STAFF_OTP_INVALID' });
-  });
-
-  it('stores only a hash of the staff code', async () => {
-    const campaign = await createCampaign();
-    const issued = await staffCode(campaign, merchantOf(campaign));
-    const doc = await LuckyDrawOtp.findOne({ kind: 'store' }).lean();
-    expect(JSON.stringify(doc)).not.toContain(issued.data.code);
-    expect(doc.codeHash).toMatch(/^[a-f0-9]{64}$/);
-  });
-
-  it('refuses a code made for another store of the same draw', async () => {
-    const campaign = await twoStoreCampaign();
-    const forStoreA = await staffCode(campaign, merchantOf(campaign), storeIdOf(campaign, 0));
-    const atStoreB = await json(await verify(postAs('/x', verifyBody(campaign, { token: printedToken(campaign, 1), staffOtp: forStoreA.data.code }))));
-    expect(atStoreB).toMatchObject({ status: 400, code: 'STAFF_OTP_INVALID' });
-  });
-
-  it('refuses a code after 60 seconds', async () => {
-    const campaign = await createCampaign();
-    const issued = await staffCode(campaign, merchantOf(campaign));
-    await LuckyDrawOtp.updateOne({ kind: 'store' }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
-    const late = await json(await verify(postAs('/x', verifyBody(campaign, { token: printedToken(campaign), staffOtp: issued.data.code }))));
-    expect(late).toMatchObject({ status: 400, code: 'STAFF_OTP_INVALID' });
-  });
-
-  it('locks an IP out after 5 wrong codes, even before trying a right one', async () => {
-    const campaign = await createCampaign();
-    const issued = await staffCode(campaign, merchantOf(campaign));
-    const ip = nextIp();
-    const wrong = issued.data.code === '000000' ? '111111' : '000000';
-    for (let i = 0; i < 5; i += 1) {
-      expect((await verify(postAs('/x', verifyBody(campaign, { token: printedToken(campaign), staffOtp: wrong }), { ip }))).status).toBe(400);
+    for (const extra of [{}, { staffOtp: '123456' }]) {
+      const res = await verify(postAs('/x', await verifyBody(campaign, { token, ...extra })));
+      expect(await json(res)).toMatchObject({ status: 400, code: 'QR_PRINTED', error: expect.stringMatching(/live QR code on the store screen/) });
     }
-    const locked = await verify(postAs('/x', verifyBody(campaign, { token: printedToken(campaign), staffOtp: issued.data.code }), { ip }));
-    expect(locked.status).toBe(429);
   });
 
-  it('gives store staff a code for their own store only; other merchants get 404', async () => {
+  it('refuses access given by a printed QR just before it was removed', async () => {
+    const campaign = await createCampaign();
+    const sessionId = 'a'.repeat(48);
+    const { token } = entryAccessToken({ campaignId: campaign._id, storeId: storeIdOf(campaign), mode: 'staff_otp', sessionId });
+    const res = await sendOtp(
+      postAs('/x', { campaignId: String(campaign._id), accessToken: token, customerMobile: '9876543210', customerEmail: 'asha@example.com' }, { cookie: `ld_sid=${sessionId}` }),
+    );
+    expect(await json(res)).toMatchObject({ status: 401, code: 'SCAN_AGAIN' });
+    expect(codeEmails()).toHaveLength(0);
+  });
+});
+
+describe('who may show the live QR', () => {
+  const screen = (campaign, account, storeId) => {
+    as(account);
+    return liveQr(new Request(`http://localhost/x${storeId ? `?store=${storeId}` : ''}`), params({ id: String(campaign._id) })).then(json);
+  };
+
+  it('gives store staff their own store only; other merchants get 404', async () => {
     const campaign = await twoStoreCampaign();
     await Account.collection.insertOne({ _id: campaign.merchantId, role: 'Merchant', email: `m${campaign.merchantId}@t.test` });
     const staffId = newId();
     const staff = { _id: staffId, role: 'Store_Staff', email: `s${staffId}@t.test`, parentId: campaign.merchantId, storeId: campaign.assignedStores[1].storeId };
     await Account.collection.insertOne(staff);
-
-    const own = await staffCode(campaign, staff, storeIdOf(campaign, 0));
-    expect(own).toMatchObject({ status: 201, data: { storeId: storeIdOf(campaign, 1), storeName: 'Pune Store' } });
+    expect(await screen(campaign, staff, storeIdOf(campaign, 0))).toMatchObject({ status: 200, data: { storeId: storeIdOf(campaign, 1), storeName: 'Pune Store' } });
 
     const strangerId = newId();
     const stranger = { _id: strangerId, role: 'Merchant', email: `x${strangerId}@t.test` };
     await Account.collection.insertOne(stranger);
-    expect((await staffCode(campaign, stranger)).status).toBe(404);
+    expect((await screen(campaign, stranger)).status).toBe(404);
 
     // A merchant with two stores must say which.
-    expect((await staffCode(campaign, merchantOf(campaign))).status).toBe(400);
+    expect((await screen(campaign, { _id: campaign.merchantId, role: 'Merchant' })).status).toBe(400);
   });
 
-  it('will not issue codes for a closed campaign', async () => {
+  it('shows no code while entries are paused', async () => {
     const campaign = await createCampaign({ status: 'paused' });
-    expect((await staffCode(campaign, merchantOf(campaign))).status).toBe(409);
+    expect((await screen(campaign, { _id: campaign.merchantId, role: 'Merchant' })).status).toBe(409);
   });
 });
 
 describe('GET live-qr (store screen)', () => {
-  it('returns a live code for the store that verify accepts, refreshed every 30 s', async () => {
+  it('returns a live code for the store that verify accepts', async () => {
     const campaign = await createCampaign();
     as({ _id: campaign.merchantId, role: 'Merchant' });
     const res = await liveQr(new Request(`http://localhost/api/lucky-draws/campaigns/${campaign._id}/live-qr`), params({ id: String(campaign._id) }));
@@ -249,12 +205,12 @@ describe('GET live-qr (store screen)', () => {
     expect(body.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(body.data.dataUrl).toMatch(/^data:image\/svg\+xml;base64,/);
-    expect(body.data.poster).toMatchObject({ grandPrize: expect.any(String), totalWinners: expect.any(Number), totalValue: expect.any(Number) });
+    expect(body.data.poster).toMatchObject({ grandPrize: expect.any(String), totalWinners: expect.any(Number), totalValue: expect.any(Number), codeChannel: 'email' });
     expect(new Date(body.data.poster.drawDate).getTime()).toBeGreaterThan(0);
-    expect(new Date(body.data.refreshAt) - Date.now()).toBeLessThanOrEqual(DYNAMIC_QR_PERIOD_MS);
+    expect(body.data).toMatchObject({ changed: true, reason: null, pollMs: expect.any(Number), qrCodeId: expect.any(String) });
     const token = new URL(body.data.url).searchParams.get('token');
-    expect(readQrToken(token)).toMatchObject({ kind: 'dynamic', storeId: storeIdOf(campaign) });
-    expect((await verify(postAs('/x', verifyBody(campaign, { token })))).status).toBe(200);
+    expect(readQrToken(token)).toEqual({ qrCodeId: body.data.qrCodeId });
+    expect((await verify(postAs('/x', await verifyBody(campaign, { token })))).status).toBe(200);
   });
 
   it('answers 403 to roles that cannot take entries', async () => {
@@ -277,7 +233,7 @@ describe('counter entries are off', () => {
 
   it('lets a customer enter a physical draw by QR', async () => {
     const campaign = await createCampaign({ drawType: 'physical' });
-    expect((await verify(postAs('/x', verifyBody(campaign)))).status).toBe(200);
+    expect((await verify(postAs('/x', await verifyBody(campaign)))).status).toBe(200);
   });
 });
 
@@ -386,6 +342,33 @@ describe('customer verification code (by email)', () => {
     const code = lastEmailCode();
     await LuckyDrawOtp.updateOne({ kind: 'email' }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
     expect(await json(await flow.submit({ otp: code }))).toMatchObject({ status: 400, code: 'OTP_EXPIRED' });
+  });
+
+  it('lets a busy store on one Wi-Fi enter: 25 customers from the same IP address', async () => {
+    const campaign = await createCampaign();
+    const ip = nextIp();
+    for (let i = 0; i < 25; i += 1) {
+      const access = await verifiedAccess(campaign, { ip });
+      const who = { customerMobile: `98765400${String(i).padStart(2, '0')}`, customerEmail: `c${i}@example.com` };
+      const sent = await sendOtp(postAs('/x', { campaignId: String(campaign._id), accessToken: access.accessToken, ...who }, { cookie: access.cookie, ip }));
+      expect(sent.status).toBe(200);
+      const done = await participate(postAs('/x', { ...entry(campaign), ...who, accessToken: access.accessToken, otp: lastEmailCode() }, { cookie: access.cookie, ip }));
+      expect(done.status).toBe(201);
+    }
+    expect(await LuckyDrawEntry.countDocuments({ campaignId: campaign._id })).toBe(25);
+  });
+
+  it('sends at most 5 codes for one scan, even to different numbers from different networks', async () => {
+    const campaign = await createCampaign();
+    const flow = await startEntry(campaign);
+    const to = (i) => ({ customerMobile: `987654010${i}`, customerEmail: `n${i}@example.com` });
+    for (let i = 0; i < 5; i += 1) expect((await flow.send(to(i))).status).toBe(200);
+    expect((await flow.send(to(5))).status).toBe(429);
+    expect(codeEmails()).toHaveLength(5);
+
+    // The next customer has their own scan, so they are not affected.
+    const next = await startEntry(campaign);
+    expect((await next.send(to(6))).status).toBe(200);
   });
 
   it('allows one resend a minute', async () => {

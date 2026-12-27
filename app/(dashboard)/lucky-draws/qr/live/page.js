@@ -3,60 +3,114 @@
 import Link from "next/link";
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AlertCircle, ArrowLeft, CalendarClock, Gift, Mail, Maximize2, PartyPopper, QrCode, RefreshCw, ScanLine, Store, Trophy, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarClock, CheckCircle2, Gift, LogIn, Mail, Maximize2, MessageCircle, PartyPopper, PauseCircle, QrCode, RefreshCw, ScanLine, Store, Ticket, Trophy, UserRound } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
 import { api } from "@/lib/luckyDraw/clientApi";
-import { DYNAMIC_QR_PERIOD_MS } from "@/lib/luckyDraw/constants";
+import { LIVE_QR_POLL_MS } from "@/lib/luckyDraw/constants";
 import { formatINR, formatNumber } from "@/lib/luckyDraw/calculator";
 import { formatDay } from "@/lib/luckyDraw/display";
+import { REQUEST_TIMEOUT_MS, SCANNED_NOTE_MS, STALE_AFTER_MS, screenProblem } from "@/lib/luckyDraw/liveScreen";
 import live from "./live.module.css";
 
-const RETRY_MS = 5000;
+// The customer's steps, in the draw's own way of checking their number.
+const CONFIRM_STEP = {
+  whatsapp: { icon: MessageCircle, title: "Confirm on WhatsApp", text: "and get your entry ID", details: "your mobile number and name" },
+  email: { icon: Mail, title: "Confirm by email", text: "and get your entry ID", details: "your mobile, email and name" },
+};
+const NO_CODE_STEP = { icon: Ticket, title: "Get your entry ID", text: "keep it for the draw", details: "your mobile number and name" };
 
 /**
- * A store screen (tablet / TV) showing the live QR. Every code is a signed token for this draw and
- * store that the server accepts for its 30 s period plus a short grace; the page fetches the next one
- * when the server says to (refreshAt). While a fetch fails the old code is dimmed, never shown as current.
+ * A store screen (tablet, TV or phone) showing the live QR. Each code lets one customer in, so the page
+ * asks the server every couple of seconds whether its code was scanned and shows the next one when it was.
+ * While the server can't be reached the old code is dimmed, never shown as current: it may be used.
  */
 function LiveQrScreen() {
   const search = useSearchParams();
   const campaignParam = search.get("campaign");
   const storeParam = search.get("store");
   const [qr, setQr] = useState(null);
-  const [error, setError] = useState("");
-  const [now, setNow] = useState(() => Date.now());
+  const [problem, setProblem] = useState(null);
+  const [stale, setStale] = useState(false);
+  // A customer just scanned: shown for a moment, beside the new code (the next customer never waits).
+  const [scanned, setScanned] = useState(false);
+  const [canFullScreen, setCanFullScreen] = useState(false);
   const screen = useRef(null);
+
+  // iPhones have no full screen for a page: no button that does nothing.
+  useEffect(() => setCanFullScreen(document.fullscreenEnabled === true), []);
 
   useEffect(() => {
     if (!campaignParam) return undefined;
     let timer;
+    let noteTimer;
     let cancelled = false;
+    let busy = false;
+    let stopped = false;
+    let have = "";
+    let lastAnswer = Date.now();
+    const checkStale = () => setStale(!!have && Date.now() - lastAnswer > STALE_AFTER_MS);
+
     const load = async () => {
+      // One request at a time; none while nobody can see the page (it asks at once when shown again).
+      if (busy || stopped || cancelled || document.visibilityState === "hidden") return;
+      clearTimeout(timer);
+      busy = true;
+      let next = LIVE_QR_POLL_MS;
+      const abort = new AbortController();
+      const timeout = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
       try {
-        const query = storeParam ? `?store=${encodeURIComponent(storeParam)}` : "";
-        const data = await api(`/api/lucky-draws/campaigns/${encodeURIComponent(campaignParam)}/live-qr${query}`);
+        const query = new URLSearchParams({ ...(storeParam ? { store: storeParam } : {}), ...(have ? { have } : {}) });
+        const data = await api(`/api/lucky-draws/campaigns/${encodeURIComponent(campaignParam)}/live-qr?${query}`, { signal: abort.signal });
         if (cancelled) return;
-        setQr(data);
-        setError("");
-        // Fetch the next code just after this period ends.
-        timer = setTimeout(load, Math.max(1000, new Date(data.refreshAt).getTime() - Date.now() + 300));
+        if (data.changed) {
+          have = data.qrCodeId;
+          setQr(data);
+          if (data.reason === "scanned") {
+            setScanned(true);
+            clearTimeout(noteTimer);
+            noteTimer = setTimeout(() => setScanned(false), SCANNED_NOTE_MS);
+          }
+        }
+        next = data.pollMs || next;
+        lastAnswer = Date.now();
+        setStale(false);
+        setProblem(null);
       } catch (err) {
         if (cancelled) return;
-        setError(err.message);
-        timer = setTimeout(load, RETRY_MS);
+        const found = screenProblem(err);
+        if (found.kind !== "offline") {
+          // The code is off the screen: ask for a whole new one when entries reopen.
+          have = "";
+          setQr((shown) => (shown ? { ...shown, dataUrl: null } : shown));
+          setScanned(false);
+          setStale(false);
+        }
+        setProblem(found);
+        next = found.retryMs;
+        stopped = next === null;
+      } finally {
+        clearTimeout(timeout);
+        busy = false;
+        if (!cancelled && !stopped) timer = setTimeout(load, next);
       }
     };
+
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      checkStale();
+      load();
+    };
     load();
+    const staleTimer = setInterval(checkStale, 1000);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      clearTimeout(noteTimer);
+      clearInterval(staleTimer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [campaignParam, storeParam]);
-
-  useEffect(() => {
-    const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(tick);
-  }, []);
 
   // Keep a tablet's screen on while the QR is showing (where the browser allows it).
   useEffect(() => {
@@ -77,13 +131,11 @@ function LiveQrScreen() {
     };
   }, []);
 
-  const stale = !!qr && now > new Date(qr.expiresAt).getTime();
   const poster = qr?.poster || null;
-  const period = DYNAMIC_QR_PERIOD_MS / 1000;
-  // Capped at one period: the tablet's clock can run a little behind the server's.
-  const nextIn = qr ? Math.min(period, Math.max(0, Math.ceil((new Date(qr.refreshAt).getTime() - now) / 1000))) : 0;
-  // The bar empties as the code's 30 seconds run out.
-  const timeLeft = stale ? 0 : Math.min(1, nextIn / period);
+  // Nobody can enter now, or nobody is signed in: say so where the code was.
+  const stoppedBy = problem && problem.kind !== "offline" ? problem : null;
+  const confirm = CONFIRM_STEP[poster?.codeChannel] || NO_CODE_STEP;
+  const ConfirmIcon = confirm.icon;
   // Back to the draw's page, where the Live QR screen button is.
   const backHref = `/lucky-draws/${encodeURIComponent(campaignParam || "")}`;
 
@@ -106,9 +158,11 @@ function LiveQrScreen() {
         {/* Staff controls: small, top corners, hidden in full screen. */}
         <div className={live.tools}>
           <Link className={live.toolButton} href={backHref}><ArrowLeft size={16} aria-hidden="true" />Back</Link>
-          <button type="button" className={live.toolButton} onClick={() => screen.current?.requestFullscreen?.()?.catch?.(() => {})}>
-            <Maximize2 size={16} aria-hidden="true" />Full screen
-          </button>
+          {canFullScreen && (
+            <button type="button" className={live.toolButton} onClick={() => screen.current?.requestFullscreen?.()?.catch?.(() => {})}>
+              <Maximize2 size={16} aria-hidden="true" />Full screen
+            </button>
+          )}
         </div>
 
         <div className={live.layout}>
@@ -118,30 +172,40 @@ function LiveQrScreen() {
             {qr?.storeName && <span className={live.store}><Store size={16} aria-hidden="true" />{qr.storeName}</span>}
           </div>
 
-          <div className={live.qrCard}>
-            <div className={live.qrHead}>
-              <p className={live.call}>Scan to enter</p>
-              <span className={`${live.liveTag} ${stale ? live.liveTagWait : ""}`}><span className={live.liveDot} aria-hidden="true" />{stale ? "Updating" : "Live code"}</span>
-            </div>
-            <div className={live.qrFrame}>
-              {qr ? (
-                <>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img className={`${live.qr} ${stale ? live.qrStale : ""}`} src={qr.dataUrl} alt="Lucky Draw entry QR code" />
-                  {stale && <span className={live.qrOverlay}><RefreshCw size={22} aria-hidden="true" className={live.spin} />Getting a new code…</span>}
-                </>
-              ) : (
-                <span className={live.qrLoading}>{error ? "Waiting for the QR…" : "Loading the QR…"}</span>
-              )}
-            </div>
-            {qr && (
-              <div className={live.timer} aria-live="off">
-                <span className={live.timerText}>
-                  <RefreshCw size={15} aria-hidden="true" />
-                  {stale ? "Refreshing…" : <>New code in <strong>{nextIn}s</strong></>}
-                </span>
-                <span className={live.timerBar} aria-hidden="true"><span style={{ width: `${timeLeft * 100}%` }} /></span>
+          <div className={`${live.qrCard} ${scanned ? live.qrCardScanned : ""}`}>
+            {stoppedBy ? (
+              <div className={live.stopped} role="alert">
+                <span className={live.stoppedIcon}>{stoppedBy.kind === "signed_out" ? <LogIn size={30} aria-hidden="true" /> : <PauseCircle size={30} aria-hidden="true" />}</span>
+                <strong className={live.stoppedTitle}>{stoppedBy.title}</strong>
+                {stoppedBy.text && <span className={live.stoppedText}>{stoppedBy.text}</span>}
+                {stoppedBy.kind === "signed_out" && <Link className={live.signIn} href="/auth/login">Sign in again</Link>}
               </div>
+            ) : (
+              <>
+                <div className={live.qrHead}>
+                  <p className={live.call}>Scan to enter</p>
+                  <span className={`${live.liveTag} ${stale ? live.liveTagWait : ""}`}><span className={live.liveDot} aria-hidden="true" />{stale ? "Offline" : "Live code"}</span>
+                </div>
+                <div className={live.qrFrame}>
+                  {qr?.dataUrl ? (
+                    <>
+                      {/* The key restarts the fade for each new code. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img key={qr.qrCodeId} className={`${live.qr} ${stale ? live.qrStale : ""}`} src={qr.dataUrl} alt="Lucky Draw entry QR code" />
+                      {stale && <span className={live.qrOverlay} role="alert"><RefreshCw size={22} aria-hidden="true" className={live.spin} />Reconnecting…</span>}
+                    </>
+                  ) : (
+                    <span className={live.qrLoading}>{problem ? "Can’t connect. Trying again…" : "Loading the QR…"}</span>
+                  )}
+                </div>
+                <p className={`${live.rule} ${scanned ? live.ruleScanned : ""}`} role="status">
+                  {scanned ? (
+                    <><CheckCircle2 size={20} aria-hidden="true" /><span><strong>Scanned!</strong> Next customer, scan the new code</span></>
+                  ) : (
+                    <><ScanLine size={18} aria-hidden="true" /><span>One entry per scan. The code then changes.</span></>
+                  )}
+                </p>
+              </>
             )}
           </div>
 
@@ -165,8 +229,8 @@ function LiveQrScreen() {
 
             <ol className={live.steps}>
               <li><span className={live.stepNo}>1</span><span className={live.stepIcon}><ScanLine size={20} aria-hidden="true" /></span><span><strong>Scan the QR</strong><span>with your phone camera</span></span></li>
-              <li><span className={live.stepNo}>2</span><span className={live.stepIcon}><UserRound size={20} aria-hidden="true" /></span><span><strong>Add your details</strong><span>name, WhatsApp and email</span></span></li>
-              <li><span className={live.stepNo}>3</span><span className={live.stepIcon}><Mail size={20} aria-hidden="true" /></span><span><strong>Confirm by email</strong><span>and get your entry ID</span></span></li>
+              <li><span className={live.stepNo}>2</span><span className={live.stepIcon}><UserRound size={20} aria-hidden="true" /></span><span><strong>Add your details</strong><span>{confirm.details}</span></span></li>
+              <li><span className={live.stepNo}>3</span><span className={live.stepIcon}><ConfirmIcon size={20} aria-hidden="true" /></span><span><strong>{confirm.title}</strong><span>{confirm.text}</span></span></li>
             </ol>
 
             {poster && (
@@ -183,10 +247,6 @@ function LiveQrScreen() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/horizontal_logo_white.webp" alt="ScratchX, powered by Desartist" width={120} height={38} />
         </div>
-
-        {error && (
-          <p className={live.error} role="alert"><AlertCircle size={16} aria-hidden="true" />{error} Trying again…</p>
-        )}
       </div>
     </div>
   );

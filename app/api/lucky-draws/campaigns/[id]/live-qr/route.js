@@ -3,9 +3,9 @@ import { errorResponse, requireEntryStaff } from '@/lib/luckyDraw/http';
 import { liveQr } from '@/lib/services/luckyDraw/verificationService';
 
 /**
- * The live QR for a store's screen: a new signed token every 30 seconds. The display page
- * fetches again at `refreshAt`. Store managers and staff always get their own store's code;
- * the merchant and managers pass ?store=<storeId> (optional when the draw has one store).
+ * The live QR for a store's screen. It changes when a customer scans it, so the display page asks
+ * every `pollMs` with ?have=<qrCodeId>, the code it shows: { changed: false } means keep it. Store
+ * managers and staff always get their own store's code; the merchant and managers pass ?store=<storeId> (optional when the draw has one store).
  */
 export async function GET(request, { params }) {
   try {
@@ -17,9 +17,13 @@ export async function GET(request, { params }) {
       account,
       campaignId: id,
       storeId: requestUrl.searchParams.get('store'),
+      have: requestUrl.searchParams.get('have'),
       origin: requestUrl.origin,
     });
-    // Branded like the printed QR. Shown on a screen only (never downloaded), so SVG: sharp at any size.
+    if (!result.changed) {
+      return Response.json({ success: true, data: result, error: null }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+    // Shown on a screen only (never downloaded), so SVG: sharp at any size.
     const dataUrl = svgDataUrl(brandedQrSvg(result.url, { size: 640 }));
     return Response.json(
       { success: true, data: { ...result, dataUrl }, error: null },

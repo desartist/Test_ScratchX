@@ -45,6 +45,20 @@ describe('demo Lucky Draw customer link', () => {
     expect(access).toMatchObject({ mode: 'dynamic_qr', store: { storeId: String(campaign.assignedStores[0].storeId) } });
   });
 
+  it('gives every visitor their own code and never changes the store screen’s', async () => {
+    const campaign = await createCampaign();
+    const { currentQrCode } = require('@/lib/services/luckyDraw/qrCodeService');
+    const { verifyQrAccess } = require('@/lib/services/luckyDraw/verificationService');
+    const ids = { campaignId: campaign._id, storeId: campaign.assignedStores[0].storeId };
+    const onScreen = await currentQrCode(ids);
+    const GET = loadRoute(true);
+    for (const sessionId of ['visitor-1', 'visitor-2']) {
+      const token = new URL((await open(GET, campaign._id)).headers.get('location')).searchParams.get('token');
+      await expect(verifyQrAccess({ campaignId: String(campaign._id), token, ip: 'test', sessionId })).resolves.toMatchObject({ mode: 'dynamic_qr' });
+    }
+    expect(String((await currentQrCode(ids))._id)).toBe(String(onScreen._id));
+  });
+
   it('skips a store that is not taking entries', async () => {
     const campaign = await createCampaign({
       assignedStores: [

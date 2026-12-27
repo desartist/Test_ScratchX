@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { AlertCircle, AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, Megaphone, Store, Users } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, Megaphone, ScanLine, Store, Users } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
 import EntryReveal from "@/components/luckyDraw/EntryReveal";
 import FollowUs from "@/components/customer/FollowUs";
@@ -13,7 +13,7 @@ import { api } from "@/lib/luckyDraw/clientApi";
 import { formatINR, formatNumber } from "@/lib/luckyDraw/calculator";
 import { formatDayTime } from "@/lib/luckyDraw/display";
 import { GENDER_OPTIONS, billAmountError, blankQrEntryForm, isEmail, qrEntryBody, qrEntryFormErrors, qrFieldId } from "@/lib/luckyDraw/entryForm";
-import { clearAccess, qrTokenInfo, readSavedAccess, saveAccess } from "@/lib/luckyDraw/qrClient";
+import { clearAccess, readSavedAccess, saveAccess } from "@/lib/luckyDraw/qrClient";
 import { IS_DEMO, DEMO_OTP_CODE } from "@/lib/demoMode";
 import s from "./entry.module.css";
 
@@ -123,14 +123,14 @@ function EntryPage() {
   const [campaign, setCampaign] = useState(null);
   const [loadError, setLoadError] = useState("");
 
-  // QR check: phase is loading | no_token | needs_code | verified | scan_again | closed
+  // QR check: phase is loading | no_token | verified | scan_again | qr_used | qr_printed | retry | closed
   // qrToken is undefined until the URL has been read (null = no token in the link).
   const [qrToken, setQrToken] = useState(undefined);
   const [phase, setPhase] = useState("loading");
   const [phaseMessage, setPhaseMessage] = useState("");
   const [access, setAccess] = useState(null);
-  const [staffCode, setStaffCode] = useState("");
-  const [staffCodeError, setStaffCodeError] = useState("");
+  // A live QR lets one customer in, so it is checked once per page load (effects can run twice).
+  const checkedToken = useRef(null);
 
   // Steps: contact (mobile + email) → otp (emailed code) → details (name + consent) → ticket.
   // A phone that verified this customer for this shop in the last 30 days starts at "welcome".
@@ -197,25 +197,21 @@ function EntryPage() {
       setPhase("verified");
       return;
     }
-    const info = qrTokenInfo(qrToken);
-    if (!info) {
+    if (!qrToken) {
       setPhase("no_token");
       return;
     }
-    if (info.kind === "printed") {
-      setPhase("needs_code");
-      return;
-    }
-    verify(null);
+    if (checkedToken.current === qrToken) return;
+    checkedToken.current = qrToken;
+    verify();
     // verify only depends on values already in state here
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaign, qrToken, phase, campaignId]);
 
-  const qrInfo = qrTokenInfo(qrToken);
   const stores = campaign?.stores || [];
   // The store this customer scanned at; with one store, that store.
   const store =
-    stores.find((x) => String(x.storeId) === String(access?.store?.storeId || qrInfo?.storeId)) || access?.store || (stores.length === 1 ? stores[0] : null);
+    stores.find((x) => String(x.storeId) === String(access?.store?.storeId)) || access?.store || (stores.length === 1 ? stores[0] : null);
 
   function scanAgain(message) {
     clearAccess(campaignId);
@@ -240,6 +236,11 @@ function EntryPage() {
       window.scrollTo?.({ top: 0, behavior: "smooth" });
       return true;
     }
+    if (err.code === "QR_USED" || err.code === "QR_PRINTED") {
+      scanAgain(err.message);
+      setPhase(err.code === "QR_USED" ? "qr_used" : "qr_printed");
+      return true;
+    }
     if (err.code === "SCAN_AGAIN" || err.code === "QR_EXPIRED" || err.code === "QR_INVALID" || err.code === "WRONG_STORE") {
       scanAgain(err.message);
       return true;
@@ -252,40 +253,26 @@ function EntryPage() {
     return false;
   }
 
-  async function verify(code) {
+  async function verify() {
     setBusy(true);
-    setStaffCodeError("");
     try {
       const result = await api("/api/customer/lucky-draw/verify", {
         method: "POST",
-        body: { campaignId, token: qrToken, ...(code ? { staffOtp: code } : {}) },
+        body: { campaignId, token: qrToken },
       });
       const saved = { ...result, qrToken };
       saveAccess(campaignId, saved);
       setAccess(saved);
       setPhase("verified");
     } catch (err) {
-      if (err.code === "STAFF_OTP_REQUIRED" || err.code === "STAFF_OTP_INVALID" || err.status === 429) {
-        setPhase("needs_code");
-        setStaffCodeError(err.code === "STAFF_OTP_REQUIRED" ? "" : err.message);
-        window.requestAnimationFrame(() => document.getElementById("ld-staff-code")?.focus());
-      } else if (!handleFlowError(err)) {
+      if (!handleFlowError(err)) {
+        // No connection, or the server is busy: the code may still be good, so let them try it again.
         setPhaseMessage(err.message);
-        setPhase("scan_again");
+        setPhase("retry");
       }
     } finally {
       setBusy(false);
     }
-  }
-
-  function submitStaffCode(event) {
-    event.preventDefault();
-    if (!/^\d{6}$/.test(staffCode)) {
-      setStaffCodeError("Enter the 6-digit code from the store staff.");
-      document.getElementById("ld-staff-code")?.focus();
-      return;
-    }
-    verify(staffCode);
   }
 
   const set = (key, value) => {
@@ -520,41 +507,31 @@ function EntryPage() {
     );
   } else if (phase === "loading" || (phase === "verified" && !access)) {
     main = <p className={s.loading}>Checking the QR code…</p>;
+  } else if (phase === "qr_used" || phase === "qr_printed") {
+    main = (
+      <section className={s.success} role="alert" aria-labelledby="ld-used">
+        <span className={`${s.successIcon} ${s.usedIcon}`}><ScanLine size={26} aria-hidden="true" /></span>
+        <h2 className={s.successTitle} id="ld-used">{phase === "qr_used" ? "This QR code has already been used" : "This printed QR code is no longer used"}</h2>
+        <p className={s.successText}>{phase === "qr_used" ? "Each code works for one customer. Scan the new code" : "Scan the live QR code"} on the store&rsquo;s screen{perBill ? " to enter with your bill" : " to enter"}.</p>
+      </section>
+    );
+  } else if (phase === "retry") {
+    main = (
+      <>
+        <h2 className={s.sectionTitle}>We Couldn&rsquo;t Check the QR Code</h2>
+        <Banner message={phaseMessage} />
+        <button type="button" className={s.cta} onClick={() => verify()} disabled={busy}>{busy ? "Checking…" : "Try Again"}</button>
+      </>
+    );
   } else if (phase === "no_token" || phase === "scan_again") {
     main = (
       <>
         <h2 className={s.sectionTitle}>Scan to Enter</h2>
         {phase === "scan_again" && <Banner message={phaseMessage} />}
         <p className={s.lead} style={{ marginTop: 0 }}>
-          To register, scan the Lucky Draw QR code at the store: the printed code at the counter, or the code on the store&rsquo;s screen.
+          To register, scan the live Lucky Draw QR code on the store&rsquo;s screen.
         </p>
       </>
-    );
-  } else if (phase === "needs_code") {
-    main = (
-      <form className={s.form} onSubmit={submitStaffCode} noValidate aria-labelledby="ld-code-title">
-        <h2 className={s.sectionTitle} id="ld-code-title">Enter Store Code</h2>
-        <p className={s.lead}>Ask the staff{store ? ` at ${store.storeName}` : ""} for a 6-digit code. It works once, for one minute.</p>
-        <div className={s.field}>
-          <label className={s.label} htmlFor="ld-staff-code">Store Code</label>
-          <input
-            id="ld-staff-code"
-            className={`${s.input} ${s.codeInput} ${staffCodeError ? s.inputError : ""}`}
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={6}
-            placeholder="000000"
-            value={staffCode}
-            onChange={(e) => {
-              setStaffCode(e.target.value.replace(/\D/g, ""));
-              setStaffCodeError("");
-            }}
-            aria-invalid={!!staffCodeError}
-          />
-          {staffCodeError && <p className={s.error} role="alert">{staffCodeError}</p>}
-        </div>
-        <button type="submit" className={s.cta} disabled={busy || staffCode.length !== 6}>{busy ? "Checking…" : "Continue"}</button>
-      </form>
     );
   } else if (step === "otp") {
     main = (
