@@ -81,7 +81,7 @@ describe('resending the prize link', () => {
     expect(after.claimLinkHash).toBeTruthy();
   });
 
-  it('is refused for other merchants, handed-over prizes and draws not picked from slips', async () => {
+  it('is refused for other merchants, handed-over prizes and winners without a link', async () => {
     const { merchantId, winnerId, token, phone, account } = await messagedWinner();
     await expect(resendWinnerLink(String(newId()), winnerId, { account })).rejects.toThrow(NotFoundError);
     await verifyWinnerLink({ token, last4: phone.slice(-4), deviceId: PHONE_A });
@@ -89,8 +89,8 @@ describe('resending the prize link', () => {
     await markWinnerClaimed(merchantId, winnerId, { account });
     await expect(resendWinnerLink(merchantId, winnerId, { account, now: later(61 * 1000) })).rejects.toThrow('already handed over');
 
-    await LuckyDrawWinner.updateOne({ _id: winnerId }, { $unset: { slotIndex: 1 }, $set: { status: 'notified' } });
-    await expect(resendWinnerLink(merchantId, winnerId, { account })).rejects.toThrow('Only winners picked from slips');
+    await LuckyDrawWinner.updateOne({ _id: winnerId }, { $unset: { slotIndex: 1 }, $set: { status: 'notified', claimLinkHash: null } });
+    await expect(resendWinnerLink(merchantId, winnerId, { account })).rejects.toThrow('no prize link');
   });
 });
 

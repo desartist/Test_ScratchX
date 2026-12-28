@@ -346,6 +346,19 @@ describe('confirmEntry', () => {
     await createEntry(submit(campaign, { billAmount: 1300 }));
     expect(await confirmEntry(args)).toEqual({ smsSent: false, emailSent: false });
   });
+
+  it('a verified entry always gets its own email; the SMS keeps the limit', async () => {
+    const { confirmEntry } = require('@/lib/services/luckyDraw/entryService');
+    const campaign = await createCampaign(perBill);
+    const first = await createEntry(submit(campaign));
+    const second = await createEntry(submit(campaign, { billAmount: 1300 }));
+    const args = { verified: true, drawId: first.drawId, customerPhone: '9876543210', customerEmail: 'asha@example.com', campaignName: campaign.name, drawDate: first.drawDate };
+    expect(await confirmEntry({ ...args, entryId: second.entry._id })).toEqual({ smsSent: false, emailSent: true });
+    // Once per entry, whoever asks again.
+    expect(await confirmEntry({ ...args, entryId: second.entry._id })).toEqual({ smsSent: false, emailSent: false });
+    expect((await LuckyDrawEntry.findById(second.entry._id).lean()).ticketEmail).toMatchObject({ status: 'sent', tries: 1 });
+    expect((await LuckyDrawEntry.findById(first.entry._id).lean()).ticketEmail).toBeUndefined();
+  });
 });
 
 describe('sendEntryConfirmation', () => {

@@ -42,6 +42,7 @@ export async function POST(request, { params }) {
       storeId: body.storeId || null,
     });
     const { smsSent: confirmationSent, emailSent } = await confirmEntry({
+      entryId: result.entry._id,
       drawId: result.drawId,
       customerPhone: result.entry.customerPhone,
       customerEmail: result.entry.customerEmail,
@@ -55,6 +56,7 @@ export async function POST(request, { params }) {
       storeCity: result.storeCity,
       registeredAt: result.registeredAt,
       billAmount: result.billAmount,
+      totalPrizes: result.totalPrizes,
     });
     return ok({ entryNumber: result.entryNumber, entryCode: result.entryCode, totalEntries: result.totalEntries, storeName: result.storeName, confirmationSent, emailSent }, 201);
   } catch (err) {

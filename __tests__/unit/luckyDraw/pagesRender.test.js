@@ -95,11 +95,13 @@ describe('Lucky Draw pages', () => {
     expect(html).not.toContain('Lucky Draw Entry');
     for (const text of ['New Year Bonanza', 'Draw Date', 'Powered by', '31 Dec 2026', 'Asha Verma', '******3210', 'Dhankot', '₹16,000', 'What happens next', 'Registering does not mean you have won a prize.']) expect(html).toContain(text);
     expect(html).not.toContain('9876543210');
-    // Updates are promised only on a channel that really sends: here the ticket email, never WhatsApp yet.
-    expect(html).not.toContain('draw updates');
+    // "We've sent this ticket" only when it really went, and only where it went.
+    expect(html).not.toMatch(/sent this ticket/);
     const emailed = renderToString(React.createElement(EntryReveal, { entered: { ...entered, emailSent: true }, startRevealed: true }));
-    expect(emailed).toMatch(/draw updates .*by email/);
+    expect(emailed).toMatch(/sent this ticket to your (<!-- -->)?email/);
     expect(emailed).not.toContain('WhatsApp');
+    const both = renderToString(React.createElement(EntryReveal, { entered: { ...entered, emailSent: true, whatsappSent: true }, startRevealed: true }));
+    expect(both).toMatch(/sent this ticket to your (<!-- -->)?WhatsApp and email/);
 
     // Only what is known is shown.
     const short = renderToString(React.createElement(EntryReveal, { entered: { entryNumber: 12, storeName: 'Test Store' }, startRevealed: true }));

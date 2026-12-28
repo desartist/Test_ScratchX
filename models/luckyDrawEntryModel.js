@@ -11,6 +11,11 @@ const consentSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const onceEmailSchema = new mongoose.Schema(
+  { key: String, tries: { type: Number, default: 0 }, nextTryAt: Date, sentAt: { type: Date, default: null } },
+  { _id: false },
+);
+
 const luckyDrawEntrySchema = new mongoose.Schema(
   {
     campaignId: { type: mongoose.Schema.Types.ObjectId, ref: 'LuckyDrawCampaign', required: true, index: true },
@@ -66,6 +71,15 @@ const luckyDrawEntrySchema = new mongoose.Schema(
     // Keyed hash of the client IP (never the IP itself), so an admin can spot many entries from one device/network.
     clientIpHash: { type: String, default: null, index: true },
     distanceMeters: { type: Number, default: null },
+    // The ticket email for this entry (ticketEmailService); absent when the customer gave no email (or before 2026-12-29).
+    ticketEmail: {
+      type: new mongoose.Schema({ status: { type: String, enum: ['sending', 'sent', 'failed'] }, tries: { type: Number, default: 0 }, at: Date }, { _id: false }),
+      default: undefined,
+    },
+    // Emails that go once per customer for the whole draw (services/luckyDraw/oncePerCustomer): the reminder
+    // (`key` is the draw day it was for, so a moved draw gets a new one) and "the winners have been announced".
+    drawReminder: { type: onceEmailSchema, default: undefined },
+    resultEmail: { type: onceEmailSchema, default: undefined },
     customerLatitude: { type: Number, default: null },
     customerLongitude: { type: Number, default: null },
   },
@@ -85,6 +99,8 @@ luckyDrawEntrySchema.index(
   { qrCodeId: 1 },
   { unique: true, name: 'one_entry_per_qr', partialFilterExpression: { qrCodeId: { $type: 'objectId' } } },
 );
+// The cron looks for ticket emails to try again; only entries with one are indexed.
+luckyDrawEntrySchema.index({ 'ticketEmail.status': 1 }, { sparse: true });
 luckyDrawEntrySchema.index({ entryCode: 1 }, { unique: true, partialFilterExpression: { entryCode: { $type: 'string' } } });
 
 export default mongoose.models.LuckyDrawEntry || mongoose.model('LuckyDrawEntry', luckyDrawEntrySchema);

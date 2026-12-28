@@ -158,8 +158,10 @@ function EntryPage() {
   const [entered, setEntered] = useState(null);
   const [already, setAlready] = useState(false);
 
-  const loadCampaign = () =>
-    api(`/api/customer/lucky-draw/campaigns/${campaignId}`).then((data) => {
+  const loadCampaign = () => {
+    // "View My Ticket" in the emails: the link names the ticket to show.
+    const ticket = new URLSearchParams(window.location.search).get("ticket");
+    return api(`/api/customer/lucky-draw/campaigns/${campaignId}${ticket ? `?ticket=${encodeURIComponent(ticket)}` : ""}`).then((data) => {
       setCampaign(data);
       // "Welcome back": skip the mobile + code steps for a customer this phone remembers.
       if (data.rememberedCustomer) {
@@ -168,6 +170,7 @@ function EntryPage() {
       }
       return data;
     });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -498,7 +501,12 @@ function EntryPage() {
       </section>
     );
   } else if (!campaign.takesQrEntries || phase === "closed" || !campaign.isOpen) {
-    main = <p className={s.notice}><AlertTriangle size={16} aria-hidden="true" /><span>{phaseMessage || closedMessage(campaign)}</span></p>;
+    main = (
+      <>
+        <p className={s.notice}><AlertTriangle size={16} aria-hidden="true" /><span>{phaseMessage || closedMessage(campaign)}</span></p>
+        {campaign.status === "ended" && <Link href={`/lucky-draw/${campaignId}/reveal`} className={`${s.cta} ${s.resultsLink}`}>View Draw Results</Link>}
+      </>
+    );
   } else if (campaign.myEntry && !perBill) {
     // One entry per customer and this customer is in: their ticket shows above; nothing to fill in.
     main = null;

@@ -79,16 +79,20 @@ function Terms() {
       title: "How winners are chosen",
       body: `After entries close, winners are picked at random from all eligible entries${live ? " and revealed live, one prize at a time" : ""}. Each person can win at most one prize. The planned draw date is shown on the draw page; the store may change it, and the latest date is always shown there.`,
     },
-    { title: "Registering is not winning", body: "Your entry ID confirms your entry only." },
+    { title: "Registering is not winning", body: "Your ticket number confirms your entry only." },
+    {
+      title: "Messages about your entry",
+      body: `${perBill ? "Each entry has its own ticket number. " : ""}If you gave an email, we send ${perBill ? "each ticket" : "your ticket"}, a reminder before the draw, any change of date and the result there. We may also message your verified mobile number on WhatsApp about your entry, the draw and any prize.`,
+    },
     { title: "Winners", body: "Winners are told on their mobile number or by email how to claim. Claim, and show your claim code at a participating store, before it expires to collect the prize. Prizes are provided by the store." },
     { title: "Fair play", body: "Entries with false details, someone else’s mobile number, or that try to get around these rules can be disqualified." },
   ];
 
   const privacy = [
     { icon: Database, title: "What we collect", body: `Your name, mobile number and, if you give it, your email${asksMore ? ", and any optional details the form asks for" : ""}; the store where you entered and the time.` },
-    { icon: Target, title: "Why", body: "To run this draw: confirm your entry, stop duplicate entries, pick winners, and contact you about your entry and any prize." },
+    { icon: Target, title: "Why", body: "To run this draw: confirm your entry, stop duplicate entries, pick winners, and contact you by WhatsApp, SMS or email about your entry and any prize." },
     { icon: Megaphone, title: "Offers", body: "The store sends you offers only if you agreed to receive them. You can enter the draw without it." },
-    { icon: Eye, title: "Who sees it", body: "The store running the draw, and ScratchX as the platform provider. Public results show only a winner’s first name, last initial and the last four digits of their number." },
+    { icon: Eye, title: "Who sees it", body: "The store running the draw, ScratchX as the platform provider, and the services that deliver our WhatsApp messages, SMS and emails. Public results show only a winner’s first name, last initial and the last four digits of their number." },
     { icon: HelpCircle, title: "Questions", body: "Ask the staff at a participating store." },
   ];
 

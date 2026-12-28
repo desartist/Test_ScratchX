@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarClock, Clock, Mail, MessageCircle, ReceiptText, Store, UserRound } from "lucide-react";
-import { CUSTOMER_WHATSAPP_UPDATES } from "@/lib/featureFlags";
 import { formatDateTime } from "@/lib/luckyDraw/clientApi";
 import { maskMobile } from "@/lib/luckyDraw/qrClient";
 import CustomerPageShell from "@/components/customer/CustomerPageShell";
@@ -307,6 +306,8 @@ export default function EntryReveal({ entered, socialLinks = [], startRevealed =
     );
   }
 
+  const sentTo = [entered.whatsappSent && "WhatsApp", entered.emailSent && "email"].filter(Boolean);
+
   return (
     <CustomerPageShell footer={<>Powered by <strong>ScratchX</strong></>} storeName={entered.storeName || "Store"} storeLocation={entered.storeCity} socialLinks={socialLinks}>
       {/* Entry ticket: the ticket number on top, the draw date and Copy on the tear-off stub. */}
@@ -358,11 +359,11 @@ export default function EntryReveal({ entered, socialLinks = [], startRevealed =
           </ol>
           <p className={styles.notWin}>Registering does not mean you have won a prize.</p>
         </section>
-        {/* Only promise a channel that really sends: WhatsApp once its messages are live, else the email that just went. */}
-        {(CUSTOMER_WHATSAPP_UPDATES || entered.emailSent) && (
-          <p className={styles.updates}>
-            {CUSTOMER_WHATSAPP_UPDATES ? <MessageCircle size={20} aria-hidden="true" /> : <Mail size={20} aria-hidden="true" />}
-            We&rsquo;ll share your ticket and draw updates {CUSTOMER_WHATSAPP_UPDATES ? "on WhatsApp" : "by email"}.
+        {/* Said only when it really went. `whatsappSent` comes with the WhatsApp ticket message. */}
+        {sentTo.length > 0 && (
+          <p className={styles.updates} role="status">
+            {entered.whatsappSent ? <MessageCircle size={20} aria-hidden="true" /> : <Mail size={20} aria-hidden="true" />}
+            <span>We&rsquo;ve sent this ticket to your {sentTo.join(" and ")}. Draw updates will come there too.</span>
           </p>
         )}
         {onViewDetails && (

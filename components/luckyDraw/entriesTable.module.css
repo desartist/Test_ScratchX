@@ -127,6 +127,11 @@
 .badge_disqualified { background: rgba(239, 68, 68, 0.1); color: #dc2626; }
 .badge_pending_verification { background: rgba(59, 130, 246, 0.1); color: #3b82f6; }
 
+/* Ticket email: went, on its way, or could not be sent. */
+.mail_sent { background: rgba(16, 185, 129, 0.1); color: #047857; }
+.mail_sending { background: rgba(59, 130, 246, 0.1); color: #1d4ed8; }
+.mail_failed { background: rgba(239, 68, 68, 0.1); color: #b91c1c; }
+
 .actionsCol {
   position: relative;
   width: 1%;
@@ -212,7 +217,7 @@
 }
 
 @media (max-width: 768px) {
-  .table { min-width: 760px; }
+  .table { min-width: 860px; }
 
   .table th,
   .table td { padding: 12px 14px; }

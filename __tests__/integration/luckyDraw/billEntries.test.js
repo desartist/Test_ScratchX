@@ -9,6 +9,7 @@ import LuckyDraw from '@/models/luckyDrawModel';
 import LuckyDrawEntry from '@/models/luckyDrawEntryModel';
 import LuckyDrawOtp from '@/models/luckyDrawOtpModel';
 import RateLimitBucket from '@/models/rateLimitBucketModel';
+import { sendEmail } from '@/lib/services/luckyDraw/notifier';
 import { POST as sendOtp } from '@/app/api/customer/lucky-draw/otp/route';
 import { POST as participate } from '@/app/api/customer/lucky-draw/participate/route';
 import { createCampaign } from '../../helpers/luckyDrawFixtures';
@@ -67,6 +68,35 @@ describe('one entry per bill (QR)', () => {
 
     const entries = await LuckyDrawEntry.find({ campaignId: campaign._id }).sort({ entryNumber: 1 }).lean();
     expect(entries.map((e) => e.billAmount)).toEqual([1500, 2200]);
+  });
+
+  it('emails every entry its own ticket, however soon after the last one, and keeps the outcome on the entry', async () => {
+    sendEmail.mockClear();
+    const campaign = await perBillCampaign();
+    const codes = [];
+    for (const billAmount of [1500, 2200, 900]) {
+      await LuckyDrawOtp.deleteMany({}); // past the code's resend wait
+      const { res } = await scanAndEnter(campaign, { billAmount });
+      expect(res).toMatchObject({ status: 201, data: { emailSent: true } });
+      codes.push(res.data.entryCode);
+    }
+    expect(sendEmail.mock.calls.map(([to, template, data]) => [to, template, data.entryCode, data.billAmount])).toEqual([
+      [customer.customerEmail, 'luckyDrawEntry', codes[0], 1500],
+      [customer.customerEmail, 'luckyDrawEntry', codes[1], 2200],
+      [customer.customerEmail, 'luckyDrawEntry', codes[2], 900],
+    ]);
+    expect(sendEmail.mock.calls[0][2].ticketCount).toBeUndefined();
+    expect(sendEmail.mock.calls[2][2]).toMatchObject({ ticketCount: 3, tickets: [...codes].reverse() });
+
+    // No email given: nothing sent. A failed email: the entry stands and says so.
+    await LuckyDrawOtp.deleteMany({});
+    expect((await scanAndEnter(campaign, { billAmount: 700, customerEmail: '' })).res).toMatchObject({ status: 201, data: { emailSent: false } });
+    expect(sendEmail).toHaveBeenCalledTimes(3);
+    await LuckyDrawOtp.deleteMany({});
+    sendEmail.mockResolvedValueOnce({ success: false, error: 'mailbox full' });
+    expect((await scanAndEnter(campaign, { billAmount: 800 })).res).toMatchObject({ status: 201, data: { emailSent: false } });
+    const entries = await LuckyDrawEntry.find({ campaignId: campaign._id }).sort({ entryNumber: 1 }).lean();
+    expect(entries.map((e) => e.ticketEmail?.status)).toEqual(['sent', 'sent', 'sent', undefined, 'failed']);
   });
 
   it('keeps one entry per customer, with no bill amount, for the other draws', async () => {

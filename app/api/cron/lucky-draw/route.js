@@ -3,8 +3,9 @@ import { luckyDrawDisabledResponse } from '@/lib/luckyDraw/guard';
 import { runLuckyDrawJob } from '@/lib/cron/luckyDrawJob';
 
 /**
- * Cron endpoint: runs due automatic Lucky Draws, retries winner SMS, expires
- * stale claim codes. Same convention as app/api/cron/expiry/route.js:
+ * Cron endpoint: sends waiting winner messages, expires stale claim codes,
+ * tries failed ticket emails again, emails the reminders the day before a draw and,
+ * after it, the customers who did not win. Same convention as app/api/cron/expiry/route.js:
  *   GET /api/cron/lucky-draw   Headers: { X-Cron-Secret: <CRON_SECRET> }
  * Point the external cron service at it every 5 minutes.
  */

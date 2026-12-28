@@ -6,7 +6,7 @@ import Sheet from "@/components/luckyDraw/Sheet";
 import SelectMenu from "@/components/luckyDraw/SelectMenu";
 import { api } from "@/lib/luckyDraw/clientApi";
 import { formatINR, formatNumber } from "@/lib/luckyDraw/calculator";
-import { ENTRY_STATUS_LABEL, VERIFICATION_LABEL } from "@/lib/luckyDraw/display";
+import { ENTRY_STATUS_LABEL, TICKET_EMAIL_LABEL, VERIFICATION_LABEL } from "@/lib/luckyDraw/display";
 import styles from "@/app/(dashboard)/lucky-draws/luckyDraws.module.css";
 import SkeletonTableRows from "@/components/ui/SkeletonTableRows";
 import p from "./panels.module.css";
@@ -78,6 +78,19 @@ function EntryStatusSheet({ campaignId, entry, onClose, onSaved }) {
   );
 }
 
+/** Did this entry's ticket email go? Failed ones are tried again by the server, 3 times in all. */
+function TicketEmail({ entry }) {
+  if (!entry.customerEmail) return <span className={t.muted}>No email</span>;
+  const { status, tries } = entry.ticketEmail || {};
+  if (!status) return <span className={t.muted}>—</span>;
+  return (
+    <>
+      <span className={`${t.badge} ${t[`mail_${status}`] || ""}`}>{TICKET_EMAIL_LABEL[status]}</span>
+      {status === "failed" && <span className={t.muted}>Tried {tries} time{tries === 1 ? "" : "s"}</span>}
+    </>
+  );
+}
+
 /**
  * The Entries tab: search (LD id, number, mobile ending, name, email), filter by store, status and
  * date, page through, export CSV, and disqualify or reinstate entries before the draw.
@@ -125,7 +138,7 @@ export default function EntriesTable({ campaignId, stores, refreshKey = 0, canCh
   const entries = data?.entries || [];
   // One-entry-per-bill draws (and counter entries) record a bill amount for each entry.
   const showBill = entries.some((e) => e.billAmount !== null && e.billAmount !== undefined);
-  const columns = 5 + (showBill ? 1 : 0) + (canChangeStatus ? 1 : 0);
+  const columns = 6 + (showBill ? 1 : 0) + (canChangeStatus ? 1 : 0);
   const exportHref = `/api/lucky-draws/campaigns/${campaignId}/entries/export${filterString ? `?${filterString}` : ""}`;
 
   return (
@@ -187,6 +200,7 @@ export default function EntriesTable({ campaignId, stores, refreshKey = 0, canCh
                   <th scope="col">Store</th>
                   {showBill && <th scope="col">Bill</th>}
                   <th scope="col">Status</th>
+                  <th scope="col">Ticket email</th>
                   <th scope="col">Registered</th>
                   {canChangeStatus && <th scope="col" className={t.actionsCol}><span className={t.srOnly}>Actions</span></th>}
                 </tr>
@@ -230,6 +244,7 @@ export default function EntriesTable({ campaignId, stores, refreshKey = 0, canCh
                         <span className={`${t.badge} ${t[`badge_${e.status}`] || ""}`}>{ENTRY_STATUS_LABEL[e.status] || e.status}</span>
                         {e.status === "disqualified" && e.statusReason && <span className={t.reason}>{e.statusReason}</span>}
                       </td>
+                      <td><TicketEmail entry={e} /></td>
                       <td>
                         <span className={t.nowrap}>{dateOf.format(new Date(e.createdAt))}</span>
                         <span className={t.muted}>{timeOf.format(new Date(e.createdAt))}</span>

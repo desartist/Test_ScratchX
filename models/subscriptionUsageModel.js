@@ -174,7 +174,6 @@ const subscriptionUsageSchema = new mongoose.Schema(
 // Index for efficient queries
 subscriptionUsageSchema.index({ subscriptionId: 1, billingPeriod: 1 });
 subscriptionUsageSchema.index({ merchantId: 1, isActive: 1 });
-subscriptionUsageSchema.index({ "billingPeriod.startDate": 1 });
 
 // Virtual for percentage used of common limits
 subscriptionUsageSchema.virtual("percentUsed").get(function () {

@@ -213,8 +213,8 @@ export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests
   }
 
   const imageByRank = new Map(prizes.map((p) => [p.rank, p.imageUrl]));
-  // Draws picked from slips get a "Claimed, to hand over" filter.
-  const filters = winners.some((w) => w.needsCustomerClaim) ? [FILTERS[0], ["claimed", "Claimed, to hand over"], ...FILTERS.slice(1)] : FILTERS;
+  // Winners who claim on their phone get a "Claimed, to hand over" filter.
+  const filters = winners.some((w) => w.needsCustomerClaim || w.linkSent) ? [FILTERS[0], ["claimed", "Claimed, to hand over"], ...FILTERS.slice(1)] : FILTERS;
   const counts = Object.fromEntries(filters.map(([key]) => [key, winners.filter((w) => matches(w, key)).length]));
   const filtered = winners.filter((w) => matches(w, filter));
   const shown = showAll ? filtered : filtered.slice(0, PREVIEW);
@@ -260,14 +260,15 @@ export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests
               request?.status === "declined" && !w.supersededAt && "Replacement declined",
             ].filter(Boolean);
             const hasHistory = (w.workflowHistory || []).length > 0;
-            // Prize link follow-up, for winners picked from slips.
+            // Prize link follow-up: winners picked from slips, and any winner who was emailed a link.
             // (Not called "open": that name is the expanded-history state above.)
             const active = !w.supersededAt && w.workflowStatus !== "rejected" && !["redeemed", "expired"].includes(w.status);
-            const link = w.needsCustomerClaim
+            const link = w.needsCustomerClaim || w.linkSent
               ? {
                   claim: claimState(w),
                   message: messageState(w, messagesPaused),
-                  canHandOver: active && w.status === "claimed",
+                  // Only winners picked from slips must claim on their phone first.
+                  canHandOver: active && (w.status === "claimed" || !w.needsCustomerClaim),
                   canResend: active && (!messagesPaused || !!w.customerEmail) && !(w.undoUntil && new Date(w.undoUntil) > new Date()),
                   canReset: active && w.phoneLocked,
                 }

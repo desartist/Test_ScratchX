@@ -132,6 +132,8 @@ export async function POST(request) {
     });
 
     const { smsSent: confirmationSent, emailSent } = await confirmEntry({
+      entryId: result.entry._id,
+      verified,
       drawId: result.drawId,
       customerPhone: result.entry.customerPhone,
       customerEmail: result.entry.customerEmail,
@@ -145,6 +147,7 @@ export async function POST(request) {
       storeCity: result.storeCity,
       registeredAt: result.registeredAt,
       billAmount: result.billAmount,
+      totalPrizes: result.totalPrizes,
     });
 
     const response = ok(
