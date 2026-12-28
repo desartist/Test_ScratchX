@@ -38,7 +38,7 @@ function assertBill(amount, campaign) {
  *
  * The store comes from the token the server signed, never from the body.
  *
- * Step 3 of the customer flow (mobile + email → code via …/otp/verify → NAME + CONSENT → ticket).
+ * Step 3 of the customer flow (mobile → code via …/otp/verify → NAME, EMAIL (optional), CONSENT → ticket).
  * The contact is proven one of three ways instead of step 4's code:
  *   verifiedToken   the step-2 proof that the code was right for this mobile;
  *   remembered:true this phone verified the customer in the last 30 days for this shop ("Welcome
@@ -62,7 +62,7 @@ export async function POST(request) {
     await enforce(`ld:participate:ip:${clientIp(request)}`, RATE_LIMITS.participatePerIp, now.getTime());
     const campaign = await loadOpenCampaign(access.campaignId, now, 'qr');
 
-    // Who is entering, and how we know the mobile + email are theirs (see the note above POST).
+    // Who is entering, and how we know the mobile is theirs (see the note above POST).
     let contact = { customerName: body.customerName, customerMobile: body.customerMobile, customerEmail: body.customerEmail };
     let verified = false;
     if (body.remembered === true) {
@@ -73,8 +73,7 @@ export async function POST(request) {
       verified = true;
     } else if (body.verifiedToken) {
       const proof = readVerifiedContactToken(body.verifiedToken, { campaignId: campaign._id, sessionId, now: now.getTime() });
-      const email = String(body.customerEmail || '').trim().toLowerCase();
-      if (!proof || proof.phone !== String(body.customerMobile) || (proof.email || '') !== email) {
+      if (!proof || proof.phone !== String(body.customerMobile)) {
         throw withCode(new UnauthorizedError('Your verification has expired. Please verify your number again.'), 'VERIFY_AGAIN');
       }
       verified = true;
@@ -94,7 +93,7 @@ export async function POST(request) {
 
     const otpRequired = LUCKY_DRAW_EMAIL_OTP_REQUIRED === true;
     if (otpRequired && !verified) {
-      await verifyEntryCode({ campaignId: campaign._id, phone: contact.customerMobile, email: contact.customerEmail, code: body.otp, now });
+      await verifyEntryCode({ campaignId: campaign._id, phone: contact.customerMobile, code: body.otp, now });
       verified = true;
     }
     await consumeEntryAccess(access, sessionId, now);

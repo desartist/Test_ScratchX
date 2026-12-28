@@ -8,10 +8,10 @@ import { sendEntryCode } from '@/lib/services/luckyDraw/emailOtpService';
 
 /**
  * Public. Step 2 of a QR entry: sends the 6-digit verification code to the customer on WhatsApp
- * (the email, if given, never gets a code). Needs the entry access token from /verify (same browser session). The code is never in the response.
+ * (never by email, which is asked in step 3). Needs the entry access token from /verify (same browser session). The code is never in the response.
  * Answers 409 ALREADY_REGISTERED, without sending anything, when the number is already entered.
  *
- * Body: { campaignId, accessToken, customerMobile, customerEmail }
+ * Body: { campaignId, accessToken, customerMobile }
  */
 export async function POST(request) {
   const disabled = luckyDrawDisabledResponse();
@@ -23,7 +23,6 @@ export async function POST(request) {
     const result = await sendEntryCode({
       campaignId: access.campaignId,
       phone: body.customerMobile,
-      email: body.customerEmail,
       qrCodeId: access.qrCodeId,
       ip: clientIp(request),
     });

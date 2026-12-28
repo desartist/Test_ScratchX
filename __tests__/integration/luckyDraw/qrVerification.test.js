@@ -301,9 +301,8 @@ describe('customer verification code (on WhatsApp)', () => {
   it('needs no email, but refuses a wrong one', async () => {
     const campaign = await createCampaign();
     const flow = await startEntry(campaign);
-    expect(await json(await flow.send({ customerEmail: 'asha@' }))).toMatchObject({ status: 400, error: expect.stringMatching(/email/) });
-    expect(codesSent()).toHaveLength(0);
     expect((await flow.send({ customerEmail: '' })).status).toBe(200);
+    expect(await json(await flow.submit({ otp: CODE, customerEmail: 'asha@' }))).toMatchObject({ status: 400, error: expect.stringMatching(/email/) });
     expect((await flow.submit({ otp: CODE, customerEmail: '' })).status).toBe(201);
     expect(sendEmail).not.toHaveBeenCalled();
   });

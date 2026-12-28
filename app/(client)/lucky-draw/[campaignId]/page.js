@@ -142,7 +142,7 @@ function EntryPage() {
   // Steps: contact (mobile, optional email) → otp (code on WhatsApp) → details (name + consent) → ticket.
   // A phone that verified this customer for this shop in the last 30 days starts at "welcome".
   const [step, setStep] = useState("contact");
-  const [verified, setVerified] = useState(null); // { verifiedToken, maskedMobile, maskedEmail } after the code
+  const [verified, setVerified] = useState(null); // { verifiedToken, maskedMobile } after the code
   const [viewTicket, setViewTicket] = useState(false);
   const [form, setForm] = useState(blankQrEntryForm);
   const [errors, setErrors] = useState({});
@@ -303,13 +303,13 @@ function EntryPage() {
     const all = qrEntryFormErrors(form, { customerFields, perBill, minBillAmount: minBill });
     return Object.fromEntries(Object.entries(all).filter(([key]) => keys.includes(key)));
   };
-  const CONTACT_KEYS = ["customerMobile", "customerEmail"];
-  const ENTRY_KEYS = ["customerName", "billAmount", "gender", "dateOfBirth", "consent"];
+  const CONTACT_KEYS = ["customerMobile"];
+  const ENTRY_KEYS = ["customerName", "customerEmail", "billAmount", "gender", "dateOfBirth", "consent"];
   const remembered = campaign?.rememberedCustomer || null;
   // The CTA stays grey until the step is filled in, as in the design.
-  const contactReady = /^\d{10}$/.test(form.customerMobile) && (!form.customerEmail.trim() || isEmail(form.customerEmail));
+  const contactReady = /^\d{10}$/.test(form.customerMobile);
   const entryReady =
-    (step === "welcome" || form.customerName.trim().length >= 2) &&
+    (step === "welcome" || (form.customerName.trim().length >= 2 && (!form.customerEmail.trim() || isEmail(form.customerEmail)))) &&
     form.consent &&
     (!perBill || !billAmountError(form.billAmount, minBill)) &&
     (customerFields.gender !== "required" || !!form.gender) &&
@@ -329,7 +329,7 @@ function EntryPage() {
   async function sendCode() {
     const sent = await api("/api/customer/lucky-draw/otp", {
       method: "POST",
-      body: { campaignId, accessToken: access.accessToken, customerMobile: form.customerMobile, customerEmail: form.customerEmail.trim() },
+      body: { campaignId, accessToken: access.accessToken, customerMobile: form.customerMobile },
     });
     // Their own number, just typed: enough shown to spot a mistake.
     setOtpSentTo(`${form.customerMobile.slice(0, 2)}•••••${form.customerMobile.slice(-3)}`);
@@ -337,7 +337,7 @@ function EntryPage() {
     setNow(Date.now());
   }
 
-  /** Step 1: mobile (and email, if given) → the code goes to WhatsApp. */
+  /** Step 1: mobile → the code goes to WhatsApp. */
   async function submitContact(event) {
     event.preventDefault();
     setError("");
@@ -366,7 +366,7 @@ function EntryPage() {
     }
   }
 
-  /** Step 2: the WhatsApp code → verified, then name + consent. */
+  /** Step 2: the WhatsApp code → verified, then name, email (optional) + consent. */
   async function submitOtp(event) {
     event.preventDefault();
     setError("");
@@ -379,7 +379,7 @@ function EntryPage() {
     try {
       const result = await api("/api/customer/lucky-draw/otp/verify", {
         method: "POST",
-        body: { campaignId, accessToken: access.accessToken, customerMobile: form.customerMobile, customerEmail: form.customerEmail.trim(), code: otp },
+        body: { campaignId, accessToken: access.accessToken, customerMobile: form.customerMobile, code: otp },
       });
       setVerified(result);
       setStep("details");
@@ -399,7 +399,7 @@ function EntryPage() {
     event.preventDefault();
     setError("");
     setLocationError(null);
-    const found = formErrors(step === "welcome" ? ENTRY_KEYS.filter((k) => k !== "customerName") : ENTRY_KEYS);
+    const found = formErrors(step === "welcome" ? ENTRY_KEYS.filter((k) => k !== "customerName" && k !== "customerEmail") : ENTRY_KEYS);
     setErrors(found);
     if (Object.keys(found).length) {
       window.requestAnimationFrame(() => focusFirstError(found, qrFieldId));
@@ -591,15 +591,6 @@ function EntryPage() {
           </div>
           {errors.customerMobile && <p className={s.error} role="alert">{errors.customerMobile}</p>}
         </div>
-        <div className={s.field}>
-          <label className={s.label} htmlFor={qrFieldId("customerEmail")}>Email<span className={s.optional}> (Optional)</span></label>
-          <input id={qrFieldId("customerEmail")} className={inputClass("customerEmail")} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} placeholder="Enter email address" value={form.customerEmail} onChange={(e) => set("customerEmail", e.target.value)} aria-invalid={!!errors.customerEmail} />
-          {errors.customerEmail ? (
-            <p className={s.error} role="alert">{errors.customerEmail}</p>
-          ) : (
-            <p className={s.hint}>Receive a copy of your ticket and draw updates by email.</p>
-          )}
-        </div>
         <button type="submit" className={s.cta} disabled={busy || !contactReady}>
           {busy ? "Sending Code…" : codeRequired ? "Get Verification Code" : "Continue"}
         </button>
@@ -630,22 +621,31 @@ function EntryPage() {
           </>
         ) : (
           <>
-            <div className={s.field}>
-              <label className={s.label} htmlFor={qrFieldId("customerName")}>Full Name</label>
-              <input id={qrFieldId("customerName")} className={inputClass("customerName")} value={form.customerName} onChange={(e) => set("customerName", e.target.value)} maxLength={80} autoComplete="name" placeholder="Your full name" aria-invalid={!!errors.customerName} />
-              {errors.customerName && <p className={s.error} role="alert">{errors.customerName}</p>}
-            </div>
-            <div className={s.meCard}>
+            <div className={`${s.meCard} ${s.meCardTop}`}>
               <span className={s.meText}>
                 <span className={s.meMobileLabel}>Verified mobile number</span>
                 <strong className={s.meName}>+91 {verified?.maskedMobile || form.customerMobile}</strong>
               </span>
               <CheckCircle2 className={s.meCheck} size={22} aria-label="Verified" />
             </div>
+            <div className={s.field}>
+              <label className={s.label} htmlFor={qrFieldId("customerName")}>Full Name</label>
+              <input id={qrFieldId("customerName")} className={inputClass("customerName")} value={form.customerName} onChange={(e) => set("customerName", e.target.value)} maxLength={80} autoComplete="name" placeholder="Your full name" aria-invalid={!!errors.customerName} />
+              {errors.customerName && <p className={s.error} role="alert">{errors.customerName}</p>}
+            </div>
+            <div className={s.field}>
+              <label className={s.label} htmlFor={qrFieldId("customerEmail")}>Email<span className={s.optional}> (Optional)</span></label>
+              <input id={qrFieldId("customerEmail")} className={inputClass("customerEmail")} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} placeholder="Enter email address" value={form.customerEmail} onChange={(e) => set("customerEmail", e.target.value)} onBlur={() => showFieldError("customerEmail", formErrors(["customerEmail"]).customerEmail)} aria-invalid={!!errors.customerEmail} />
+              {errors.customerEmail ? (
+                <p className={s.error} role="alert">{errors.customerEmail}</p>
+              ) : (
+                <p className={s.hint}>Receive a copy of your ticket and draw updates by email.</p>
+              )}
+            </div>
           </>
         )}
         {perBill && (
-          <div className={s.field} style={{ marginTop: 16 }}>
+          <div className={s.field}>
             <label className={s.label} htmlFor={qrFieldId("billAmount")}>Bill Amount</label>
             <div className={`${s.phone} ${errors.billAmount ? s.inputError : ""}`}>
               <span className={s.dial} aria-hidden="true">₹</span>
@@ -672,7 +672,7 @@ function EntryPage() {
           </div>
         )}
         {customerFields.gender && customerFields.gender !== "off" && (
-          <div className={s.field} style={{ marginTop: 16 }}>
+          <div className={s.field}>
             <label className={s.label} htmlFor={qrFieldId("gender")}>Gender{customerFields.gender === "required" ? "" : " (optional)"}</label>
             <select id={qrFieldId("gender")} className={inputClass("gender")} value={form.gender} onChange={(e) => set("gender", e.target.value)} aria-invalid={!!errors.gender}>
               <option value="">Choose</option>
@@ -682,7 +682,7 @@ function EntryPage() {
           </div>
         )}
         {customerFields.dateOfBirth && customerFields.dateOfBirth !== "off" && (
-          <div className={s.field} style={{ marginTop: 16 }}>
+          <div className={s.field}>
             <label className={s.label} htmlFor={qrFieldId("dateOfBirth")}>Date of Birth{customerFields.dateOfBirth === "required" ? "" : " (optional)"}</label>
             <input id={qrFieldId("dateOfBirth")} className={inputClass("dateOfBirth")} type="date" max={new Date().toISOString().slice(0, 10)} value={form.dateOfBirth} onChange={(e) => set("dateOfBirth", e.target.value)} autoComplete="bday" aria-invalid={!!errors.dateOfBirth} />
             {errors.dateOfBirth && <p className={s.error} role="alert">{errors.dateOfBirth}</p>}

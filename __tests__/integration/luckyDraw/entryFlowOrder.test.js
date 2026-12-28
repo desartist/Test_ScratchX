@@ -1,5 +1,5 @@
 /**
- * The Lucky Draw customer flow order: mobile + email → the WhatsApp code (…/otp/verify) → name +
+ * The Lucky Draw customer flow order: mobile → the WhatsApp code (…/otp/verify) → name, email +
  * consent → ticket, and "Welcome back" (a phone that verified the customer for this shop in the
  * last 30 days enters without a code). Through the real routes.
  */
@@ -40,16 +40,16 @@ const readCampaign = (campaign, cookie) =>
 const MOBILE = '9812345659';
 const EMAIL = 'rahul@example.com';
 
-/** Steps 1–2 for one QR scan: mobile + email → code → the verified proof. */
+/** Steps 1–2 for one QR scan: mobile → code → the verified proof. `base` then carries the email for step 3. */
 async function verifiedContact(campaign, { mobile = MOBILE, email = EMAIL } = {}) {
   const access = await verifiedAccess(campaign);
-  const base = { campaignId: String(campaign._id), accessToken: access.accessToken, customerMobile: mobile, customerEmail: email };
+  const base = { campaignId: String(campaign._id), accessToken: access.accessToken, customerMobile: mobile };
   expect((await sendOtp(postAs('/x', base, { cookie: access.cookie }))).status).toBe(200);
   const checked = await json(await verifyCode(postAs('/x', { ...base, code: CODE }, { cookie: access.cookie })));
-  return { access, base, checked };
+  return { access, base: { ...base, customerEmail: email }, checked };
 }
 
-it('mobile + email → code → name + consent: the entry needs no code once the number is verified', async () => {
+it('mobile → code → name, email + consent: the entry needs no code once the number is verified', async () => {
   const campaign = await createCampaign();
   await createOpenDraw(campaign);
   const { access, base, checked } = await verifiedContact(campaign);
@@ -57,7 +57,7 @@ it('mobile + email → code → name + consent: the entry needs no code once the
   expect(checked.data).toMatchObject({ maskedMobile: '98••••••59' });
   expect(checked.data.verifiedToken).toBeTruthy();
 
-  // Step 3: name + consent with the proof — no code.
+  // Step 3: name, email + consent with the proof — no code.
   const res = await participate(postAs('/x', { ...base, customerName: 'Rahul Sharma', consent: true, verifiedToken: checked.data.verifiedToken }, { cookie: access.cookie }));
   const body = await json(res);
   expect(body.status).toBe(201);
@@ -72,7 +72,7 @@ it('a wrong code is refused, and the proof only works for its own number, draw a
   const campaign = await createCampaign();
   await createOpenDraw(campaign);
   const access = await verifiedAccess(campaign);
-  const base = { campaignId: String(campaign._id), accessToken: access.accessToken, customerMobile: MOBILE, customerEmail: EMAIL };
+  const base = { campaignId: String(campaign._id), accessToken: access.accessToken, customerMobile: MOBILE };
   await sendOtp(postAs('/x', base, { cookie: access.cookie }));
   const wrong = '654321';
   expect(await json(await verifyCode(postAs('/x', { ...base, code: wrong }, { cookie: access.cookie })))).toMatchObject({ status: 400, code: 'OTP_INVALID' });
@@ -82,12 +82,22 @@ it('a wrong code is refused, and the proof only works for its own number, draw a
   const enter = (extra, cookie = access.cookie) =>
     participate(postAs('/x', { ...base, customerName: 'Rahul Sharma', consent: true, verifiedToken: proof, ...extra }, { cookie })).then(json);
   expect(await enter({ customerMobile: '9800000001' })).toMatchObject({ status: 401, code: 'VERIFY_AGAIN' }); // another number
-  expect(await enter({ customerEmail: 'other@example.com' })).toMatchObject({ status: 401, code: 'VERIFY_AGAIN' });
-  expect(await enter({ verifiedToken: encodeToken({ k: 'v', c: String(campaign._id), p: MOBILE, e: EMAIL, h: 'x', exp: Date.now() + 60000 }).replace(/.$/, 'A') })).toMatchObject({ status: 401, code: 'VERIFY_AGAIN' });
+  expect(await enter({ verifiedToken: encodeToken({ k: 'v', c: String(campaign._id), p: MOBILE, h: 'x', exp: Date.now() + 60000 }).replace(/.$/, 'A') })).toMatchObject({ status: 401, code: 'VERIFY_AGAIN' });
   // Another phone's session (its own QR scan) can't use this phone's proof.
   const other = await verifiedAccess(campaign);
   expect(await enter({ accessToken: other.accessToken }, other.cookie)).toMatchObject({ status: 401, code: 'VERIFY_AGAIN' });
   expect(await LuckyDrawEntry.countDocuments({ campaignId: campaign._id })).toBe(0);
+});
+
+it('the email in step 3 is optional; a wrong one is refused without losing the code or the scan', async () => {
+  const campaign = await createCampaign();
+  await createOpenDraw(campaign);
+  const { access, base, checked } = await verifiedContact(campaign);
+  const enter = (customerEmail) =>
+    participate(postAs('/x', { ...base, customerName: 'Rahul Sharma', consent: true, verifiedToken: checked.data.verifiedToken, customerEmail }, { cookie: access.cookie })).then(json);
+  expect(await enter('rahul@')).toMatchObject({ status: 400, error: expect.stringMatching(/email/) });
+  expect((await enter('')).status).toBe(201);
+  expect((await LuckyDrawEntry.findOne({ campaignId: campaign._id }).lean()).customerEmail).toBeNull();
 });
 
 it('"Welcome back": the remembered customer and their ticket show for this shop only, and enter without a code', async () => {

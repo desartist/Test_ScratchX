@@ -103,7 +103,6 @@ describe('Lucky Draw entry code on WhatsApp', () => {
 
     const ok = await json(await verifyCode(postAs('/x', { ...base, code: '123456' }, { cookie: access.cookie })));
     expect(ok.status).toBe(200);
-    expect(ok.data.maskedEmail).toBeNull();
 
     const entered = await json(
       await participate(postAs('/x', { ...base, customerName: 'Ravi Kumar', consent: true, verifiedToken: ok.data.verifiedToken }, { cookie: access.cookie })),
