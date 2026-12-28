@@ -132,7 +132,7 @@ function LiveReveal() {
         {!isLive && !started && <p className={styles.notice}><AlertTriangle size={16} aria-hidden="true" /><span>This draw isn&rsquo;t revealed live. See winners on the draw page.</span></p>}
         {isLive && !started && entriesOpen && <p className={styles.notice}><AlertTriangle size={16} aria-hidden="true" /><span>Start after entries close, {formatDayTime(campaign.endDate)}.</span></p>}
         {isLive && !started && !entriesOpen && entryCount === 0 && <p className={styles.notice}><AlertTriangle size={16} aria-hidden="true" /><span>Nobody entered, so there are no winners to reveal.</span></p>}
-        {done && <p className={styles.okBox}><Check size={16} aria-hidden="true" />All prizes revealed. Winners get their claim codes by SMS and email.</p>}
+        {done && <p className={styles.okBox}><Check size={16} aria-hidden="true" />All prizes revealed. Winners are now told how to claim.</p>}
 
         <section aria-labelledby="ld-live-prizes">
           <div className={styles.listHead}>

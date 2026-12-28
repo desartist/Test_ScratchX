@@ -4,19 +4,18 @@ import mongoose from 'mongoose';
  * One-time codes for Lucky Draw entries. Only a keyed hash of the code is stored
  * (lib/luckyDraw/tokens.js hashSecret), never the code itself.
  *
- *   kind 'email'   sent to the customer's email to verify the entry:
- *                  6 digits, 5 minutes, limited attempts. Bound to campaignId + phone + email.
+ *   kind 'local'    nothing sent: Demo Mode, and development without WhatsApp. Bound to campaignId + phone.
  *   kind 'whatsapp' sent to the customer's WhatsApp by Voixt (lib/whatsapp/voixt.js), which makes
  *                  and checks the code; we keep only its otp_id (providerRef). Bound to campaignId + phone.
  */
 const luckyDrawOtpSchema = new mongoose.Schema(
   {
-    // 'store' (staff codes for the old printed QR) and 'mobile' are kept only so older documents still validate.
-    kind: { type: String, enum: ['store', 'email', 'mobile', 'whatsapp'], required: true },
+    // 'store', 'email' and 'mobile' are no longer made; kept only so older documents still validate.
+    kind: { type: String, enum: ['store', 'email', 'mobile', 'local', 'whatsapp'], required: true },
     campaignId: { type: mongoose.Schema.Types.ObjectId, ref: 'LuckyDrawCampaign', required: true },
     storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', default: null },
     phone: { type: String, default: null },
-    // The address an 'email' code was sent to; the code only works with this address.
+    // The email the customer typed, if any (codes are never sent there).
     email: { type: String, default: null },
     codeHash: {
       type: String,

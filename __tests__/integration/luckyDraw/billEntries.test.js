@@ -9,27 +9,26 @@ import LuckyDraw from '@/models/luckyDrawModel';
 import LuckyDrawEntry from '@/models/luckyDrawEntryModel';
 import LuckyDrawOtp from '@/models/luckyDrawOtpModel';
 import RateLimitBucket from '@/models/rateLimitBucketModel';
-import { sendEmail } from '@/lib/services/luckyDraw/notifier';
 import { POST as sendOtp } from '@/app/api/customer/lucky-draw/otp/route';
 import { POST as participate } from '@/app/api/customer/lucky-draw/participate/route';
 import { createCampaign } from '../../helpers/luckyDrawFixtures';
 import { postAs, verifiedAccess } from '../../helpers/luckyDrawQr';
+import { useFakeVoixt, CODE } from '../../helpers/fakeVoixt';
 
 beforeAll(async () => {
   await Promise.all([LuckyDraw.init(), LuckyDrawEntry.init(), RateLimitBucket.init()]);
 });
-beforeEach(() => sendEmail.mockClear());
+useFakeVoixt();
 
 const json = async (res) => ({ status: res.status, ...(await res.json()) });
-const lastEmailCode = () => sendEmail.mock.calls.filter((c) => c[1] === 'luckyDrawOtp').at(-1)[2].code;
 const perBillCampaign = (overrides = {}) => createCampaign({ entryRule: 'one_per_bill', minBillAmount: 500, ...overrides });
 const customer = { customerName: 'Asha Verma', customerMobile: '9876543210', customerEmail: 'asha@example.com' };
 
-/** A full QR entry: scan (QR check), emailed code, then the form. */
+/** A full QR entry: scan (QR check), code, then the form. */
 async function scanAndEnter(campaign, extra = {}) {
   const access = await verifiedAccess(campaign);
   await sendOtp(postAs('/x', { campaignId: String(campaign._id), accessToken: access.accessToken, customerMobile: customer.customerMobile, customerEmail: customer.customerEmail }, { cookie: access.cookie }));
-  const body = { campaignId: String(campaign._id), accessToken: access.accessToken, ...customer, consent: true, otp: lastEmailCode(), ...extra };
+  const body = { campaignId: String(campaign._id), accessToken: access.accessToken, ...customer, consent: true, otp: CODE, ...extra };
   return { access, body, res: await json(await participate(postAs('/x', body, { cookie: access.cookie }))) };
 }
 
@@ -47,10 +46,10 @@ describe('one entry per bill (QR)', () => {
     expect(ok.status).toBe(201);
     expect(ok.data).toMatchObject({ billAmount: 1500, totalEntries: 1 });
     expect(ok.data).not.toHaveProperty('continueToken');
-    expect(await LuckyDrawEntry.findOne({ campaignId: campaign._id }).lean()).toMatchObject({ billAmount: 1500, emailVerified: true });
+    expect(await LuckyDrawEntry.findOne({ campaignId: campaign._id }).lean()).toMatchObject({ billAmount: 1500, mobileVerified: true, emailVerified: false });
   });
 
-  it('adds the next bill only through a new scan and a new emailed code', async () => {
+  it('adds the next bill only through a new scan and a new code', async () => {
     const campaign = await perBillCampaign();
     const first = await scanAndEnter(campaign, { billAmount: 1500 });
     expect(first.res.status).toBe(201);

@@ -100,4 +100,16 @@ describe('Lucky Draw winner email', () => {
     expect(html).not.toContain('<b>B</b>');
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
   });
+
+  it('with a prize link: a button to the prize page, and no claim code before they claim', () => {
+    const claimLink = 'https://app.example.com/lucky-draw/win/abc';
+    const { html, text } = renderEmail('luckyDrawWinner', { ...winner, claimLink });
+    expect(html).toContain(`href="${claimLink}"`);
+    expect(html).toContain('Open my prize');
+    expect(text).toContain(claimLink);
+    for (const part of [html, text]) {
+      expect(part).not.toContain(winner.claimCode);
+      expect(part).not.toContain('SMS');
+    }
+  });
 });

@@ -1,8 +1,8 @@
 /**
  * One-time codes on WhatsApp through Voixt (lib/whatsapp/voixt.js): the Lucky Draw entry code, the
  * winner's prize link and phone login, with a fake Voixt behind global fetch. Also the fallbacks
- * when WhatsApp can't send: email for Lucky Draw, the last 4 digits for the prize link, the console
- * for login in development.
+ * when WhatsApp can't send: the last 4 digits for the prize link, the console for login in
+ * development. A Lucky Draw entry code never goes anywhere else, least of all by email.
  */
 jest.mock('@/lib/featureFlags', () => ({ ...jest.requireActual('@/lib/featureFlags'), LUCKY_DRAW_ENABLED: true, LUCKY_DRAW_EMAIL_OTP_REQUIRED: true }));
 jest.mock('@/lib/connectDB', () => ({ connectDB: jest.fn().mockResolvedValue(undefined) }));
@@ -26,59 +26,20 @@ import { POST as verifyCode } from '@/app/api/customer/lucky-draw/otp/verify/rou
 import { POST as participate } from '@/app/api/customer/lucky-draw/participate/route';
 import { GET as getCampaign } from '@/app/api/customer/lucky-draw/campaigns/[id]/route';
 import otpService from '@/lib/otpService';
+import { sendEntryCode } from '@/lib/services/luckyDraw/emailOtpService';
 import { pickWinner, sendPickNow } from '@/lib/services/luckyDraw/pickService';
 import { openWinnerLink, sendWinnerCode, verifyWinnerLink } from '@/lib/services/luckyDraw/winnerClaimService';
 import { createCampaign, createOpenDraw, createEntry, nextPhone, DAY } from '../helpers/luckyDrawFixtures';
 import { postAs, verifiedAccess } from '../helpers/luckyDrawQr';
-
-/** A tiny Voixt: every code is 123456; `failSend` makes the next sends fail. */
-const voixt = { codes: new Map(), sent: [], failSend: 0, seq: 0 };
-const realFetch = global.fetch;
-function fakeVoixt(url, init) {
-  const body = JSON.parse(init.body);
-  const reply = (status, json) => Promise.resolve({ ok: status < 400, status, json: async () => json });
-  if (init.headers.Authorization !== 'Bearer test-voixt-key') return reply(401, { status: false, message: 'Unauthorized' });
-  if (url.endsWith('/whatsapp/otp/send')) {
-    voixt.sent.push(body);
-    if (voixt.failSend > 0) {
-      voixt.failSend -= 1;
-      return reply(404, { status: false, status_code: 404, message: "Template 'login_code' was not found on this WhatsApp account, or it was deleted from WhatsApp.", error_code: 'TEMPLATE_NOT_FOUND' });
-    }
-    voixt.seq += 1;
-    const otpId = `otp-${voixt.seq}`;
-    voixt.codes.set(otpId, { code: '123456', left: body.generate?.max_attempts || 5, used: false });
-    return reply(200, { status: true, status_code: 200, message: 'Code sent', data: { otp_id: otpId, to: body.to, expires_at: new Date(Date.now() + 600000).toISOString(), status: 'sent' } });
-  }
-  if (url.endsWith('/whatsapp/otp/verify')) {
-    const otp = voixt.codes.get(body.otp_id);
-    if (!otp) return reply(200, { status: true, data: { valid: false, reason: 'NOT_FOUND', otp_id: body.otp_id } });
-    if (otp.used) return reply(200, { status: true, data: { valid: false, reason: 'ALREADY_USED', otp_id: body.otp_id } });
-    if (otp.left <= 0) return reply(200, { status: true, data: { valid: false, reason: 'TOO_MANY_ATTEMPTS', otp_id: body.otp_id } });
-    if (body.code !== otp.code) {
-      otp.left -= 1;
-      return reply(200, { status: true, message: 'Code did not match', data: { valid: false, reason: 'MISMATCH', otp_id: body.otp_id, attempts_remaining: otp.left } });
-    }
-    otp.used = true;
-    return reply(200, { status: true, message: 'Verified', data: { valid: true, otp_id: body.otp_id, verified_at: new Date().toISOString() } });
-  }
-  return reply(404, { status: false, message: 'Not found' });
-}
+import { voixt, useFakeVoixt } from '../helpers/fakeVoixt';
 
 beforeAll(async () => {
   await Promise.all([LuckyDraw.init(), LuckyDrawEntry.init(), LuckyDrawWinner.init(), RateLimitBucket.init()]);
 });
+useFakeVoixt();
 beforeEach(() => {
-  process.env.WHATSAPP_API_KEY = 'test-voixt-key';
-  process.env.VOIXT_CONNECTION_ID = '3f2b9c1e-7a4d-4e1b-9c2f-111111111111';
-  global.fetch = jest.fn(fakeVoixt);
-  Object.assign(voixt, { sent: [], failSend: 0 });
   sendEmail.mockClear();
   sendSms.mockClear();
-});
-afterEach(() => {
-  delete process.env.WHATSAPP_API_KEY;
-  delete process.env.VOIXT_CONNECTION_ID;
-  global.fetch = realFetch;
 });
 
 const json = async (res) => ({ status: res.status, ...(await res.json()) });
@@ -119,7 +80,7 @@ describe('Lucky Draw entry code on WhatsApp', () => {
     const campaign = await createCampaign();
     await createOpenDraw(campaign);
     const res = await getCampaign(new Request(`http://localhost/x`), { params: Promise.resolve({ id: String(campaign._id) }) });
-    expect((await res.json()).data).toMatchObject({ codeRequired: true, codeChannel: 'whatsapp', emailOtpRequired: false });
+    expect((await res.json()).data).toMatchObject({ codeRequired: true, codeChannel: 'whatsapp' });
   });
 
   it('mobile only → WhatsApp code → name + consent → entry, with no email anywhere', async () => {
@@ -151,32 +112,45 @@ describe('Lucky Draw entry code on WhatsApp', () => {
     expect(entered.data.entryCode).toMatch(/^SX-2K\d{2}-\d{6}$/);
   });
 
-  it('falls back to email when WhatsApp fails and an email was given', async () => {
+  it('never emails the code: WhatsApp fails, an email was given, and the customer is told', async () => {
     const campaign = await createCampaign();
     await createOpenDraw(campaign);
     const { access, base } = await start(campaign, { customerEmail: 'ravi@example.com' });
     voixt.failSend = 1;
     const sent = await json(await sendOtp(postAs('/x', base, { cookie: access.cookie })));
-    expect(sent.data).toMatchObject({ channel: 'email', sentTo: 'ra***@example.com' });
-    const code = sendEmail.mock.calls.find((c) => c[1] === 'luckyDrawOtp')[2].code;
-    expect((await verifyCode(postAs('/x', { ...base, code }, { cookie: access.cookie }))).status).toBe(200);
-  });
-
-  it('says so when WhatsApp fails and there is no email to fall back to', async () => {
-    const campaign = await createCampaign();
-    await createOpenDraw(campaign);
-    const { access, base } = await start(campaign);
-    voixt.failSend = 1;
-    const sent = await json(await sendOtp(postAs('/x', base, { cookie: access.cookie })));
     expect(sent).toMatchObject({ status: 409, code: 'WHATSAPP_FAILED' });
+    expect(sent.error).not.toMatch(/email/i);
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(await LuckyDrawOtp.countDocuments({ phone: MOBILE, campaignId: campaign._id })).toBe(0);
+    // Nothing went out, so they can try again straight away.
+    expect((await sendOtp(postAs('/x', base, { cookie: access.cookie }))).status).toBe(200);
   });
 
-  it('without Voixt set up, the code still goes by email and the email is required', async () => {
+  it('without Voixt: a console code in development, and a clear refusal in production', async () => {
     delete process.env.VOIXT_CONNECTION_ID;
     const campaign = await createCampaign();
     await createOpenDraw(campaign);
-    const { access, base } = await start(campaign);
-    expect((await json(await sendOtp(postAs('/x', base, { cookie: access.cookie })))).error).toContain('Enter your email address');
+    const { access, base } = await start(campaign, { customerEmail: 'ravi@example.com' });
+    const errors = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    const env = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = 'production';
+      await expect(sendEntryCode({ campaignId: campaign._id, phone: MOBILE, email: 'ravi@example.com' })).rejects.toMatchObject({ statusCode: 409, code: 'WHATSAPP_FAILED' });
+      expect(log).not.toHaveBeenCalled();
+      process.env.NODE_ENV = env;
+
+      const sent = await json(await sendOtp(postAs('/x', base, { cookie: access.cookie })));
+      expect(sent.status).toBe(200);
+      const code = log.mock.calls.map(([line]) => String(line).match(/entry code for XXXXXX5601: (\d{6})/)?.[1]).find(Boolean);
+      expect(JSON.stringify(sent)).not.toContain(code);
+      expect((await verifyCode(postAs('/x', { ...base, code }, { cookie: access.cookie }))).status).toBe(200);
+    } finally {
+      process.env.NODE_ENV = env;
+      errors.mockRestore();
+      log.mockRestore();
+    }
+    expect(sendEmail).not.toHaveBeenCalled();
     expect(global.fetch).not.toHaveBeenCalled();
   });
 });

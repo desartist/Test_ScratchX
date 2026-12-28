@@ -29,18 +29,18 @@ function assertBill(amount, campaign) {
  *   1. the entry access token from /verify (same browser session, same campaign);
  *   2. form checks (name, mobile, email, bill amount, consent) and the per-IP limit;
  *   3. already registered? (one-per-customer draws; no code is used up);
- *   4. the code emailed to the customer (LUCKY_DRAW_EMAIL_OTP_REQUIRED);
+ *   4. the code sent to the customer on WhatsApp (LUCKY_DRAW_EMAIL_OTP_REQUIRED);
  *   5. the QR check is used up (one live QR, one entry), and given back if the entry can't be saved;
  *   6. createEntry re-checks the campaign, the store and the entry rule.
  *
  * One-entry-per-bill draws also ask for the bill amount. Every entry needs its own QR scan and
- * emailed code: a customer who shops again scans the store QR again for the new bill.
+ * code: a customer who shops again scans the store QR again for the new bill.
  *
  * The store comes from the token the server signed, never from the body.
  *
  * Step 3 of the customer flow (mobile + email → code via …/otp/verify → NAME + CONSENT → ticket).
  * The contact is proven one of three ways instead of step 4's code:
- *   verifiedToken   the step-2 proof that the emailed code was right for this mobile + email;
+ *   verifiedToken   the step-2 proof that the code was right for this mobile;
  *   remembered:true this phone verified the customer in the last 30 days for this shop ("Welcome
  *                   back"): mobile and email come from that cookie, no code needed;
  *   otp             the code itself (the earlier one-step form; still accepted).
@@ -105,7 +105,8 @@ export async function POST(request) {
         storeId: access.storeId,
         qrCodeId: access.qrCodeId,
         verificationMode: access.mode,
-        emailVerified: verified,
+        // The code goes to the mobile on WhatsApp, so that is what it proves.
+        mobileVerified: verified,
         customerName: contact.customerName,
         customerMobile: contact.customerMobile,
         customerEmail: contact.customerEmail,

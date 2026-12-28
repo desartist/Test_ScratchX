@@ -273,6 +273,7 @@ function RevealStage() {
 
   return (
     <CustomerPageShell
+      footer={<>Powered by <strong>ScratchX</strong></>}
       wide
       className={styles.page}
       storeName={storeCardName}

@@ -10,7 +10,7 @@ import { assertNotRegistered, maskEmailAddress, verifyEntryCode } from '@/lib/se
 
 /**
  * Public. Step 2 of a QR entry (mobile + email → CODE → name + consent → ticket): checks the
- * 6-digit code sent to this mobile on WhatsApp (or by email) and uses it up. Answers with a short-lived
+ * 6-digit code sent to this mobile on WhatsApp and uses it up. Answers with a short-lived
  * proof (verifiedToken) that step 3 sends with the name instead of the code. Needs the entry
  * access token from /verify (same browser session).
  *

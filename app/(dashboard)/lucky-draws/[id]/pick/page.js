@@ -49,12 +49,12 @@ function SlipsButton({ campaignId, compact = false }) {
 
 function sendStatus(w, now, paused) {
   const left = secondsLeft(w.undoUntil, now);
-  if (left > 0) return { cls: p.chipWait, text: paused ? `Undo for ${left}s` : `Message in ${left}s` };
-  if (w.status === "notified") return { cls: p.chipSent, text: "Messaged" };
+  if (left > 0) return { cls: p.chipWait, text: !paused ? `Message in ${left}s` : w.hasEmail ? `Email in ${left}s` : `Undo for ${left}s` };
+  if (w.status === "notified") return { cls: p.chipSent, text: paused ? "Emailed" : "Messaged" };
   if (w.status === "claimed") return { cls: p.chipSent, text: "Claimed" };
   if (w.status === "redeemed") return { cls: p.chipSent, text: "Prize collected" };
   if (w.status === "expired") return { cls: p.chipOff, text: "Expired" };
-  if (paused) return { cls: p.chipOff, text: "Message paused" };
+  if (paused && !w.hasEmail) return { cls: p.chipOff, text: "No email given" };
   return { cls: p.chipWait, text: "Sending…" };
 }
 
@@ -259,7 +259,7 @@ function PickWinners() {
       {state.messagesPaused && (
         <p className={p.warn}>
           <AlertTriangle size={16} aria-hidden="true" />
-          <span>Customer messages are paused until WhatsApp messages are set up. Winners are saved, but they won&rsquo;t get their prize link until then, so they can&rsquo;t claim yet.</span>
+          <span>SMS is paused, so winners get their prize link by email. A winner who gave no email can&rsquo;t get the link, or claim, until WhatsApp messages are set up.</span>
         </p>
       )}
 

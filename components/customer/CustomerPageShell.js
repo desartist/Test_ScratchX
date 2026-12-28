@@ -9,9 +9,10 @@ import styles from "./CustomerPageShell.module.css";
  * Lucky Draw ticket and draw pages.
  *
  * `wide`: no 480px phone cap (the Lucky Draw draw page also runs on store TVs).
+ * `footer`: replaces the footer line (the Lucky Draw pages say "Powered by ScratchX").
  * The --cr-* colours set here are available to everything inside.
  */
-export default function CustomerPageShell({ storeName, storeLocation, socialLinks, wide = false, className = "", children }) {
+export default function CustomerPageShell({ storeName, storeLocation, socialLinks, wide = false, footer = null, className = "", children }) {
   return (
     <div className={`${styles.page} ${wide ? styles.wide : ""} ${className}`}>
       <div className={styles.banner} aria-hidden="true" />
@@ -29,7 +30,7 @@ export default function CustomerPageShell({ storeName, storeLocation, socialLink
       <FollowUs links={socialLinks} className={styles.social} />
 
       <footer className={styles.footer}>
-        © {new Date().getFullYear()} <strong>ScratchX</strong> - Powered by Desartist
+        {footer || <>© {new Date().getFullYear()} <strong>ScratchX</strong> - Powered by Desartist</>}
       </footer>
     </div>
   );

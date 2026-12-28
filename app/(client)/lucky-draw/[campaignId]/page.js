@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { AlertCircle, AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, Megaphone, ScanLine, Store, Users } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronDown, ChevronRight, Megaphone, ScanLine, Store, Users } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
 import EntryReveal from "@/components/luckyDraw/EntryReveal";
 import FollowUs from "@/components/customer/FollowUs";
@@ -59,8 +59,8 @@ function getPosition() {
 const DEFAULT_HERO = "/lucky-draw/hero.webp";
 const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 const year = new Intl.DateTimeFormat("en-GB", { year: "numeric", timeZone: "Asia/Kolkata" });
-/** "24 Dec. 2026", as in the design. */
-const drawDay = (value) => (value ? `${dayMonth.format(new Date(value))}. ${year.format(new Date(value))}` : "—");
+/** "31 Dec 2026" */
+const drawDay = (value) => (value ? `${dayMonth.format(new Date(value))} ${year.format(new Date(value))}` : "—");
 
 function Banner({ message, location }) {
   if (location) {
@@ -86,34 +86,41 @@ function closedMessage(campaign) {
   return "Entries aren’t open right now.";
 }
 
-/** "Lucky Draw Starts In": days / hrs / min / sec to the draw, then the date. Hidden once it has passed. */
-function DrawCountdown({ date }) {
+/** "Time Until the Draw" (gone once the date has passed), over the draw date and the number of prizes. */
+function DrawCountdown({ date, totalPrizes }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
   const at = new Date(date).getTime();
-  if (!date || Number.isNaN(at) || at <= now) return null;
-  const left = Math.floor((at - now) / 1000);
+  const running = !!date && at > now;
+  const left = running ? Math.floor((at - now) / 1000) : 0;
   const cells = [
     [Math.floor(left / 86400), "Days"],
-    [Math.floor((left % 86400) / 3600), "Hrs"],
+    [Math.floor((left % 86400) / 3600), "Hours"],
     [Math.floor((left % 3600) / 60), "Min"],
     [left % 60, "Sec"],
   ];
   return (
-    <section className={s.countdown} aria-label="Time until the draw">
-      <h2 className={s.countdownTitle}>Lucky Draw Starts In</h2>
-      <div className={s.countdownCells}>
-        {cells.map(([value, unit]) => (
-          <span key={unit} className={s.countdownCell}>
-            <strong className={s.countdownNum}>{String(value).padStart(2, "0")}</strong>
-            <span className={s.countdownUnit}>{unit}</span>
-          </span>
-        ))}
-      </div>
-      <p className={s.countdownDate}>{drawDay(date)}</p>
+    <section className={s.countdown} aria-label="The draw">
+      {running && (
+        <>
+          <h2 className={s.countdownTitle}>Time Until the Draw</h2>
+          <div className={s.countdownCells}>
+            {cells.map(([value, unit]) => (
+              <span key={unit} className={s.countdownCell}>
+                <strong className={s.countdownNum}>{String(value).padStart(2, "0")}</strong>
+                <span className={s.countdownUnit}>{unit}</span>
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+      <dl className={s.drawFacts}>
+        <div><dt>Draw Date</dt><dd>{drawDay(date)}</dd></div>
+        <div><dt>Total Prizes</dt><dd>{formatNumber(totalPrizes)}</dd></div>
+      </dl>
     </section>
   );
 }
@@ -132,7 +139,7 @@ function EntryPage() {
   // A live QR lets one customer in, so it is checked once per page load (effects can run twice).
   const checkedToken = useRef(null);
 
-  // Steps: contact (mobile + email) → otp (emailed code) → details (name + consent) → ticket.
+  // Steps: contact (mobile, optional email) → otp (code on WhatsApp) → details (name + consent) → ticket.
   // A phone that verified this customer for this shop in the last 30 days starts at "welcome".
   const [step, setStep] = useState("contact");
   const [verified, setVerified] = useState(null); // { verifiedToken, maskedMobile, maskedEmail } after the code
@@ -142,8 +149,6 @@ function EntryPage() {
   const [otp, setOtp] = useState("");
   const [otpError, setOtpError] = useState("");
   const [otpSentTo, setOtpSentTo] = useState("");
-  // Where the last code went: "whatsapp" (to the mobile) or "email" (the old way, and the fallback).
-  const [otpChannel, setOtpChannel] = useState("whatsapp");
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 
@@ -287,24 +292,22 @@ function EntryPage() {
   // The CTA stays grey until the form is right, so a filled-in field that is wrong says why on leaving it.
   const showFieldError = (key, message) => message && setErrors((e) => ({ ...e, [key]: message }));
   const customerFields = campaign?.customerFields || {};
-  const emailRequired = campaign?.emailOtpRequired === true;
-  // A code is needed to enter; it goes to WhatsApp when that is set up (the email is then optional).
-  const codeRequired = campaign?.codeRequired ?? emailRequired;
-  const whatsappCode = codeRequired && campaign?.codeChannel === "whatsapp";
+  // A code is needed to enter. It goes to the mobile on WhatsApp, never to the email.
+  const codeRequired = campaign?.codeRequired === true;
   // One entry per bill: the form asks for the bill amount; another bill means scanning the QR again.
   const perBill = campaign?.entryRule === "one_per_bill";
   const minBill = Number(campaign?.minBillAmount) || 0;
   const inputClass = (key) => `${s.input} ${errors[key] ? s.inputError : ""}`;
   // Each step checks only its own fields (the same rules as the full form).
   const formErrors = (keys) => {
-    const all = qrEntryFormErrors(form, { customerFields, emailRequired, perBill, minBillAmount: minBill });
+    const all = qrEntryFormErrors(form, { customerFields, perBill, minBillAmount: minBill });
     return Object.fromEntries(Object.entries(all).filter(([key]) => keys.includes(key)));
   };
   const CONTACT_KEYS = ["customerMobile", "customerEmail"];
   const ENTRY_KEYS = ["customerName", "billAmount", "gender", "dateOfBirth", "consent"];
   const remembered = campaign?.rememberedCustomer || null;
   // The CTA stays grey until the step is filled in, as in the design.
-  const contactReady = /^\d{10}$/.test(form.customerMobile) && (emailRequired ? isEmail(form.customerEmail) : !form.customerEmail.trim() || isEmail(form.customerEmail));
+  const contactReady = /^\d{10}$/.test(form.customerMobile) && (!form.customerEmail.trim() || isEmail(form.customerEmail));
   const entryReady =
     (step === "welcome" || form.customerName.trim().length >= 2) &&
     form.consent &&
@@ -328,13 +331,13 @@ function EntryPage() {
       method: "POST",
       body: { campaignId, accessToken: access.accessToken, customerMobile: form.customerMobile, customerEmail: form.customerEmail.trim() },
     });
-    setOtpSentTo(sent.sentTo);
-    setOtpChannel(sent.channel === "email" ? "email" : "whatsapp");
+    // Their own number, just typed: enough shown to spot a mistake.
+    setOtpSentTo(`${form.customerMobile.slice(0, 2)}•••••${form.customerMobile.slice(-3)}`);
     setResendAt(Date.now() + sent.resendInSeconds * 1000);
     setNow(Date.now());
   }
 
-  /** Step 1: mobile + email → the code goes to the email. */
+  /** Step 1: mobile (and email, if given) → the code goes to WhatsApp. */
   async function submitContact(event) {
     event.preventDefault();
     setError("");
@@ -363,7 +366,7 @@ function EntryPage() {
     }
   }
 
-  /** Step 2: the emailed code → verified, then name + consent. */
+  /** Step 2: the WhatsApp code → verified, then name + consent. */
   async function submitOtp(event) {
     event.preventDefault();
     setError("");
@@ -480,7 +483,7 @@ function EntryPage() {
     );
   }
 
-  const totalWinners = campaign.prizes.reduce((sum, p) => sum + (p.quantity || 1), 0);
+  const totalPrizes = campaign.prizes.reduce((sum, p) => sum + (p.quantity || 1), 0);
   const termsHref = `/lucky-draw/${campaignId}/terms`;
   const resendIn = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const place = store ? [store.city, store.state].filter(Boolean).join(", ") : stores.map((x) => x.city).filter(Boolean).filter((c, i, a) => a.indexOf(c) === i).join(", ");
@@ -498,13 +501,7 @@ function EntryPage() {
     main = <p className={s.notice}><AlertTriangle size={16} aria-hidden="true" /><span>{phaseMessage || closedMessage(campaign)}</span></p>;
   } else if (campaign.myEntry && !perBill) {
     // One entry per customer and this customer is in: their ticket shows above; nothing to fill in.
-    main = (
-      <section className={s.success} role="status" aria-labelledby="ld-already">
-        <span className={s.successIcon}><CheckCircle2 size={28} aria-hidden="true" /></span>
-        <h2 className={s.successTitle} id="ld-already">You&rsquo;re already in this draw</h2>
-        <p className={s.successText}>Your ticket is confirmed. Good luck on the draw date!</p>
-      </section>
-    );
+    main = null;
   } else if (phase === "loading" || (phase === "verified" && !access)) {
     main = <p className={s.loading}>Checking the QR code…</p>;
   } else if (phase === "qr_used" || phase === "qr_printed") {
@@ -526,25 +523,23 @@ function EntryPage() {
   } else if (phase === "no_token" || phase === "scan_again") {
     main = (
       <>
-        <h2 className={s.sectionTitle}>Scan to Enter</h2>
+        <h2 className={s.sectionTitle}>{campaign.myEntry ? "Have Another Bill?" : "Scan to Enter"}</h2>
         {phase === "scan_again" && <Banner message={phaseMessage} />}
         <p className={s.lead} style={{ marginTop: 0 }}>
-          To register, scan the live Lucky Draw QR code on the store&rsquo;s screen.
+          {campaign.myEntry ? "To add an entry for it" : "To register"}, scan the live Lucky Draw QR code on the store&rsquo;s screen.
         </p>
       </>
     );
   } else if (step === "otp") {
     main = (
       <form className={s.form} onSubmit={submitOtp} noValidate aria-labelledby="ld-otp-title">
-        <h2 className={s.sectionTitle} id="ld-otp-title">{otpChannel === "whatsapp" ? "Verify Your Number" : "Verify Your Email"}</h2>
+        <h2 className={s.sectionTitle} id="ld-otp-title">Enter Verification Code</h2>
         {IS_DEMO ? (
           <p className={s.lead}>
             This is a demo, so no code is sent. Use the demo code <strong>{DEMO_OTP_CODE}</strong>.
           </p>
-        ) : otpChannel === "whatsapp" ? (
-          <p className={s.lead}>Enter the 6-digit code we sent on <strong>WhatsApp</strong> to <strong>{otpSentTo}</strong>.</p>
         ) : (
-          <p className={s.lead}>Enter the 6-digit code sent to <strong>{otpSentTo || form.customerEmail}</strong>. Check your inbox (and spam).</p>
+          <p className={s.lead}>Enter the 6-digit code sent on WhatsApp to <strong>+91 {otpSentTo}</strong>.</p>
         )}
         <Banner message={error} location={locationError} />
         <div className={s.field}>
@@ -565,22 +560,24 @@ function EntryPage() {
           />
           {otpError && <p className={s.error} role="alert">{otpError}</p>}
         </div>
-        <button type="submit" className={s.cta} disabled={busy || otp.length !== 6}>{busy ? "Checking…" : "Verify"}</button>
-        <div className={s.links}>
-          <button type="button" className={s.link} onClick={() => setStep("contact")} disabled={busy}>
-            <ArrowLeft size={14} aria-hidden="true" />Change details
-          </button>
+        <button type="submit" className={s.cta} disabled={busy || otp.length !== 6}>{busy ? "Checking…" : "Verify & Continue"}</button>
+        <p className={s.ctaNote}>
+          Didn&rsquo;t receive the code?{" "}
           <button type="button" className={s.link} onClick={resend} disabled={busy || resendIn > 0}>
-            {resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
+            {resendIn > 0 ? `Resend in 00:${String(Math.min(59, resendIn)).padStart(2, "0")}` : "Resend"}
           </button>
-        </div>
+        </p>
+        <button type="button" className={`${s.link} ${s.changeNumber}`} onClick={() => setStep("contact")} disabled={busy}>
+          <ArrowLeft size={14} aria-hidden="true" />Change Number
+        </button>
       </form>
     );
   } else if (step === "contact") {
     main = (
       <form id="enter" className={s.form} onSubmit={submitContact} noValidate aria-labelledby="ld-enter-title">
         <span className={s.chip}><CheckCircle2 size={16} aria-hidden="true" />{perBill ? "1 entry per bill" : "Eligible for 1 entry"}</span>
-        <h2 className={s.sectionTitle} id="ld-enter-title">Enter the Lucky Draw</h2>
+        <h2 className={s.sectionTitle} id="ld-enter-title">{codeRequired ? "Enter Your WhatsApp Number" : "Enter Your Mobile Number"}</h2>
+        <p className={s.lead}>{codeRequired ? "Verify your number to confirm your Lucky Draw entry." : "Enter your number to join the Lucky Draw."}</p>
         <Banner message={error} location={locationError} />
         <div className={s.field}>
           <label className={s.label} htmlFor={qrFieldId("customerMobile")}>Mobile Number</label>
@@ -596,21 +593,18 @@ function EntryPage() {
           {errors.customerMobile && <p className={s.error} role="alert">{errors.customerMobile}</p>}
         </div>
         <div className={s.field}>
-          <label className={s.label} htmlFor={qrFieldId("customerEmail")}>Email{!emailRequired && <span className={s.optional}> (optional)</span>}</label>
-          <input id={qrFieldId("customerEmail")} className={inputClass("customerEmail")} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} placeholder="your@email.com" value={form.customerEmail} onChange={(e) => set("customerEmail", e.target.value)} aria-invalid={!!errors.customerEmail} />
+          <label className={s.label} htmlFor={qrFieldId("customerEmail")}>Email<span className={s.optional}> (Optional)</span></label>
+          <input id={qrFieldId("customerEmail")} className={inputClass("customerEmail")} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} placeholder="Enter email address" value={form.customerEmail} onChange={(e) => set("customerEmail", e.target.value)} aria-invalid={!!errors.customerEmail} />
           {errors.customerEmail ? (
             <p className={s.error} role="alert">{errors.customerEmail}</p>
           ) : (
-            emailRequired ? (
-              <p className={s.hint}>We&rsquo;ll send a 6-digit code to this email.</p>
-            ) : (
-              whatsappCode && <p className={s.hint}>For your entry confirmation. The code comes on WhatsApp.</p>
-            )
+            <p className={s.hint}>Receive a copy of your ticket and draw updates by email.</p>
           )}
         </div>
         <button type="submit" className={s.cta} disabled={busy || !contactReady}>
           {busy ? "Sending Code…" : codeRequired ? "Get Verification Code" : "Continue"}
         </button>
+        {codeRequired && !IS_DEMO && <p className={s.ctaNote}>We&rsquo;ll send a 6-digit code on WhatsApp.</p>}
         <p className={s.ctaNote}><Link href={termsHref} target="_blank" rel="noopener">Privacy Notice</Link></p>
       </form>
     );
@@ -622,9 +616,10 @@ function EntryPage() {
       <form id="enter" className={s.form} onSubmit={submitEntry} noValidate aria-labelledby="ld-entry-title">
         <span className={s.chip}>
           <CheckCircle2 size={16} aria-hidden="true" />
-          {welcome ? (perBill ? "1 entry per bill" : "Eligible for 1 entry") : "Mobile number verified"}
+          {welcome ? (perBill ? "1 entry per bill" : "Eligible for 1 entry") : "Verified"}
         </span>
         <h2 className={s.sectionTitle} id="ld-entry-title">{welcome ? `Welcome back${firstName ? `, ${firstName}` : ""}!` : "Complete Your Entry"}</h2>
+        <p className={s.lead}>Just a few details to confirm your participation.</p>
         <Banner message={error} location={locationError} />
         {welcome ? (
           <>
@@ -702,7 +697,7 @@ function EntryPage() {
           <input type="checkbox" checked={form.consent} onChange={(e) => set("consent", e.target.checked)} aria-invalid={!!errors.consent} />
           <span className={s.box} aria-hidden="true">{form.consent && <Check size={14} strokeWidth={3} />}</span>
           <span>
-            I agree to the Lucky Draw <Link href={termsHref} target="_blank" rel="noopener">participation terms</Link> and use of my details to manage this entry.
+            I agree to the <Link href={termsHref} target="_blank" rel="noopener">Lucky Draw Terms</Link> and use of my details to manage my entry.
           </span>
         </label>
         <button type="submit" className={s.cta} disabled={busy || !entryReady}>{busy ? "Registering…" : "Confirm My Entry"}</button>
@@ -736,41 +731,49 @@ function EntryPage() {
           </span>
         </div>
 
-        <h1 className={s.title}>{campaign.name}</h1>
-        <div className={s.stats}>
-          <div className={s.stat}>
-            <span className={s.statIcon}><Users size={16} aria-hidden="true" /></span>
-            <span className={s.statText}>
-              <span className={s.statLabel}>Total</span>
-              <strong className={s.statValue}>{formatNumber(totalWinners)} Winner{totalWinners === 1 ? "" : "s"}</strong>
-            </span>
-          </div>
-          <span className={s.statDivider} aria-hidden="true" />
-          <div className={s.stat}>
-            <span className={s.statIcon}><Megaphone size={16} aria-hidden="true" /></span>
-            <span className={s.statText}>
-              <span className={s.statLabel}>Draw Date</span>
-              <strong className={s.statValue}>{drawDay(campaign.revealDate || campaign.drawDate)}</strong>
-            </span>
-          </div>
-        </div>
-
-        {campaign.myEntry && (
-          <div className={s.ticketBanner}>
-            <CheckCircle2 className={s.ticketBannerIcon} size={26} aria-hidden="true" />
-            <span className={s.ticketBannerText}>
-              <span className={s.ticketBannerLabel}>Your Ticket Number{campaign.myEntry.totalEntries > 1 ? ` (latest of ${campaign.myEntry.totalEntries})` : ""}</span>
-              <strong className={s.ticketBannerCode}>{campaign.myEntry.entryCode || `#${campaign.myEntry.entryNumber}`}</strong>
-            </span>
-            <button type="button" className={s.link} onClick={() => setViewTicket(true)}>View My Ticket</button>
-          </div>
+        {campaign.myEntry ? (
+          // This customer is in: the badge, their ticket, then the countdown.
+          <>
+            <h1 className={`${s.title} ${s.titleIn}`}>{campaign.name}</h1>
+            <p className={s.confirmed}><CheckCircle2 size={16} aria-hidden="true" />Entry Confirmed</p>
+            <div className={s.myTicket}>
+              <div className={s.myTicketTop}>
+                <span className={s.myTicketLabel}>Your Ticket Number{campaign.myEntry.totalEntries > 1 ? ` (latest of ${campaign.myEntry.totalEntries})` : ""}</span>
+                <strong className={s.myTicketCode}>{campaign.myEntry.entryCode || `#${campaign.myEntry.entryNumber}`}</strong>
+              </div>
+              <button type="button" className={s.myTicketStub} onClick={() => setViewTicket(true)}>
+                View My Ticket<ChevronRight size={17} aria-hidden="true" />
+              </button>
+            </div>
+            <DrawCountdown date={campaign.revealDate || campaign.drawDate} totalPrizes={totalPrizes} />
+          </>
+        ) : (
+          <>
+            <h1 className={s.title}>{campaign.name}</h1>
+            <div className={s.stats}>
+              <div className={s.stat}>
+                <span className={s.statIcon}><Users size={16} aria-hidden="true" /></span>
+                <span className={s.statText}>
+                  <span className={s.statLabel}>Total Prizes</span>
+                  <strong className={s.statValue}>{formatNumber(totalPrizes)}</strong>
+                </span>
+              </div>
+              <span className={s.statDivider} aria-hidden="true" />
+              <div className={s.stat}>
+                <span className={s.statIcon}><Megaphone size={16} aria-hidden="true" /></span>
+                <span className={s.statText}>
+                  <span className={s.statLabel}>Draw Date</span>
+                  <strong className={s.statValue}>{drawDay(campaign.revealDate || campaign.drawDate)}</strong>
+                </span>
+              </div>
+            </div>
+          </>
         )}
-        {campaign.myEntry && <DrawCountdown date={campaign.revealDate || campaign.drawDate} />}
 
-        <section className={s.section}>{main}</section>
+        {main && <section className={s.section}>{main}</section>}
 
-        <section className={`${s.section} ${s.prizeSection}`} aria-labelledby="ld-prizes-title">
-          <h2 className={s.sectionTitle} id="ld-prizes-title">Win Exciting Prizes</h2>
+        <section className={`${s.section} ${main ? s.prizeSection : s.prizeSectionNear}`} aria-labelledby="ld-prizes-title">
+          <h2 className={s.sectionTitle} id="ld-prizes-title">Prizes You Could Win</h2>
           <ul className={s.prizes}>
             {campaign.prizes.map((prize) => {
               const Icon = levelIcon(prize.rank);
@@ -791,7 +794,7 @@ function EntryPage() {
                   </span>
                   <span className={s.prizeSide}>
                     <strong className={s.prizeValue}>{prize.prizeValue ? formatINR(prize.prizeValue) : "—"}</strong>
-                    <span className={s.prizeCount}>{formatNumber(quantity)} winner{quantity === 1 ? "" : "s"}</span>
+                    <span className={s.prizeCount}>{formatNumber(quantity)} prize{quantity === 1 ? "" : "s"}</span>
                   </span>
                 </li>
               );
@@ -800,6 +803,10 @@ function EntryPage() {
         </section>
 
         <FollowUs links={campaign.socialLinks} className={s.followUs} />
+        <footer className={s.footer}>
+          <Link href={termsHref} target="_blank" rel="noopener">Lucky Draw Terms</Link>
+          <span>Powered by <strong>ScratchX</strong></span>
+        </footer>
       </main>
     </div>
   );

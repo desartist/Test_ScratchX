@@ -67,7 +67,7 @@ function Terms() {
     { title: "When", body: `Entries open ${formatDateTime(campaign.startDate)} and close ${formatDateTime(campaign.endDate)} (India time). Entries outside these times are not accepted.` },
     {
       title: "How to enter",
-      body: `Scan the live Lucky Draw QR code on the screen at a participating store. Each code works for one customer and one entry.${campaign.codeChannel === "whatsapp" ? " You then confirm your entry with a 6-digit code sent to your mobile on WhatsApp." : campaign.emailOtpRequired ? " You then confirm your entry with a 6-digit code sent to your email." : ""}`,
+      body: `Scan the live Lucky Draw QR code on the screen at a participating store. Each code works for one customer and one entry.${campaign.codeChannel === "whatsapp" ? " You then confirm your entry with a 6-digit code sent to your mobile on WhatsApp." : ""}`,
     },
     {
       title: "How many entries",
@@ -80,12 +80,12 @@ function Terms() {
       body: `After entries close, winners are picked at random from all eligible entries${live ? " and revealed live, one prize at a time" : ""}. Each person can win at most one prize. The planned draw date is shown on the draw page; the store may change it, and the latest date is always shown there.`,
     },
     { title: "Registering is not winning", body: "Your entry ID confirms your entry only." },
-    { title: "Winners", body: "Winners are told by SMS and email with a claim code. Show the code at a participating store before it expires to collect the prize. Prizes are provided by the store." },
+    { title: "Winners", body: "Winners are told on their mobile number or by email how to claim. Claim, and show your claim code at a participating store, before it expires to collect the prize. Prizes are provided by the store." },
     { title: "Fair play", body: "Entries with false details, someone else’s mobile number, or that try to get around these rules can be disqualified." },
   ];
 
   const privacy = [
-    { icon: Database, title: "What we collect", body: `Your name, mobile number and email${asksMore ? ", and any optional details the form asks for" : ""}; the store where you entered and the time.` },
+    { icon: Database, title: "What we collect", body: `Your name, mobile number and, if you give it, your email${asksMore ? ", and any optional details the form asks for" : ""}; the store where you entered and the time.` },
     { icon: Target, title: "Why", body: "To run this draw: confirm your entry, stop duplicate entries, pick winners, and contact you about your entry and any prize." },
     { icon: Megaphone, title: "Offers", body: "The store sends you offers only if you agreed to receive them. You can enter the draw without it." },
     { icon: Eye, title: "Who sees it", body: "The store running the draw, and ScratchX as the platform provider. Public results show only a winner’s first name, last initial and the last four digits of their number." },

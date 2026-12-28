@@ -193,7 +193,7 @@ function WinPage() {
   // Before the phone is confirmed.
   if (!card.verified) {
     return (
-      <CustomerPageShell storeName={card.store.name} storeLocation={card.store.location}>
+      <CustomerPageShell footer={<>Powered by <strong>ScratchX</strong></>} storeName={card.store.name} storeLocation={card.store.location}>
         <section className={styles.section}>
           {card.lockedElsewhere ? (
             <>
@@ -277,7 +277,7 @@ function WinPage() {
   }
 
   const shell = (content) => (
-    <CustomerPageShell storeName={card.store.name} storeLocation={card.store.location} socialLinks={card.socialLinks}>
+    <CustomerPageShell footer={<>Powered by <strong>ScratchX</strong></>} storeName={card.store.name} storeLocation={card.store.location} socialLinks={card.socialLinks}>
       {content}
     </CustomerPageShell>
   );

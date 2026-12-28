@@ -84,6 +84,29 @@ describe('Lucky Draw pages', () => {
     expect(bare).not.toContain('Follow us');
   });
 
+  it('the ticket shows the ticket number on top, the draw date and the entry details', () => {
+    const EntryReveal = require('@/components/luckyDraw/EntryReveal').default;
+    const entered = {
+      entryCode: 'SX-2K26-738234', storeName: 'Test Store', storeCity: 'Dhankot', campaignName: 'New Year Bonanza', customerName: 'Asha Verma',
+      customerMobile: '9876543210', billAmount: 16000, drawDate: '2026-12-31T14:30:00.000Z', registeredAt: '2026-12-28T05:14:00.000Z',
+    };
+    const html = renderToString(React.createElement(EntryReveal, { entered, startRevealed: true }));
+    expect(html).toMatch(/Your Lucky Draw Ticket<\/div><div[^>]*>SX-2K26-738234</);
+    expect(html).not.toContain('Lucky Draw Entry');
+    for (const text of ['New Year Bonanza', 'Draw Date', 'Powered by', '31 Dec 2026', 'Asha Verma', '******3210', 'Dhankot', '₹16,000', 'What happens next', 'Registering does not mean you have won a prize.']) expect(html).toContain(text);
+    expect(html).not.toContain('9876543210');
+    // Updates are promised only on a channel that really sends: here the ticket email, never WhatsApp yet.
+    expect(html).not.toContain('draw updates');
+    const emailed = renderToString(React.createElement(EntryReveal, { entered: { ...entered, emailSent: true }, startRevealed: true }));
+    expect(emailed).toMatch(/draw updates .*by email/);
+    expect(emailed).not.toContain('WhatsApp');
+
+    // Only what is known is shown.
+    const short = renderToString(React.createElement(EntryReveal, { entered: { entryNumber: 12, storeName: 'Test Store' }, startRevealed: true }));
+    expect(short).toContain('#12');
+    for (const text of ['Draw Date', 'Bill amount', 'Registered<']) expect(short).not.toContain(text);
+  });
+
   it('answers not-found instead of rendering while the flag is off', () => {
     jest.resetModules();
     jest.doMock('@/lib/featureFlags', () => ({ LUCKY_DRAW_ENABLED: false }));

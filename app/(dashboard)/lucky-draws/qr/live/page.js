@@ -3,7 +3,7 @@
 import Link from "next/link";
 import React, { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, CalendarClock, CheckCircle2, Gift, LogIn, Mail, Maximize2, MessageCircle, PartyPopper, PauseCircle, QrCode, RefreshCw, ScanLine, Store, Ticket, Trophy, UserRound } from "lucide-react";
+import { ArrowLeft, CalendarClock, CheckCircle2, Gift, LogIn, Maximize2, MessageCircle, PartyPopper, PauseCircle, QrCode, RefreshCw, ScanLine, Store, Ticket, Trophy, UserRound } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
 import { api } from "@/lib/luckyDraw/clientApi";
 import { LIVE_QR_POLL_MS } from "@/lib/luckyDraw/constants";
@@ -15,7 +15,6 @@ import live from "./live.module.css";
 // The customer's steps, in the draw's own way of checking their number.
 const CONFIRM_STEP = {
   whatsapp: { icon: MessageCircle, title: "Confirm on WhatsApp", text: "and get your entry ID", details: "your mobile number and name" },
-  email: { icon: Mail, title: "Confirm by email", text: "and get your entry ID", details: "your mobile, email and name" },
 };
 const NO_CODE_STEP = { icon: Ticket, title: "Get your entry ID", text: "keep it for the draw", details: "your mobile number and name" };
 

@@ -59,7 +59,7 @@ describe('email', () => {
   it('in the demo never builds an SMTP transport or sends, and reports success', async () => {
     await asConfiguredProduction(async () => {
       const { email } = load(true, { email: '@/lib/emailService' });
-      const res = await email.sendEmail('priya@example.com', 'luckyDrawOtp', { campaignName: 'Diwali', code: '123456', minutes: 5 });
+      const res = await email.sendEmail('priya@example.com', 'luckyDrawEntry', { campaignName: 'Diwali', entryCode: 'SX-2K26-123456' });
       expect(res.success).toBe(true);
       expect(res.messageId).toMatch(/^demo-/);
       await email.sendTeamMemberInviteEmail('new.staff@example.com', 'Asha', 'Store_Staff', 'Main Store');
@@ -74,7 +74,7 @@ describe('email', () => {
   it('with the flag off sends through SMTP exactly as before', async () => {
     await asConfiguredProduction(async () => {
       const { email } = load(false, { email: '@/lib/emailService' });
-      const res = await email.sendEmail('priya@example.com', 'luckyDrawOtp', { campaignName: 'Diwali', code: '654321', minutes: 5 });
+      const res = await email.sendEmail('priya@example.com', 'luckyDrawEntry', { campaignName: 'Diwali', entryCode: 'SX-2K26-654321' });
       expect(res).toEqual({ success: true, messageId: 'real-smtp-id' });
     });
     expect(mockCreateTransport).toHaveBeenCalledTimes(1);
@@ -143,16 +143,16 @@ describe('one-time codes', () => {
     }
   });
 
-  it('the Lucky Draw entry code is 123456 in the demo, works without SMTP, and nothing is emailed', async () => {
+  it('the Lucky Draw entry code is 123456 in the demo, works without WhatsApp, and nothing is sent', async () => {
     const campaignId = new mongoose.Types.ObjectId();
     jest.doMock('@/lib/services/luckyDraw/entryGate', () => ({
       ...jest.requireActual('@/lib/services/luckyDraw/entryGate'),
       loadOpenCampaign: async () => ({ _id: campaignId, name: 'Diwali Bumper Draw', status: 'active' }),
     }));
     const saved = process.env.NODE_ENV;
-    const savedSmtp = process.env.SMTP_HOST; // .env may set one
-    process.env.NODE_ENV = 'production'; // production with no SMTP_HOST: refused outside the demo
-    delete process.env.SMTP_HOST;
+    const savedKey = process.env.WHATSAPP_API_KEY; // .env may set one
+    process.env.NODE_ENV = 'production'; // production without WhatsApp: refused outside the demo
+    delete process.env.WHATSAPP_API_KEY;
     try {
       const { codes } = load(true, { codes: '@/lib/services/luckyDraw/emailOtpService' });
       const sent = await codes.sendEntryCode({ campaignId: String(campaignId), phone: '9876543210', email: 'priya@example.com', ip: '10.1.1.1' });
@@ -161,10 +161,10 @@ describe('one-time codes', () => {
 
       const off = load(false, { codes: '@/lib/services/luckyDraw/emailOtpService' });
       await expect(off.codes.sendEntryCode({ campaignId: String(campaignId), phone: '9876543211', email: 'ravi@example.com', ip: '10.1.1.2' }))
-        .rejects.toThrow('Email is not configured');
+        .rejects.toMatchObject({ code: 'WHATSAPP_FAILED' });
     } finally {
       process.env.NODE_ENV = saved;
-      if (savedSmtp !== undefined) process.env.SMTP_HOST = savedSmtp;
+      if (savedKey !== undefined) process.env.WHATSAPP_API_KEY = savedKey;
       jest.dontMock('@/lib/services/luckyDraw/entryGate');
     }
     expect(mockSendMail).not.toHaveBeenCalled();

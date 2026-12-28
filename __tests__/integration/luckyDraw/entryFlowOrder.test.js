@@ -1,5 +1,5 @@
 /**
- * The Lucky Draw customer flow order: mobile + email → the emailed code (…/otp/verify) → name +
+ * The Lucky Draw customer flow order: mobile + email → the WhatsApp code (…/otp/verify) → name +
  * consent → ticket, and "Welcome back" (a phone that verified the customer for this shop in the
  * last 30 days enters without a code). Through the real routes.
  */
@@ -14,7 +14,6 @@ jest.mock('@/lib/services/luckyDraw/notifier', () => {
 import LuckyDraw from '@/models/luckyDrawModel';
 import LuckyDrawEntry from '@/models/luckyDrawEntryModel';
 import RateLimitBucket from '@/models/rateLimitBucketModel';
-import { sendEmail } from '@/lib/services/luckyDraw/notifier';
 import { encodeToken, rememberToken } from '@/lib/luckyDraw/tokens';
 import { POST as sendOtp } from '@/app/api/customer/lucky-draw/otp/route';
 import { POST as verifyCode } from '@/app/api/customer/lucky-draw/otp/verify/route';
@@ -23,14 +22,14 @@ import { POST as forget } from '@/app/api/customer/lucky-draw/forget/route';
 import { GET as getCampaign } from '@/app/api/customer/lucky-draw/campaigns/[id]/route';
 import { createCampaign, createOpenDraw, newId } from '../../helpers/luckyDrawFixtures';
 import { postAs, verifiedAccess } from '../../helpers/luckyDrawQr';
+import { voixt, useFakeVoixt, CODE } from '../../helpers/fakeVoixt';
 
 beforeAll(async () => {
   await Promise.all([LuckyDraw.init(), LuckyDrawEntry.init(), RateLimitBucket.init()]);
 });
-beforeEach(() => sendEmail.mockClear());
+useFakeVoixt();
 
 const json = async (res) => ({ status: res.status, ...(await res.json()) });
-const lastEmailCode = () => sendEmail.mock.calls.filter((c) => c[1] === 'luckyDrawOtp').at(-1)[2].code;
 const rememberCookieOf = (res) => (res.headers.get('set-cookie') || '').match(/ld_me=([^;]*)/)?.[1];
 const withCookies = (...parts) => parts.filter(Boolean).join('; ');
 const readCampaign = (campaign, cookie) =>
@@ -46,7 +45,7 @@ async function verifiedContact(campaign, { mobile = MOBILE, email = EMAIL } = {}
   const access = await verifiedAccess(campaign);
   const base = { campaignId: String(campaign._id), accessToken: access.accessToken, customerMobile: mobile, customerEmail: email };
   expect((await sendOtp(postAs('/x', base, { cookie: access.cookie }))).status).toBe(200);
-  const checked = await json(await verifyCode(postAs('/x', { ...base, code: lastEmailCode() }, { cookie: access.cookie })));
+  const checked = await json(await verifyCode(postAs('/x', { ...base, code: CODE }, { cookie: access.cookie })));
   return { access, base, checked };
 }
 
@@ -64,7 +63,7 @@ it('mobile + email → code → name + consent: the entry needs no code once the
   expect(body.status).toBe(201);
   expect(body.data.entryCode).toMatch(/^SX-/); // random ticket numbers, as before
   const entry = await LuckyDrawEntry.findOne({ campaignId: campaign._id }).lean();
-  expect(entry).toMatchObject({ customerName: 'Rahul Sharma', customerPhone: MOBILE, customerEmail: EMAIL, emailVerified: true });
+  expect(entry).toMatchObject({ customerName: 'Rahul Sharma', customerPhone: MOBILE, customerEmail: EMAIL, mobileVerified: true, emailVerified: false });
   // …and the phone now remembers the customer for 30 days.
   expect(res.headers.get('set-cookie')).toMatch(/ld_me=[^;]+; Path=\/api\/customer\/lucky-draw; HttpOnly; SameSite=Lax; Max-Age=2592000/);
 });
@@ -75,9 +74,9 @@ it('a wrong code is refused, and the proof only works for its own number, draw a
   const access = await verifiedAccess(campaign);
   const base = { campaignId: String(campaign._id), accessToken: access.accessToken, customerMobile: MOBILE, customerEmail: EMAIL };
   await sendOtp(postAs('/x', base, { cookie: access.cookie }));
-  const wrong = String((Number(lastEmailCode()) + 1) % 1000000).padStart(6, '0');
+  const wrong = '654321';
   expect(await json(await verifyCode(postAs('/x', { ...base, code: wrong }, { cookie: access.cookie })))).toMatchObject({ status: 400, code: 'OTP_INVALID' });
-  const ok = await json(await verifyCode(postAs('/x', { ...base, code: lastEmailCode() }, { cookie: access.cookie })));
+  const ok = await json(await verifyCode(postAs('/x', { ...base, code: CODE }, { cookie: access.cookie })));
   const proof = ok.data.verifiedToken;
 
   const enter = (extra, cookie = access.cookie) =>
@@ -117,14 +116,14 @@ it('"Welcome back": the remembered customer and their ticket show for this shop 
   const second = await createCampaign({ merchantId, entryRule: 'one_per_bill', minBillAmount: 500 });
   await createOpenDraw(second);
   const scan = await verifiedAccess(second);
-  sendEmail.mockClear();
+  const codesBefore = voixt.sent.length;
   const again = await json(await participate(postAs('/x', {
     campaignId: String(second._id), accessToken: scan.accessToken, remembered: true, consent: true, billAmount: 1200,
   }, { cookie: withCookies(scan.cookie, me) })));
   expect(again.status).toBe(201);
-  expect(sendEmail.mock.calls.filter((c) => c[1] === 'luckyDrawOtp')).toHaveLength(0);
+  expect(voixt.sent).toHaveLength(codesBefore);
   expect(await LuckyDrawEntry.findOne({ campaignId: second._id }).lean()).toMatchObject({
-    customerPhone: MOBILE, customerEmail: EMAIL, customerName: 'Rahul Sharma', billAmount: 1200, emailVerified: true,
+    customerPhone: MOBILE, customerEmail: EMAIL, customerName: 'Rahul Sharma', billAmount: 1200, mobileVerified: true, emailVerified: false,
   });
 
   // Without the cookie (or for another shop), "remembered" is refused.

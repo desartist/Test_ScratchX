@@ -40,9 +40,10 @@ function claimState(w) {
 function messageState(w, paused) {
   if (w.undoUntil && new Date(w.undoUntil) > new Date()) return { label: "Message after the undo time", tone: "wait" };
   if (w.linkSent || w.notifiedAt) return { label: w.notifiedAt ? `Prize link sent ${formatDay(w.notifiedAt)}` : "Prize link sent", tone: "ok" };
-  if (paused) return { label: "Message paused until WhatsApp messages are set up", tone: "off" };
-  if (w.status === "pending" && w.workflowStatus === "contact_pending") return { label: "Message failed, retrying", tone: "bad" };
-  return { label: "Sending the prize link…", tone: "wait" };
+  // SMS is paused: winners are told by email, if they gave one.
+  if (paused && !w.customerEmail) return { label: "No email given: waiting for WhatsApp messages", tone: "off" };
+  if (w.status === "pending" && w.workflowStatus === "contact_pending") return { label: `${paused ? "Email" : "Message"} failed, retrying`, tone: "bad" };
+  return { label: paused ? "Emailing the prize link…" : "Sending the prize link…", tone: "wait" };
 }
 
 /** The owner asks ScratchX to draw a replacement for a rejected or unreachable winner. */
@@ -81,7 +82,7 @@ function ReplacementSheet({ winner, onClose, onSaved }) {
     >
       <div className={styles.form}>
         <p className={styles.muted} style={{ margin: 0 }}>
-          ScratchX reviews the request. If approved, a new winner for <strong>{winner.prizeDescription}</strong> is drawn at random from the customers who have not won, and gets an SMS. {winner.customerName}&rsquo;s record is kept, marked as replaced.
+          ScratchX reviews the request. If approved, a new winner for <strong>{winner.prizeDescription}</strong> is drawn at random from the customers who have not won, and is told how to claim. {winner.customerName}&rsquo;s record is kept, marked as replaced.
         </p>
         <div className={styles.field}>
           <label className={styles.label} htmlFor="ld-replace-reason">Reason<span className={styles.required} aria-hidden="true">*</span></label>
@@ -267,7 +268,7 @@ export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests
                   claim: claimState(w),
                   message: messageState(w, messagesPaused),
                   canHandOver: active && w.status === "claimed",
-                  canResend: active && !messagesPaused && !(w.undoUntil && new Date(w.undoUntil) > new Date()),
+                  canResend: active && (!messagesPaused || !!w.customerEmail) && !(w.undoUntil && new Date(w.undoUntil) > new Date()),
                   canReset: active && w.phoneLocked,
                 }
               : null;
@@ -384,7 +385,7 @@ export default function WinnersPanel({ winners, prizes, drawDate, redrawRequests
         {action && (
           <p className={styles.muted} style={{ marginTop: 0 }}>
             {action.kind === "handover" && <>Mark <strong>{action.winner.customerName}</strong>&rsquo;s {prizeLevelLabel(action.winner.rank)} ({action.winner.prizeDescription}) as handed over. Check the claimed screen on their phone first: the claim code there should be <strong>{action.winner.claimCode}</strong>.</>}
-            {action.kind === "resend" && <><strong>{action.winner.customerName}</strong> gets a new prize link by SMS to {maskPhone(action.winner.customerPhone)}. The old link stops working.</>}
+            {action.kind === "resend" && <><strong>{action.winner.customerName}</strong> gets a new prize link by {messagesPaused ? `email to ${maskEmail(action.winner.customerEmail)}` : `SMS to ${maskPhone(action.winner.customerPhone)}`}. The old link stops working.</>}
             {action.kind === "reset" && <>Use this when <strong>{action.winner.customerName}</strong> needs to open the prize link on a different phone. The next phone that enters the last 4 digits of their mobile gets it.</>}
           </p>
         )}

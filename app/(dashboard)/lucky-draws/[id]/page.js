@@ -465,7 +465,7 @@ function LuckyDrawDetail() {
           </p>
         )}
         {arrival?.kind === "picked" && (
-          <div className={styles.okBox} role="status"><CheckCircle2 size={18} aria-hidden="true" /><span><strong>Winners saved.</strong> Each one gets an SMS and email with a claim code.</span></div>
+          <div className={styles.okBox} role="status"><CheckCircle2 size={18} aria-hidden="true" /><span><strong>Winners saved.</strong> {detail?.messagesPaused ? "Each winner who gave an email is told there how to claim." : "Each one gets an SMS and email with a claim code."}</span></div>
         )}
         {arrival?.kind === "draft" && (
           <p className={styles.notice} role="status"><AlertTriangle size={16} aria-hidden="true" /><span><strong>Saved as a draft.</strong> Not published: {arrival.message}</span></p>
