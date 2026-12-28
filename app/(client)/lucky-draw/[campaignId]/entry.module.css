@@ -158,18 +158,7 @@ select.input { appearance: none; background-image: linear-gradient(45deg, transp
   .hero { border-radius: 0 0 18px 18px; }
 }
 
-/* ── Entry steps: chips, the remembered/verified customer card ─────────── */
-.chip {
-  align-self: flex-start;
-  display: inline-flex; align-items: center; gap: 6px;
-  margin: 0 0 14px;
-  padding: 6px 12px;
-  border-radius: 10px;
-  background: #e7f6ec;
-  color: #15803d;
-  font-size: 13px; font-weight: 600;
-}
-.chip svg { flex: none; }
+/* ── Entry steps: the remembered/verified customer card ─────────── */
 .meCard {
   display: flex; align-items: center; gap: 12px;
   padding: 12px 14px;

@@ -575,7 +575,6 @@ function EntryPage() {
   } else if (step === "contact") {
     main = (
       <form id="enter" className={s.form} onSubmit={submitContact} noValidate aria-labelledby="ld-enter-title">
-        <span className={s.chip}><CheckCircle2 size={16} aria-hidden="true" />{perBill ? "1 entry per bill" : "Eligible for 1 entry"}</span>
         <h2 className={s.sectionTitle} id="ld-enter-title">{codeRequired ? "Enter Your WhatsApp Number" : "Enter Your Mobile Number"}</h2>
         <p className={s.lead}>{codeRequired ? "Verify your number to confirm your Lucky Draw entry." : "Enter your number to join the Lucky Draw."}</p>
         <Banner message={error} location={locationError} />
@@ -614,10 +613,6 @@ function EntryPage() {
     const firstName = welcome ? String(remembered.name || "").split(" ")[0] : "";
     main = (
       <form id="enter" className={s.form} onSubmit={submitEntry} noValidate aria-labelledby="ld-entry-title">
-        <span className={s.chip}>
-          <CheckCircle2 size={16} aria-hidden="true" />
-          {welcome ? (perBill ? "1 entry per bill" : "Eligible for 1 entry") : "Verified"}
-        </span>
         <h2 className={s.sectionTitle} id="ld-entry-title">{welcome ? `Welcome back${firstName ? `, ${firstName}` : ""}!` : "Complete Your Entry"}</h2>
         <p className={s.lead}>Just a few details to confirm your participation.</p>
         <Banner message={error} location={locationError} />
