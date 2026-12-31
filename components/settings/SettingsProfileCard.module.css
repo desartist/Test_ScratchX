@@ -347,3 +347,8 @@
   .infoRow { flex-direction: column; align-items: flex-start; gap: 3px; }
   .value { text-align: left; max-width: 100%; }
 }
+
+/* Under the code for a new mobile number. */
+.codeHint { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: #6b7280; }
+.codeResend { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: #4f46c8; text-decoration: underline; cursor: pointer; }
+.codeResend:disabled { opacity: 0.5; cursor: default; }

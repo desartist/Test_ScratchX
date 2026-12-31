@@ -8,6 +8,7 @@ import { UnauthorizedError, ValidationError } from '@/lib/errors';
 import { clientIp, enforce } from '@/lib/rateLimit';
 import { hashSecret, readVerifiedContactToken } from '@/lib/luckyDraw/tokens';
 import { attachRememberedCustomer, rememberedCustomer } from '@/lib/luckyDraw/rememberedCustomer';
+import { assertEntriesLeft } from '@/lib/services/luckyDraw/entryCredits';
 import { loadOpenCampaign, withCode } from '@/lib/services/luckyDraw/entryGate';
 import { consumeEntryAccess, requireEntryAccess } from '@/lib/services/luckyDraw/verificationService';
 import { releaseQrCode } from '@/lib/services/luckyDraw/qrCodeService';
@@ -29,6 +30,7 @@ function assertBill(amount, campaign) {
  *   1. the entry access token from /verify (same browser session, same campaign);
  *   2. form checks (name, mobile, email, bill amount, consent) and the per-IP limit;
  *   3. already registered? (one-per-customer draws; no code is used up);
+ *      then NO_ENTRIES when the retailer's add-on has none left (also before anything is used up);
  *   4. the code sent to the customer on WhatsApp (LUCKY_DRAW_EMAIL_OTP_REQUIRED);
  *   5. the QR check is used up (one live QR, one entry), and given back if the entry can't be saved;
  *   6. createEntry re-checks the campaign, the store and the entry rule.
@@ -88,6 +90,7 @@ export async function POST(request) {
       source: 'qr',
     });
     await assertNotRegistered(campaign, contact.customerMobile);
+    await assertEntriesLeft(campaign.merchantId, now);
     // Checked before the code and the QR check are used up, so a typo in the amount costs nothing.
     if (perBill(campaign)) assertBill(billOf(body.billAmount), campaign);
 

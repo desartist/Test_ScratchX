@@ -165,7 +165,7 @@ async function main() {
     ['navratri', 'Digital draw · ready to reveal live, 5 prize levels', 'live'],
     ['ganesh', 'Physical draw · ready to pick winners, 4 prize levels', 'pick'],
     ['monsoon', 'Live online draw · completed', null],
-    ['weekend', 'Physical draw · entries open (Add entry)', null],
+    ['weekend', 'Physical draw · paused (resume it to see the one-active-draw box)', null],
     ['newYear', 'Digital draw · draft', null],
   ];
   console.log('\nDemo draws:');

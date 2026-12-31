@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ChartLine, Clock, Copy, Gift, MoreVertical, PartyPopper, Pause, Pencil, Play, SquareCheckBig, Store, Ticket, Trash2, UserRound, Users } from "lucide-react";
 import menuStyles from "@/components/dashboard/CampaignCardMenu.module.css";
 import { formatINR, formatNumber } from "@/lib/luckyDraw/calculator";
-import { DRAW_TYPE_LABEL, daysUntil, revealDateOf } from "@/lib/luckyDraw/display";
+import { DRAW_TYPE_LABEL, daysUntil, isActiveDraw, revealDateOf } from "@/lib/luckyDraw/display";
 import styles from "./LuckyDrawCard.module.css";
 
 /** The stage's tone as the app's Badge variant (the same colours the Campaign cards use). */
@@ -194,7 +194,10 @@ export default function LuckyDrawCard({ campaign, stage, pool, now, onOpen, onAc
             <h3 className={styles.name} title={campaign.name}>{campaign.name}</h3>
             <span className={`${styles.status} ${styles[`status_${stage.tone}`] || ""}`}>{titleCase(stage.label)}</span>
           </div>
-          {start && <p className={styles.dateRange}>{start === end ? start : <>{start}<span className={styles.dateDash}>-</span>{end}</>}</p>}
+          <div className={styles.dateRow}>
+            {start && <p className={styles.dateRange}>{start === end ? start : <>{start}<span className={styles.dateDash}>-</span>{end}</>}</p>}
+            {isActiveDraw(campaign, now) && <span className={styles.activeTag}><span className={styles.activeDot} aria-hidden="true" />Active</span>}
+          </div>
         </div>
         <div className={styles.menuWrap} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} role="presentation">
           <CardMenu items={menu} />

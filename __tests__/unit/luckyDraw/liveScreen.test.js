@@ -22,4 +22,11 @@ describe('the live QR screen, when the server refuses or cannot be reached', () 
     expect(screenProblem(error(401))).toMatchObject({ kind: 'signed_out', retryMs: null });
     for (const status of [400, 403, 404]) expect(screenProblem(error(status))).toMatchObject({ kind: 'blocked', retryMs: null });
   });
+
+  it('with no entries left it says so, tells the owner where to go, and looks again', () => {
+    const none = (action) => screenProblem(Object.assign(error(409, 'NO_ENTRIES', 'Add entries to continue.'), action ? { details: { action } } : {}));
+    expect(none('add')).toMatchObject({ kind: 'closed', title: 'No entries available', text: 'Add entries to continue.', action: { href: '/support' }, retryMs: 15000 });
+    expect(none('activate').action.href).toBe('/lucky-draws/addon');
+    expect(none(null).action).toBeUndefined();
+  });
 });

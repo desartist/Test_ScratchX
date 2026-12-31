@@ -16,6 +16,9 @@ import { useAuthContext } from "@/components/auth/AuthContext";
 import { dashboardCache } from "@/lib/dashboardCache";
 import { dashboardQueryKey, fetchDashboard } from "@/hooks/queries/useDashboardQuery";
 import DashboardHeader from "@/components/dashboard/smart/DashboardHeader";
+import EntriesNotice from "@/components/luckyDraw/addon/EntriesNotice";
+import LuckyDrawAddonBanner from "@/components/dashboard/smart/LuckyDrawAddonBanner";
+import LuckyDrawQrCard from "@/components/dashboard/smart/LuckyDrawQrCard";
 import SubscriptionHero from "@/components/dashboard/smart/SubscriptionHero";
 import KpiTileGrid from "@/components/dashboard/smart/KpiTileGrid";
 import TopCampaignCard from "@/components/dashboard/smart/TopCampaignCard";
@@ -356,6 +359,9 @@ export default function SmartDashboard() {
     ? subStatus.scratchConsumed
     : dashboard?.scratch?.distributed;
 
+  // The 365 days are over: the card then says so and offers to renew.
+  const heroEnded = (subStatus?.hasActivePlan === true && subStatus.unlimitedScratches === false) || (heroDaysRemaining != null && heroDaysRemaining <= 0);
+
   // Day counter: "Day X of 365"
   const PLAN_TOTAL_DAYS = 365;
   const heroDayOf = Number.isFinite(heroDaysRemaining)
@@ -425,6 +431,12 @@ export default function SmartDashboard() {
         unreadCount={unreadCount}
         onBellClick={() => router.push("/notifications")}
       />
+      {/* The Lucky Draw add-on, for retailers who can activate it. */}
+      <LuckyDrawAddonBanner />
+      {/* For who activated it: few entries left, or none. */}
+      <EntriesNotice on="dashboard" />
+      {/* The active Lucky Draw's live QR, above "Unlimited Scratches". */}
+      <LuckyDrawQrCard />
       <SubscriptionHero
         loading={loading}
         planName={planName}
@@ -434,6 +446,7 @@ export default function SmartDashboard() {
         validUntil={heroValidUntil}
         used={heroUsed}
         daysRemaining={heroDaysRemaining}
+        ended={heroEnded}
         onViewUsage={() => router.push("/analytics")}
         onChoosePlans={() => router.push("/subscription")}
       />

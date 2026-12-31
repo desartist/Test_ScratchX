@@ -124,7 +124,7 @@ export default function BillingPage() {
         {/* Header */}
         <div className={styles.header}>
           <h1 className={styles.title}>Choose Your ScratchX Plan</h1>
-          <p className={styles.subtitle}>One-time purchase • Lifetime access • Unlimited campaigns & scratches</p>
+          <p className={styles.subtitle}>Lifetime access • 365 days of unlimited scratch cards • Unlimited campaigns</p>
           <p className={styles.gstNote}>All prices exclude 18% GST</p>
         </div>
 
@@ -201,7 +201,7 @@ export default function BillingPage() {
           <div className={styles.faqGrid}>
             <div className={styles.faqItem}>
               <h4>Is this a lifetime plan?</h4>
-              <p>Yes! Once purchased, your plan is yours for lifetime. No renewal required.</p>
+              <p>Your access to ScratchX is for lifetime. Unlimited scratch cards are included for 365 days; after that, renew your plan to continue. Nothing is charged automatically.</p>
             </div>
             <div className={styles.faqItem}>
               <h4>Can I upgrade from Core to Smart?</h4>
@@ -213,7 +213,7 @@ export default function BillingPage() {
             </div>
             <div className={styles.faqItem}>
               <h4>Are scratches really unlimited?</h4>
-              <p>Yes! Create as many scratches as you want, forever. Included in your lifetime plan.</p>
+              <p>Yes! Create as many as you want for 365 days from the day your plan starts. Each renewal gives you another 365 days.</p>
             </div>
           </div>
         </div>

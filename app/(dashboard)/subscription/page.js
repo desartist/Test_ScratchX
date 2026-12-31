@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useRouter } from "next/navigation";
+import { useAuthContext } from "@/components/auth/AuthContext";
 import {
   useSubscriptionCurrentQuery,
   useSubscriptionPlansQuery,
@@ -73,6 +74,7 @@ function FeatureList({ features, limits }) {
 
 export default function SubscriptionPage() {
   const router = useRouter();
+  const { account } = useAuthContext();
 
   // Shares the same cached responses as the settings cards, team page,
   // and billing/plans page instead of firing independent requests.
@@ -86,14 +88,9 @@ export default function SubscriptionPage() {
   const loading = currentLoading || plansLoading || statusLoading;
   const error = currentError ? "Failed to load subscription information" : null;
 
-  const handleGetPlan = (planId, planName) => {
-    router.push(`/billing/checkout?planId=${planId}&planName=${planName}`);
+  const handleGetPlan = (planId, planName, renew = false) => {
+    router.push(`/billing/checkout?planId=${planId}&planName=${planName}${renew ? "&renew=1" : ""}`);
   };
-
-  const handlePurchaseScratch = () => {
-    router.push("/billing/scratches");
-  };
-
 
   if (error) {
     return (
@@ -111,8 +108,11 @@ export default function SubscriptionPage() {
   const hasActivePlan = subscriptionStatus?.hasActivePlan;
   const currentPlanName = subscriptionStatus?.plan;
   const isUnlimitedScratches = subscriptionStatus?.unlimitedScratches;
-  const unlimitedScratchesExpired =
-    hasActivePlan && !isUnlimitedScratches && subscriptionStatus?.scratchRemaining === 0;
+  // The plan stays, but its 365 days are over: the same plan can be bought again.
+  const needsRenewal = Boolean(hasActivePlan && !isUnlimitedScratches);
+  const planToRenew = needsRenewal ? plans.find((plan) => plan.name === currentPlanName) : null;
+  // Managers see this page too, but only the owner can pay (the server refuses anyone else).
+  const isOwner = account?.role === "Merchant";
 
   // Define plan hierarchy (tier: higher number = higher tier)
   const PLAN_TIERS = {
@@ -207,6 +207,31 @@ export default function SubscriptionPage() {
           </div>
         )}
 
+        {planToRenew && (
+          <div className={styles.renewSection}>
+            <div className={styles.renewAlert}>
+              <AlertCircle size={24} />
+              <div className={styles.alertContent}>
+                <h3 className={styles.alertTitle}>Your 365 days have ended</h3>
+                <p className={styles.alertMessage}>
+                  {isOwner
+                    ? `Renew ${planToRenew.name} for another 365 days of unlimited scratch cards. ₹${(planToRenew.price?.withGST || 0).toLocaleString("en-IN")} including GST.`
+                    : "Please ask the account owner to renew the plan."}
+                </p>
+              </div>
+            </div>
+
+            {isOwner && (
+              <button
+                onClick={() => handleGetPlan(planToRenew._id, planToRenew.name, true)}
+                className={styles.renewButton}
+              >
+                Renew {planToRenew.name}
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Available Plans Section */}
         <div className={styles.availablePlansSection}>
           <div className={styles.sectionHeader}>
@@ -280,44 +305,26 @@ export default function SubscriptionPage() {
 
                 {/* CTA Button */}
                 <button
-                  onClick={() => handleGetPlan(plan._id, plan.name)}
-                  disabled={currentPlanName === plan.name}
+                  onClick={() => handleGetPlan(plan._id, plan.name, currentPlanName === plan.name)}
+                  disabled={!isOwner || (currentPlanName === plan.name && !needsRenewal)}
                   className={`${styles.ctaButton} ${
-                    currentPlanName === plan.name
+                    !isOwner || (currentPlanName === plan.name && !needsRenewal)
                       ? styles.ctaButtonDisabled
                       : plan.recommended
                         ? styles.ctaButtonPrimary
                         : styles.ctaButtonSecondary
                   }`}
                 >
-                  {currentPlanName === plan.name ? "Current Plan" : `Get ${plan.name}`}
+                  {currentPlanName !== plan.name
+                    ? `Get ${plan.name}`
+                    : needsRenewal
+                      ? `Renew ${plan.name}`
+                      : "Current Plan"}
                 </button>
               </div>
             ))}
           </div>
         </div>
-
-        {/* Scratches Section */}
-        {unlimitedScratchesExpired && (
-          <div className={styles.scratchesSection}>
-            <div className={styles.scratchesAlert}>
-              <AlertCircle size={24} />
-              <div className={styles.alertContent}>
-                <h3 className={styles.alertTitle}>Need more scratch cards?</h3>
-                <p className={styles.alertMessage}>
-                  Purchase additional scratches to continue creating campaigns.
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={handlePurchaseScratch}
-              className={styles.purchaseScratchButton}
-            >
-              Purchase Scratches
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );

@@ -26,6 +26,10 @@
 .name { margin: 0; font-size: 22px; font-weight: 800; color: var(--ld-ink); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .dateRange { margin: 0; font-size: 16px; color: #6b7385; font-weight: 500; letter-spacing: 0.2px; }
 .dateDash { margin: 0 10px; }
+.dateRow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+/* The retailer's one active draw. */
+.activeTag { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: #1f7a40; white-space: nowrap; }
+.activeDot { width: 8px; height: 8px; border-radius: 50%; background: #2f9e55; }
 
 .status { flex: none; padding: 3px 12px; border-radius: 999px; font-size: 14px; font-weight: 600; line-height: 1.4; white-space: nowrap; background: #eef0f6; color: #4b5468; }
 .status_open { background: #ddf6e4; color: #2f9e55; }

@@ -10,6 +10,7 @@ import LuckyDrawCampaign from '@/models/luckyDrawCampaignModel';
 import LuckyDraw from '@/models/luckyDrawModel';
 import LuckyDrawEntry from '@/models/luckyDrawEntryModel';
 import LuckyDrawWinner from '@/models/luckyDrawWinnerModel';
+import { isActiveDraw } from '@/lib/luckyDraw/display';
 import { DEMO_NAMES, createDemoLuckyDraws, removeMerchantLuckyDraws } from '@/lib/demo/luckyDrawDemo';
 
 const STORES = [
@@ -42,9 +43,12 @@ it('creates the six draws in their stages, with the same numbers as before', asy
   expect(byName[DEMO_NAMES.navratri]).toMatchObject({ drawType: 'live_online', status: 'active', entryCounter: 52 });
   expect(byName[DEMO_NAMES.ganesh]).toMatchObject({ drawType: 'physical', status: 'active', entryCounter: 45 });
   expect(byName[DEMO_NAMES.monsoon]).toMatchObject({ drawType: 'digital', status: 'ended', entryCounter: 60 });
-  expect(byName[DEMO_NAMES.weekend]).toMatchObject({ drawType: 'physical', status: 'active', entryCounter: 12 });
+  expect(byName[DEMO_NAMES.weekend]).toMatchObject({ drawType: 'physical', status: 'paused', entryCounter: 12 });
   expect(byName[DEMO_NAMES.newYear]).toMatchObject({ drawType: 'live_online', status: 'draft' });
   expect(byName[DEMO_NAMES.navratri].endDate.getTime()).toBe(now.getTime() - 60 * 60 * 1000); // closed 1 hour ago
+
+  // One active draw per retailer, as everywhere: its QR is the one on the dashboard.
+  expect(campaigns.filter((c) => isActiveDraw(c, now)).map((c) => c.name)).toEqual([DEMO_NAMES.diwali]);
 
   expect(await LuckyDrawEntry.countDocuments()).toBe(40 + 52 + 45 + 60 + 12);
   expect(await LuckyDraw.countDocuments()).toBe(5);

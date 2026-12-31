@@ -253,7 +253,7 @@ function EntryPage() {
       scanAgain(err.message);
       return true;
     }
-    if (["NOT_OPEN", "NOT_STARTED", "ENDED", "COUNTER_ONLY", "STORE_INACTIVE"].includes(err.code)) {
+    if (["NOT_OPEN", "NOT_STARTED", "ENDED", "COUNTER_ONLY", "STORE_INACTIVE", "NO_ENTRIES"].includes(err.code)) {
       setPhaseMessage(err.message);
       setPhase("closed");
       return true;

@@ -65,6 +65,8 @@ const luckyDrawCampaignSchema = new mongoose.Schema(
     // When the draw happens / winners are revealed; null on very old campaigns (the draw then follows endDate).
     revealDate: { type: Date, default: null },
     status: { type: String, enum: CAMPAIGN_STATUSES, default: 'draft', index: true },
+    // Holds the retailer's one active place (services/luckyDraw/activeSlotService). Only ever true or absent.
+    activeSlot: { type: Boolean, default: undefined },
     // Every bill of at least this many rupees earns exactly one entry.
     minBillAmount: { type: Number, required: true, min: 0 },
     // Optional goal for the number of entries, shown as "Entry progress" on the owner's list. Null = no target.
@@ -113,6 +115,8 @@ luckyDrawCampaignSchema.pre('validate', function () {
 });
 
 luckyDrawCampaignSchema.index({ merchantId: 1, status: 1 });
+// One active Lucky Draw per retailer.
+luckyDrawCampaignSchema.index({ merchantId: 1, activeSlot: 1 }, { unique: true, partialFilterExpression: { activeSlot: true }, name: 'one_active_draw' });
 
 export default mongoose.models.LuckyDrawCampaign ||
   mongoose.model('LuckyDrawCampaign', luckyDrawCampaignSchema);

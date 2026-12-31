@@ -38,8 +38,8 @@ function SuspendSheet({ campaign, onClose, onDone }) {
     setSaving(true);
     setError("");
     try {
-      await api(`/api/admin/lucky-draws/${campaign._id}/${lifting ? "unsuspend" : "suspend"}`, { method: "POST", body: { reason: reason.trim() } });
-      onDone(lifting ? "Suspension lifted." : "Lucky draw suspended.");
+      const result = await api(`/api/admin/lucky-draws/${campaign._id}/${lifting ? "unsuspend" : "suspend"}`, { method: "POST", body: { reason: reason.trim() } });
+      onDone(result?.heldPaused ? "Suspension lifted. The draw is paused, because the retailer has another active Lucky Draw." : lifting ? "Suspension lifted." : "Lucky draw suspended.");
     } catch (err) {
       setError(err.message);
       setSaving(false);
@@ -61,7 +61,7 @@ function SuspendSheet({ campaign, onClose, onDone }) {
       <div className={styles.form}>
         <p className={styles.muted} style={{ margin: 0 }}>
           {lifting
-            ? `The draw goes back to ${campaign.suspendedFromStatus || "paused"}.`
+            ? `The draw goes back to ${campaign.suspendedFromStatus || "paused"}.${campaign.suspendedFromStatus === "active" ? " If the retailer has another active draw by now, it comes back paused." : ""}`
             : "Customers can’t enter and the retailer can’t run, edit or cancel the draw until the suspension is lifted."}
         </p>
         <div className={styles.field}>

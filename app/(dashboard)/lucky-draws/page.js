@@ -8,15 +8,17 @@ import { Calculator, Plus, Search, Ticket, X } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
 import ActionRow from "@/components/luckyDraw/ActionRow";
 import ConfirmModal from "@/components/luckyDraw/ConfirmModal";
+import useActivateDraw, { NO_ENTRIES_YET } from "@/components/luckyDraw/useActivateDraw";
 import LuckyDrawCard from "@/components/luckyDraw/LuckyDrawCard";
 import PageHead from "@/components/luckyDraw/PageHead";
+import EntriesNotice from "@/components/luckyDraw/addon/EntriesNotice";
 import tabStyles from "@/components/dashboard/FilterTabs.module.css";
 import { SkeletonCardList } from "@/components/ui/SkeletonCard";
 import Snackbar from "@/components/ui/Snackbar";
 import { api } from "@/lib/luckyDraw/clientApi";
 import { formatNumber } from "@/lib/luckyDraw/calculator";
 import { prizeTotals } from "@/lib/luckyDraw/prizeCategories";
-import { daysUntil, drawStage, formatDayTime } from "@/lib/luckyDraw/display";
+import { daysUntil, drawStage, formatDayTime, isActiveDraw } from "@/lib/luckyDraw/display";
 import { WIZARD_STEP_COUNT, readWizardDraft } from "@/lib/luckyDraw/wizardDraft";
 import styles from "./luckyDraws.module.css";
 import list from "./list.module.css";
@@ -95,6 +97,7 @@ function LuckyDrawList() {
   const [deleteError, setDeleteError] = useState("");
   const [snackbar, setSnackbar] = useState(null);
   const closeSnackbar = useCallback(() => setSnackbar(null), []);
+  const { activate, switchBox } = useActivateDraw();
 
   useEffect(() => {
     let cancelled = false;
@@ -156,13 +159,23 @@ function LuckyDrawList() {
   /** Pause or resume entries from the card's menu, keeping the owner on the list. */
   const setEntries = useCallback(async (c, status) => {
     try {
-      await api(`/api/lucky-draws/campaigns/${c._id}/status`, { method: "PATCH", body: { status } });
-      setCampaigns((all) => all.map((x) => (x._id === c._id ? { ...x, status } : x)));
-      setSnackbar(status === "paused" ? `Entries paused for “${c.name}”` : `Entries open again for “${c.name}”`);
+      let paused = null;
+      let noEntries = false;
+      if (status === "active") {
+        const result = await activate({ id: c._id, name: c.name });
+        if (!result.started) return;
+        paused = result.paused;
+        noEntries = result.noEntries;
+      } else {
+        await api(`/api/lucky-draws/campaigns/${c._id}/status`, { method: "PATCH", body: { status } });
+      }
+      // Starting one pauses every other active draw.
+      setCampaigns((all) => all.map((x) => (x._id === c._id ? { ...x, status } : paused && isActiveDraw(x) ? { ...x, status: "paused" } : x)));
+      setSnackbar(status === "paused" ? `Entries paused for “${c.name}”` : `Entries open again for “${c.name}”${paused ? `. “${paused.name}” is paused` : ""}${noEntries ? `. ${NO_ENTRIES_YET}` : ""}`);
     } catch (err) {
       setSnackbar(err.message);
     }
-  }, []);
+  }, [activate]);
 
   // The card menu (see LuckyDrawCard): most items open the right place on the draw's page.
   const onAction = useCallback(
@@ -255,6 +268,7 @@ function LuckyDrawList() {
         </label>
       )}
 
+      <EntriesNotice />
       {draft && <DraftBanner draft={draft} />}
 
       <div className={`${tabStyles.tabsContainer} ${list.tabs}`} role="tablist" aria-label="Filter lucky draws">
@@ -296,6 +310,8 @@ function LuckyDrawList() {
           ))}
         </div>
       )}
+
+      {switchBox}
 
       <ConfirmModal
         isOpen={!!deleting && deleting.canDelete}

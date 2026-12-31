@@ -59,6 +59,9 @@ const luckyDrawEntrySchema = new mongoose.Schema(
     verificationMode: { type: String, enum: [...VERIFICATION_MODES, null], default: null },
     // The live QR code this entry was made with (one entry per code, by the index below).
     qrCodeId: { type: mongoose.Schema.Types.ObjectId, ref: 'LuckyDrawQrCode', default: undefined },
+    // The lot of add-on entries this one was taken from (luckyDrawCreditLotModel). Absent when entries
+    // were not counted: retailers without a limit, and every entry before the add-on.
+    creditLotId: { type: mongoose.Schema.Types.ObjectId, ref: 'LuckyDrawCreditLot', default: undefined },
     // Older entries were checked by SMS; new QR entries are checked with a code sent to the email.
     mobileVerified: { type: Boolean, default: false },
     emailVerified: { type: Boolean, default: false },

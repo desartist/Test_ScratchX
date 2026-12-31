@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Loader2, AlertCircle, ShieldCheck } from "lucide-react";
 import { useAuthContext } from "@/components/auth/AuthContext";
 import { useSubscription } from "@/components/subscription/SubscriptionContext";
+import { useInvalidateSubscription } from "@/hooks/queries/useSubscriptionQuery";
 import styles from "./checkout.module.css";
 
 export default function CheckoutPage() {
@@ -20,6 +21,9 @@ function CheckoutContent() {
   const searchParams = useSearchParams();
   const { refreshAccount } = useAuthContext();
   const { updatePlan } = useSubscription();
+  const invalidateSubscription = useInvalidateSubscription();
+  // Only changes the words on this page; the server decides what can be bought.
+  const renewing = searchParams.get("renew") === "1";
 
   const [plan, setPlan] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -164,6 +168,7 @@ function CheckoutContent() {
           // Payment successful — refresh account and plan data
           await refreshAccount();
           await updatePlan();
+          invalidateSubscription();
           setSuccess(true);
           setTimeout(() => {
             router.push("/dashboard");
@@ -215,6 +220,7 @@ function CheckoutContent() {
             // Payment successful — refresh account and plan data so sidebar + dashboard reflect new plan
             await refreshAccount();
             await updatePlan();
+            invalidateSubscription();
             setSuccess(true);
             setTimeout(() => {
               router.push("/dashboard");
@@ -262,7 +268,7 @@ function CheckoutContent() {
           <div className={styles.errorBox}>
             <AlertCircle size={32} />
             <p>{error || "Plan not found. Please select a plan from the available options."}</p>
-            <button onClick={() => router.push("/billing")} className={styles.backButton}>
+            <button onClick={() => router.push("/subscription")} className={styles.backButton}>
               Back to Plans
             </button>
           </div>
@@ -277,8 +283,12 @@ function CheckoutContent() {
         {success ? (
           <div className={styles.successBox}>
             <CheckCircle2 size={64} className={styles.successIcon} />
-            <h2>Plan Activated!</h2>
-            <p>Your {plan.name} plan is now active for lifetime.</p>
+            <h2>{renewing ? "Plan Renewed!" : "Plan Activated!"}</h2>
+            <p>
+              {renewing
+                ? `Your ${plan.name} plan has another 365 days of unlimited scratch cards.`
+                : `Your ${plan.name} plan is active, with 365 days of unlimited scratch cards.`}
+            </p>
             <p className={styles.redirectText}>Redirecting to dashboard...</p>
           </div>
         ) : (
@@ -288,7 +298,7 @@ function CheckoutContent() {
               <button onClick={() => router.back()} className={styles.backBtn}>
                 <ArrowLeft size={18} /> Back
               </button>
-              <h1>Review Your Purchase</h1>
+              <h1>{renewing ? "Renew Your Plan" : "Review Your Purchase"}</h1>
             </div>
 
             {/* Error Alert */}
@@ -302,10 +312,14 @@ function CheckoutContent() {
             {/* Plan Hero */}
             <div className={styles.planCard}>
               <div className={styles.planBadge}>
-                ✦ One-time · Lifetime Access
+                {renewing ? "✦ Renewal · 365 days" : "✦ One-time · Lifetime Access"}
               </div>
               <h2 className={styles.planName}>ScratchX {plan.name} Plan</h2>
-              <p className={styles.planDuration}>No recurring charges. Pay once, use forever.</p>
+              <p className={styles.planDuration}>
+                {renewing
+                  ? "Another 365 days of unlimited scratch cards, from today. No automatic charges."
+                  : "Lifetime access to ScratchX, with 365 days of unlimited scratch cards. No automatic charges."}
+              </p>
             </div>
 
             {/* Features */}
@@ -360,7 +374,9 @@ function CheckoutContent() {
               <p>
                 By confirming, you authorise ScratchX to charge{" "}
                 <strong>₹{plan.totalPrice.toLocaleString("en-IN")}</strong> via Razorpay.
-                Your plan activates instantly with lifetime access — no renewal needed.
+                {renewing
+                  ? "Your 365 days start as soon as the payment is confirmed."
+                  : "Your plan starts as soon as the payment is confirmed. After 365 days, renew it to continue with unlimited scratch cards."}
               </p>
             </div>
 

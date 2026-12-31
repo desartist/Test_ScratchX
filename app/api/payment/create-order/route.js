@@ -39,7 +39,7 @@ export async function POST(request) {
 
     // Parse request
     const body = await request.json();
-    const { planName, amount, merchantEmail } = body;
+    const { planName, merchantEmail } = body;
 
     const merchantId = account._id;
 
@@ -65,8 +65,8 @@ export async function POST(request) {
       );
     }
 
-    // Use provided amount or plan price
-    const finalAmount = amount || plan.price;
+    // Always our own price: never an amount sent by the browser.
+    const finalAmount = plan.price;
 
     if (finalAmount <= 0) {
       return NextResponse.json(

@@ -1,115 +1,36 @@
 "use client";
 
 import Link from "next/link";
-import React, { Suspense, useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, CalendarClock, CheckCircle2, Gift, LogIn, Maximize2, MessageCircle, PartyPopper, PauseCircle, QrCode, RefreshCw, ScanLine, Store, Ticket, Trophy, UserRound } from "lucide-react";
 import FlagGate from "@/components/luckyDraw/FlagGate";
-import { api } from "@/lib/luckyDraw/clientApi";
-import { LIVE_QR_POLL_MS } from "@/lib/luckyDraw/constants";
+import useLiveQr from "@/hooks/useLiveQr";
 import { formatINR, formatNumber } from "@/lib/luckyDraw/calculator";
 import { formatDay } from "@/lib/luckyDraw/display";
-import { REQUEST_TIMEOUT_MS, SCANNED_NOTE_MS, STALE_AFTER_MS, screenProblem } from "@/lib/luckyDraw/liveScreen";
 import live from "./live.module.css";
 
 // The customer's steps, in the draw's own way of checking their number.
 const CONFIRM_STEP = {
   whatsapp: { icon: MessageCircle, title: "Confirm on WhatsApp", text: "and get your entry ID", details: "your mobile number and name" },
 };
+const neverChanges = () => () => {};
 const NO_CODE_STEP = { icon: Ticket, title: "Get your entry ID", text: "keep it for the draw", details: "your mobile number and name" };
 
 /**
- * A store screen (tablet, TV or phone) showing the live QR. Each code lets one customer in, so the page
- * asks the server every couple of seconds whether its code was scanned and shows the next one when it was.
+ * A store screen (tablet, TV or phone) showing the live QR (useLiveQr): each code lets one customer in,
+ * and the next one shows when it was scanned.
  * While the server can't be reached the old code is dimmed, never shown as current: it may be used.
  */
 function LiveQrScreen() {
   const search = useSearchParams();
   const campaignParam = search.get("campaign");
   const storeParam = search.get("store");
-  const [qr, setQr] = useState(null);
-  const [problem, setProblem] = useState(null);
-  const [stale, setStale] = useState(false);
-  // A customer just scanned: shown for a moment, beside the new code (the next customer never waits).
-  const [scanned, setScanned] = useState(false);
-  const [canFullScreen, setCanFullScreen] = useState(false);
-  const screen = useRef(null);
-
+  // `scanned`: a customer just scanned, shown for a moment beside the new code (the next customer never waits).
+  const { qr, problem, stale, scanned } = useLiveQr({ campaignId: campaignParam, storeId: storeParam });
   // iPhones have no full screen for a page: no button that does nothing.
-  useEffect(() => setCanFullScreen(document.fullscreenEnabled === true), []);
-
-  useEffect(() => {
-    if (!campaignParam) return undefined;
-    let timer;
-    let noteTimer;
-    let cancelled = false;
-    let busy = false;
-    let stopped = false;
-    let have = "";
-    let lastAnswer = Date.now();
-    const checkStale = () => setStale(!!have && Date.now() - lastAnswer > STALE_AFTER_MS);
-
-    const load = async () => {
-      // One request at a time; none while nobody can see the page (it asks at once when shown again).
-      if (busy || stopped || cancelled || document.visibilityState === "hidden") return;
-      clearTimeout(timer);
-      busy = true;
-      let next = LIVE_QR_POLL_MS;
-      const abort = new AbortController();
-      const timeout = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
-      try {
-        const query = new URLSearchParams({ ...(storeParam ? { store: storeParam } : {}), ...(have ? { have } : {}) });
-        const data = await api(`/api/lucky-draws/campaigns/${encodeURIComponent(campaignParam)}/live-qr?${query}`, { signal: abort.signal });
-        if (cancelled) return;
-        if (data.changed) {
-          have = data.qrCodeId;
-          setQr(data);
-          if (data.reason === "scanned") {
-            setScanned(true);
-            clearTimeout(noteTimer);
-            noteTimer = setTimeout(() => setScanned(false), SCANNED_NOTE_MS);
-          }
-        }
-        next = data.pollMs || next;
-        lastAnswer = Date.now();
-        setStale(false);
-        setProblem(null);
-      } catch (err) {
-        if (cancelled) return;
-        const found = screenProblem(err);
-        if (found.kind !== "offline") {
-          // The code is off the screen: ask for a whole new one when entries reopen.
-          have = "";
-          setQr((shown) => (shown ? { ...shown, dataUrl: null } : shown));
-          setScanned(false);
-          setStale(false);
-        }
-        setProblem(found);
-        next = found.retryMs;
-        stopped = next === null;
-      } finally {
-        clearTimeout(timeout);
-        busy = false;
-        if (!cancelled && !stopped) timer = setTimeout(load, next);
-      }
-    };
-
-    const onVisible = () => {
-      if (document.visibilityState !== "visible") return;
-      checkStale();
-      load();
-    };
-    load();
-    const staleTimer = setInterval(checkStale, 1000);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      clearTimeout(noteTimer);
-      clearInterval(staleTimer);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [campaignParam, storeParam]);
+  const canFullScreen = useSyncExternalStore(neverChanges, () => document.fullscreenEnabled === true, () => false);
+  const screen = useRef(null);
 
   // Keep a tablet's screen on while the QR is showing (where the browser allows it).
   useEffect(() => {
@@ -178,6 +99,7 @@ function LiveQrScreen() {
                 <strong className={live.stoppedTitle}>{stoppedBy.title}</strong>
                 {stoppedBy.text && <span className={live.stoppedText}>{stoppedBy.text}</span>}
                 {stoppedBy.kind === "signed_out" && <Link className={live.signIn} href="/auth/login">Sign in again</Link>}
+                {stoppedBy.action && <Link className={live.signIn} href={stoppedBy.action.href}>{stoppedBy.action.label}</Link>}
               </div>
             ) : (
               <>

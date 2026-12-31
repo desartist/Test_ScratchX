@@ -64,7 +64,7 @@ const OnboardingHeroCard = ({ mainStore, variantContent }) => {
             <ChevronRight size={18} />
           </a>
           <a
-            href="/billing/upgrade"
+            href="/subscription"
             className={styles.secondaryCta}
             onClick={handleUpgradeClick}
           >

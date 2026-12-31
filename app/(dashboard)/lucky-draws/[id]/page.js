@@ -8,6 +8,8 @@ import FlagGate from "@/components/luckyDraw/FlagGate";
 import ActionRow from "@/components/luckyDraw/ActionRow";
 import AddEntryModal from "@/components/luckyDraw/AddEntryModal";
 import ConfirmModal from "@/components/luckyDraw/ConfirmModal";
+import EntriesNotice from "@/components/luckyDraw/addon/EntriesNotice";
+import useActivateDraw, { NO_ENTRIES_YET } from "@/components/luckyDraw/useActivateDraw";
 import { BADGE_VARIANT } from "@/components/luckyDraw/LuckyDrawCard";
 import Badge from "@/components/dashboard/Badge";
 import tabStyles from "@/components/dashboard/FilterTabs.module.css";
@@ -233,6 +235,7 @@ function LuckyDrawDetail() {
   const [tab, setTab] = useState("overview");
   const [arrival, setArrival] = useState(null);
   const [now, setNow] = useState(null);
+  const { activate, switchBox } = useActivateDraw();
 
   const load = useCallback(async () => {
     try {
@@ -251,8 +254,7 @@ function LuckyDrawDetail() {
     if (TABS.some(([key]) => key === params.get("tab"))) setTab(params.get("tab"));
     // "Extend" in a list card's menu opens the Extend dates sheet straight away.
     if (params.get("extend")) setShowExtend(true);
-    if (params.get("published")) setArrival({ kind: "published" });
-    else if (params.get("saved")) setArrival({ kind: "saved" });
+    if (params.get("saved")) setArrival({ kind: "saved" });
     else if (params.get("picked")) setArrival({ kind: "picked" });
     else if (params.get("notPublished")) setArrival({ kind: "draft", message: params.get("notPublished") });
   }, [load]);
@@ -267,9 +269,11 @@ function LuckyDrawDetail() {
     setError("");
     setNotice("");
     try {
-      await action();
+      // An action may answer { done } with its own message ("" for none).
+      const result = await action();
       await load();
-      if (done) setNotice(done);
+      const message = result?.done ?? done;
+      if (message) setNotice(message);
     } catch (err) {
       showError(err.message);
     } finally {
@@ -340,7 +344,17 @@ function LuckyDrawDetail() {
   const livePath = `/lucky-draws/${id}/live`;
 
   const setStatus = (status) =>
-    perform("status", () => api(`/api/lucky-draws/campaigns/${id}/status`, { method: "PATCH", body: { status } }), status === "paused" ? "Entries paused." : status === "active" && !isDraft ? "Entries open again." : "");
+    perform(
+      "status",
+      async () => {
+        if (status !== "active") return api(`/api/lucky-draws/campaigns/${id}/status`, { method: "PATCH", body: { status } });
+        const { started, paused, noEntries } = await activate({ id, name: campaign.name });
+        if (!started) return { done: "" };
+        setArrival(null);
+        return { done: [isDraft ? "Published." : "Entries open again.", paused && `“${paused.name}” is paused.`, noEntries && NO_ENTRIES_YET].filter(Boolean).join(" ") };
+      },
+      "Entries paused.",
+    );
   const qrStores = entryDraw.stores;
   const toolStore = qrStores.find((s) => String(s.storeId) === String(toolStoreId)) || qrStores[0] || null;
   const liveScreenHref = (storeId) => `/lucky-draws/qr/live?campaign=${id}${storeId ? `&store=${encodeURIComponent(String(storeId))}` : ""}`;
@@ -443,12 +457,7 @@ function LuckyDrawDetail() {
       <Link href="/lucky-draws" className={d.back}><ChevronLeft size={16} aria-hidden="true" />Back</Link>
 
       <div className={d.banners}>
-        {arrival?.kind === "published" && (
-          <div className={styles.okBox} role="status">
-            <CheckCircle2 size={18} aria-hidden="true" />
-            <span><strong>Published.</strong> Entries open {formatDayTime(campaign.startDate)}.{takesQr ? " Put the QR code at your counters." : ""}</span>
-          </div>
-        )}
+        {campaign.status === "active" && !entriesClosed && <EntriesNotice />}
         {arrival?.kind === "saved" && (
           <div className={styles.okBox} role="status"><CheckCircle2 size={18} aria-hidden="true" /><span><strong>Changes saved.</strong></span></div>
         )}
@@ -783,6 +792,8 @@ function LuckyDrawDetail() {
           }}
         />
       )}
+
+      {switchBox}
 
       <ConfirmModal
         isOpen={showRun}

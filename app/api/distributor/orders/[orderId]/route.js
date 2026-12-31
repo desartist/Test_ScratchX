@@ -1,13 +1,13 @@
 /**
  * GET /api/distributor/orders/[orderId] - Get order details
- * POST /api/distributor/orders/[orderId]/confirm - Confirm payment
+ * (confirming an order without a payment is closed; see the 'confirm' action below)
  * POST /api/distributor/orders/[orderId]/cancel - Cancel order
  */
 
 import { NextResponse } from 'next/server';
 import { connectDB } from '@/lib/connectDB';
 import { requireAuth } from '@/lib/auth';
-import { purchaseService, notificationService } from '@/lib/services/distributor';
+import { purchaseService } from '@/lib/services/distributor';
 
 export async function GET(request, { params }) {
   try {
@@ -69,30 +69,11 @@ export async function POST(request, { params }) {
     const action = body.action;
 
     if (action === 'confirm') {
-      // Confirm payment
-      const order = await purchaseService.confirmPayment(
-        params.orderId,
-        body.paymentReference,
-        account._id
-      );
-
-      // Send notification
-      await notificationService.notifyPurchaseSuccess(account._id, {
-        orderNumber: order.orderNumber,
-        totalAmount: order.pricing.grandTotal,
-        orderId: order._id,
-      });
-
+      // Closed: it marked the distributor's own order as paid without any payment. Orders are confirmed
+      // only by a verified payment (POST /api/distributor/plans/verify).
       return NextResponse.json(
-        {
-          success: true,
-          message: 'Payment confirmed and inventory updated',
-          data: {
-            orderId: order._id,
-            status: order.orderStatus,
-          },
-        },
-        { status: 200 }
+        { success: false, error: 'Orders are confirmed after payment. Please buy plans in the Marketplace.', code: 'PAYMENT_REQUIRED' },
+        { status: 410 }
       );
     } else if (action === 'cancel') {
       // Cancel order

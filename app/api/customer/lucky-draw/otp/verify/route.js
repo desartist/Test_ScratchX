@@ -5,6 +5,7 @@ import { entrySessionId } from '@/lib/luckyDraw/entrySession';
 import { verifiedContactToken } from '@/lib/luckyDraw/tokens';
 import { maskPhone } from '@/lib/luckyDraw/rememberedCustomer';
 import { requireEntryAccess } from '@/lib/services/luckyDraw/verificationService';
+import { assertEntriesLeft } from '@/lib/services/luckyDraw/entryCredits';
 import { loadOpenCampaign } from '@/lib/services/luckyDraw/entryGate';
 import { assertNotRegistered, verifyEntryCode } from '@/lib/services/luckyDraw/emailOtpService';
 
@@ -27,6 +28,7 @@ export async function POST(request) {
     const access = requireEntryAccess(body.accessToken, sessionId, body.campaignId, now);
     const campaign = await loadOpenCampaign(access.campaignId, now, 'qr');
     await assertNotRegistered(campaign, body.customerMobile);
+    await assertEntriesLeft(campaign.merchantId, now);
     await verifyEntryCode({ campaignId: campaign._id, phone: body.customerMobile, code: body.code, now });
     return ok({
       verifiedToken: verifiedContactToken({ campaignId: campaign._id, phone: body.customerMobile, sessionId, now: now.getTime() }),

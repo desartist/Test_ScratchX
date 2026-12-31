@@ -71,7 +71,7 @@ export default function NoSubscriptionCard() {
 
         <div className={styles.ctaSection}>
           <button
-            onClick={() => router.push("/billing/upgrade")}
+            onClick={() => router.push("/subscription")}
             className={styles.primaryButton}
           >
             <span>Upgrade Now</span>

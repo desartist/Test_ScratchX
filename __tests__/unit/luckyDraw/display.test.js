@@ -107,3 +107,14 @@ describe('draw type and prize level wording', () => {
     expect(describeMinBill(0)).toBe('Every bill gets 1 entry');
   });
 });
+
+describe('isActiveDraw', () => {
+  const { isActiveDraw } = require('@/lib/luckyDraw/display');
+  const now = new Date('2026-12-30T10:00:00Z');
+  it('is a started draw whose entries have not closed, also when they open later', () => {
+    expect(isActiveDraw({ status: 'active', endDate: '2026-12-31T10:00:00Z' }, now)).toBe(true);
+    expect(isActiveDraw({ status: 'active', startDate: '2027-01-05T10:00:00Z', endDate: '2027-01-09T10:00:00Z' }, now)).toBe(true);
+    expect(isActiveDraw({ status: 'active', endDate: '2026-12-29T10:00:00Z' }, now)).toBe(false);
+    for (const status of ['draft', 'paused', 'ended', 'cancelled', 'suspended']) expect(isActiveDraw({ status, endDate: '2026-12-31T10:00:00Z' }, now)).toBe(false);
+  });
+});

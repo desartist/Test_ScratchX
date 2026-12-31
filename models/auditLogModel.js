@@ -24,6 +24,7 @@ const auditLogSchema = new mongoose.Schema({
       "ACCOUNT_DELETE",
       "ACCOUNT_RESTORE",
       "PLATFORM_NOTICE_ACCEPTED",
+      "LUCKY_DRAW_OFFER_UPDATE",
     ],
     required: true,
     index: true,

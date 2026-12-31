@@ -5,6 +5,7 @@ import { couponQuantityPlan, minimumAllocation, requiredAllocation } from '@/lib
 import subscriptionValidationService from '@/lib/services/subscriptionValidationService';
 import scratchEntitlementService from '@/lib/scratchEntitlementService';
 import { requireAuth } from '@/lib/auth';
+import { DAYS_ENDED, RENEW_PATH } from '@/lib/planRenewal';
 
 export async function POST(request, { params }) {
   try {
@@ -185,8 +186,7 @@ export async function POST(request, { params }) {
 
       // Gate allocation on the subscription scratch entitlement.
       // Business rule: during the 365-day unlimited grant, allocation is unlimited.
-      // After it expires, the merchant must have purchased scratch packs; otherwise
-      // they are prompted to buy more.
+      // After it expires, only scratches left in earlier packs can be used; then the plan must be renewed.
       const entitlement = await scratchEntitlementService.checkEntitlement(
         userId,
         'merchant'
@@ -196,10 +196,9 @@ export async function POST(request, { params }) {
         return Response.json(
           {
             success: false,
-            error:
-              'Your unlimited scratches have expired. Purchase a scratch package to allocate scratches to this campaign.',
-            actionRequired: 'purchase_scratches',
-            actionUrl: '/billing/scratch-packs',
+            error: DAYS_ENDED,
+            actionRequired: 'renew_plan',
+            actionUrl: RENEW_PATH,
           },
           { status: 403 }
         );
@@ -212,9 +211,9 @@ export async function POST(request, { params }) {
           return Response.json(
             {
               success: false,
-              error: `Insufficient scratches. Available: ${packRemaining}, Requested: ${amountToAdd}. Purchase more to continue.`,
-              actionRequired: 'purchase_scratches',
-              actionUrl: '/billing/scratch-packs',
+              error: `Insufficient scratches. Available: ${packRemaining}, Requested: ${amountToAdd}. Renew your plan for unlimited scratch cards.`,
+              actionRequired: 'renew_plan',
+              actionUrl: RENEW_PATH,
               details: { available: packRemaining, requested: amountToAdd },
             },
             { status: 400 }

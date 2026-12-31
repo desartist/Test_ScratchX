@@ -7,8 +7,10 @@ import { useAuthContext } from "@/components/auth/AuthContext";
 import FlagGate from "@/components/luckyDraw/FlagGate";
 import PageHead from "@/components/luckyDraw/PageHead";
 import SelectMenu from "@/components/luckyDraw/SelectMenu";
+import AddonTab from "@/components/luckyDraw/admin/AddonTab";
 import AuditList from "@/components/luckyDraw/admin/AuditList";
 import RedrawRequests from "@/components/luckyDraw/admin/RedrawRequests";
+import { LUCKY_DRAW_ADDON_ENABLED } from "@/lib/featureFlags";
 import { api } from "@/lib/luckyDraw/clientApi";
 import { formatNumber } from "@/lib/luckyDraw/calculator";
 import { DRAW_TYPE_LABEL, drawStage, formatDay } from "@/lib/luckyDraw/display";
@@ -17,6 +19,7 @@ import styles from "../lucky-draws/luckyDraws.module.css";
 const TABS = [
   ["draws", "Lucky draws"],
   ["requests", "Replacement requests"],
+  ...(LUCKY_DRAW_ADDON_ENABLED === true ? [["addon", "Add-on"]] : []),
   ["audit", "Audit log"],
 ];
 const STATUS_OPTIONS = [
@@ -237,6 +240,7 @@ function AdminLuckyDraws() {
         </div>
         {tab === "draws" && <DrawsTab onStats={setStats} />}
         {tab === "requests" && <RequestsTab canDecide={canDecide} />}
+        {tab === "addon" && <AddonTab canEdit={canDecide} />}
         {tab === "audit" && <AuditTab />}
       </div>
     </div>

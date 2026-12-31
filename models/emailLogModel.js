@@ -38,6 +38,7 @@ const emailLogSchema = new mongoose.Schema(
         'luckyDrawWinner',
         'luckyDrawNonWinner',
         'luckyDrawOtp',
+        'luckyDrawAddonAlert',
       ],
       index: true,
     },

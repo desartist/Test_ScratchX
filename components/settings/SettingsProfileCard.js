@@ -39,6 +39,9 @@ export default function SettingsProfileCard({ merchant }) {
     phone: merchant?.phone || "",
     businessType: isCustomType ? "Other" : savedBusinessType,
   });
+  // The new mobile number a code was sent to, and what was typed for it.
+  const [codeSentTo, setCodeSentTo] = useState("");
+  const [phoneCode, setPhoneCode] = useState("");
   const [otherBusinessType, setOtherBusinessType] = useState(isCustomType ? savedBusinessType : "");
 
   // Prefer live AuthContext account (updated by refreshAccount after upload),
@@ -59,7 +62,35 @@ export default function SettingsProfileCard({ merchant }) {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+    // Another number needs another code.
+    if (name === "phone") setCodeSentTo("");
     setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  // A new mobile number is saved only with the code sent to it (when the server asks for one).
+  const askForPhoneCode = async () => {
+    const response = await fetch("/api/settings/profile/phone-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ phone: formData.phone }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "We couldn't send the code");
+    setPhoneCode("");
+    setCodeSentTo(formData.phone);
+  };
+
+  const resendPhoneCode = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      await askForPhoneCode();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSave = async () => {
@@ -74,13 +105,19 @@ export default function SettingsProfileCard({ merchant }) {
         body: JSON.stringify({
           name: formData.name,
           phone: formData.phone,
+          ...(codeSentTo ? { phoneCode } : {}),
           businessType: formData.businessType === "Other" ? (otherBusinessType.trim() || "Other") : formData.businessType,
         }),
       });
       if (!response.ok) {
         const data = await response.json();
+        if (data.code === "PHONE_CODE_REQUIRED") {
+          await askForPhoneCode();
+          return;
+        }
         throw new Error(data.error || "Failed to save profile");
       }
+      setCodeSentTo("");
       setSuccess(true);
       setIsEditing(false);
       setTimeout(() => setSuccess(false), 3000);
@@ -98,6 +135,7 @@ export default function SettingsProfileCard({ merchant }) {
       businessType: merchant?.profile?.businessType || "",
     });
     setIsEditing(false);
+    setCodeSentTo("");
     setError(null);
   };
 
@@ -278,6 +316,27 @@ export default function SettingsProfileCard({ merchant }) {
               />
             </div>
 
+            {codeSentTo && (
+              <div className={styles.formGroup}>
+                <label htmlFor="profile-phone-code">Verification Code</label>
+                <input
+                  id="profile-phone-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  value={phoneCode}
+                  onChange={(e) => setPhoneCode(e.target.value.replace(/\D/g, ""))}
+                  className={styles.input}
+                  placeholder="6-digit code"
+                />
+                <p className={styles.codeHint} role="status">
+                  We sent a code on WhatsApp to {codeSentTo}. Enter it, then save.{" "}
+                  <button type="button" className={styles.codeResend} onClick={resendPhoneCode} disabled={loading}>Send it again</button>
+                </p>
+              </div>
+            )}
+
             <div className={styles.formGroup}>
               <label>Business Type</label>
               <select
@@ -316,7 +375,7 @@ export default function SettingsProfileCard({ merchant }) {
               <button
                 className={styles.saveBtn}
                 onClick={handleSave}
-                disabled={loading}
+                disabled={loading || (!!codeSentTo && phoneCode.length !== 6)}
               >
                 <Save size={18} />
                 {loading ? "Saving..." : "Save Changes"}

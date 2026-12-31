@@ -25,7 +25,7 @@ import {
   IconWallet,
 } from "./shared/NavIcons";
 import styles from "./DashboardLayout.module.css";
-import { SALES_EXECUTIVE_ENABLED, LUCKY_DRAW_ENABLED } from "@/lib/featureFlags";
+import { SALES_EXECUTIVE_ENABLED, LUCKY_DRAW_ADDON_ENABLED, LUCKY_DRAW_ENABLED } from "@/lib/featureFlags";
 import { IS_DEMO, demoNavItems } from "@/lib/demoMode";
 import ExitDemoButton from "@/components/demo/ExitDemoButton";
 
@@ -97,6 +97,12 @@ export default function DashboardLayout({ children, role }) {
   // must match the server) would throw a hydration mismatch.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // A new page starts at its top. Next.js leaves the scroll alone when the page's top is still inside the
+  // window, but on phones the fixed top bar (57px) covers it, hiding the title and the Back arrow.
+  // Further down it is a place the browser restored (Back), so that stays.
+  useEffect(() => {
+    if (window.scrollY > 0 && window.scrollY <= 60 && !window.location.hash) window.scrollTo(0, 0);
+  }, [pathname]);
   // Explicit expand/collapse overrides for nav items with sub-items — when a
   // href isn't in here, expansion falls back to whether the user is
   // currently on that item or one of its children (see isNavGroupExpanded).
@@ -307,6 +313,7 @@ export default function DashboardLayout({ children, role }) {
                       { label: "Instant Win", href: "/campaign" },
                       { label: "Lucky Draw", href: "/lucky-draws" },
                       { label: "Redeem prizes", href: "/lucky-draws/redeem" },
+                      ...(LUCKY_DRAW_ADDON_ENABLED === true ? [{ label: "Plan & Usage", href: "/lucky-draws/usage" }] : []),
                     ],
                   }
                 : {}),

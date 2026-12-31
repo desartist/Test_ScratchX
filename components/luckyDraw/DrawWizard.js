@@ -8,6 +8,7 @@ import Sheet from "@/components/luckyDraw/Sheet";
 import ConfirmModal from "@/components/luckyDraw/ConfirmModal";
 import SelectMenu from "@/components/luckyDraw/SelectMenu";
 import FieldError from "@/components/luckyDraw/FieldError";
+import useActivateDraw, { keptAsDraft } from "@/components/luckyDraw/useActivateDraw";
 import { focusFirstError } from "@/components/luckyDraw/focusFirstError";
 import { api, toISTInputValue } from "@/lib/luckyDraw/clientApi";
 import { CUSTOMER_FIELD_MODES, DRAW_TYPES, MAX_TOTAL_WINNERS } from "@/lib/luckyDraw/constants";
@@ -15,6 +16,7 @@ import { MAX_SMALLER_PRIZES, blankLevel, blankWizardForm, buildCampaignBody, ent
 import { storeHasLocation } from "@/lib/luckyDraw/storeRules";
 import { formatINR, formatNumber, parseAmount } from "@/lib/luckyDraw/calculator";
 import { prizeLevelLabel, formatDay, formatDayTime } from "@/lib/luckyDraw/display";
+import { noteJustPublished } from "@/lib/luckyDraw/justPublished";
 import { compressPrizeImage } from "@/lib/luckyDraw/imageCompress";
 import { clearWizardDraft, hasProgress, readWizardDraft, writeWizardDraft } from "@/lib/luckyDraw/wizardDraft";
 import styles from "@/app/(dashboard)/lucky-draws/luckyDraws.module.css";
@@ -190,6 +192,7 @@ function PrizeCard({ levelKey, rank, level, errors, onChange, onPickImage, image
  */
 export default function DrawWizard({ editId = null }) {
   const router = useRouter();
+  const { activate, switchBox } = useActivateDraw();
   const [form, setForm] = useState(blankWizardForm);
   // The Lucky Draw being edited (null when creating), and whether it is already published.
   const [editing, setEditing] = useState(null);
@@ -401,12 +404,25 @@ export default function DrawWizard({ editId = null }) {
       router.push(`/lucky-draws/${editId}?saved=1`);
       return;
     }
+    await publishSaved(editId);
+  }
+
+  /** Publishes the saved draw and opens the dashboard with its QR. If it can't go live, or the owner keeps the active one, it stays a draft and its page says why. */
+  async function publishSaved(id) {
+    let why = "";
     try {
-      await api(`/api/lucky-draws/campaigns/${editId}/status`, { method: "PATCH", body: { status: "active" } });
-      router.push(`/lucky-draws/${editId}?published=1`);
+      const { started, active, noEntries } = await activate({ id, name: form.name.trim() });
+      if (!started) why = keptAsDraft(active);
+      else {
+        // The dashboard shows the live QR of the active draw, so customers can enter at once.
+        noteJustPublished({ id: String(id), name: form.name.trim(), noEntries: !!noEntries });
+        router.push("/merchant-overview");
+        return;
+      }
     } catch (err) {
-      router.push(`/lucky-draws/${editId}?notPublished=${encodeURIComponent(err.message)}`);
+      why = err.message;
     }
+    router.push(`/lucky-draws/${id}?notPublished=${encodeURIComponent(why)}`);
   }
 
   async function save(publish) {
@@ -444,13 +460,7 @@ export default function DrawWizard({ editId = null }) {
       router.push(`/lucky-draws/${created._id}`);
       return;
     }
-    try {
-      await api(`/api/lucky-draws/campaigns/${created._id}/status`, { method: "PATCH", body: { status: "active" } });
-      router.push(`/lucky-draws/${created._id}?published=1`);
-    } catch (err) {
-      // Saved, but could not go live (for example the plan's campaign limit): show it on its page.
-      router.push(`/lucky-draws/${created._id}?notPublished=${encodeURIComponent(err.message)}`);
-    }
+    await publishSaved(created._id);
   }
 
   const leaveTo = editId ? `/lucky-draws/${editId}` : "/lucky-draws";
@@ -823,6 +833,8 @@ export default function DrawWizard({ editId = null }) {
       >
         <p className={styles.muted} style={{ margin: 0 }}>{editId ? "Nothing you changed here has been saved yet." : "Your progress is saved on this device."}</p>
       </Sheet>
+
+      {switchBox}
 
       <ConfirmModal
         isOpen={!!removingLevel}

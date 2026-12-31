@@ -140,18 +140,15 @@ describe('setCampaignStatus', () => {
     await expect(setCampaignStatus(String(merchantId), String(past._id), 'active')).rejects.toThrow(/end date/i);
   });
 
-  it('caps active Lucky Draws with their own plan limit, ignoring scratch campaigns', async () => {
-    checkPlanAccess.mockResolvedValue({ allowed: true, plan: { name: 'Smart', limits: { maxCampaigns: 1, maxLuckyDrawCampaigns: 2 } } });
+  it('allows one active Lucky Draw whatever the plan says, ignoring scratch campaigns', async () => {
+    checkPlanAccess.mockResolvedValue({ allowed: true, plan: { name: 'Smart', limits: { maxCampaigns: 1, maxLuckyDrawCampaigns: 3 } } });
     const merchantId = newId();
     // Scratch campaigns are over their own cap, which must not block a Lucky Draw.
     await Campaign.collection.insertMany([{ merchantId, status: 'active' }, { merchantId, status: 'active' }]);
     const first = await draftCampaign(merchantId);
     await expect(setCampaignStatus(String(merchantId), String(first._id), 'active')).resolves.toMatchObject({ status: 'active' });
-
-    await LuckyDrawCampaign.create(campaignData({ merchantId, status: 'active' }));
-    const third = await draftCampaign(merchantId);
-    await expect(setCampaignStatus(String(merchantId), String(third._id), 'active')).rejects.toThrow(ConflictError);
-    await expect(setCampaignStatus(String(merchantId), String(third._id), 'active')).rejects.toThrow(/allows 2 active Lucky Draws/);
+    const second = await draftCampaign(merchantId);
+    await expect(setCampaignStatus(String(merchantId), String(second._id), 'active')).rejects.toMatchObject({ code: 'ANOTHER_DRAW_ACTIVE' });
     // Scratch campaigns were not touched.
     expect(await Campaign.collection.countDocuments({ merchantId, status: 'active' })).toBe(2);
   });
