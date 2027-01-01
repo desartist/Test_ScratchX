@@ -10,14 +10,14 @@ import { entriesMessage } from "@/lib/luckyDraw/addonText";
 import { USAGE_PATH } from "./AddonScreens";
 import u from "./usage.module.css";
 
-/** The message with where to go about it: { href, label }. */
+/** The message with where to go about it: { href, label }, or null. */
 export function EntriesNoticeView({ message, action }) {
   const Icon = message.tone === "few" ? AlertTriangle : CircleSlash;
   return (
     <div className={`${u.message} ${message.tone === "few" ? "" : u.messageNone}`} role="status">
       <Icon size={20} aria-hidden="true" />
       <strong>{message.text}</strong>
-      <Link href={action.href}>{action.label}<ChevronRight size={16} aria-hidden="true" /></Link>
+      {action && <Link href={action.href}>{action.label}<ChevronRight size={16} aria-hidden="true" /></Link>}
     </div>
   );
 }

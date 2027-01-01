@@ -35,6 +35,8 @@ function load(demo) {
     out.middleware = require('@/middleware').middleware;
     out.Account = require('@/models/accountModel').default;
     out.Session = require('@/models/sessionModel').default;
+    out.flags = require('@/lib/featureFlags');
+    for (const name of ['Activation', 'Campaign', 'CreditLot', 'Entry', 'Ledger']) out[name] = require(`@/models/luckyDraw${name}Model`).default;
   });
   if (previous === undefined) delete process.env.DEMO_MODE;
   else process.env.DEMO_MODE = previous;
@@ -142,4 +144,39 @@ it('lets many people use the same demo account at once (no 3-device limit), with
   expect(await mongoose.connection.db.collection('notifications').countDocuments({ ownerId: retailer._id })).toBe(0);
   const fresh = await Account.findById(retailer._id).lean();
   expect(fresh.lastLoginAt ?? null).toBeNull();
+});
+
+describe('the Lucky Draw add-on on the demo', () => {
+  it('is switched on there, and on no other deployed site', () => {
+    expect(demo.flags.LUCKY_DRAW_ADDON_ENABLED).toBe(true);
+    expect(load(false).flags.LUCKY_DRAW_ADDON_ENABLED).toBe(false);
+  });
+
+  it('every Wholesaler demo starts with the activation card, without breaking one still going on', async () => {
+    await Account.updateOne({ email: 'wholesaler@demo.thescratchx.com' }, { $set: { status: 'active' } });
+    const wholesaler = await Account.findOne({ email: 'wholesaler@demo.thescratchx.com' });
+    const id = () => new mongoose.Types.ObjectId();
+    const activate = async (merchantId, minutesAgo) => {
+      await demo.Activation.collection.insertOne({ merchantId, activatedAt: new Date(Date.now() - minutesAgo * 60000) });
+      await demo.CreditLot.collection.insertOne({ merchantId, source: String(id()) });
+      await demo.Ledger.collection.insertOne({ merchantId, lotId: id(), type: 'granted' });
+      const campaignId = id();
+      await demo.Campaign.collection.insertOne({ _id: campaignId, merchantId, name: 'Made in a demo' });
+      await demo.Entry.collection.insertOne({ campaignId, drawId: id(), entryNumber: 1 });
+    };
+    const left = async (merchantId) => [await demo.Activation.countDocuments({ merchantId }), await demo.CreditLot.countDocuments({ merchantId }), await demo.Ledger.countDocuments({ merchantId }), await demo.Campaign.countDocuments({ merchantId })];
+    await activate(wholesaler._id, 10);
+    await activate(retailer._id, 600);
+    expect((await login({ persona: 'wholesaler' })).status).toBe(200);
+    expect(await left(wholesaler._id)).toEqual([1, 1, 1, 1]);
+
+    await demo.Activation.collection.updateOne({ merchantId: wholesaler._id }, { $set: { activatedAt: new Date(Date.now() - 31 * 60000) } });
+    expect((await login({ persona: 'retailer' })).status).toBe(200);
+    expect(await left(wholesaler._id)).toEqual([1, 1, 1, 1]);
+    expect((await login({ persona: 'wholesaler' })).status).toBe(200);
+    expect(await left(wholesaler._id)).toEqual([0, 0, 0, 0]);
+    // The Retailer keeps the add-on and its draws.
+    expect(await left(retailer._id)).toEqual([1, 1, 1, 1]);
+    expect(await demo.Entry.countDocuments()).toBe(1);
+  });
 });

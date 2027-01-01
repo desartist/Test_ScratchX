@@ -8,6 +8,7 @@ import { useLuckyDrawAddonQuery } from "@/hooks/queries/useLuckyDrawAddonQuery";
 import { useLuckyDrawCardQuery } from "@/hooks/queries/useLuckyDrawCardQuery";
 import { dayLabel, entriesMessage, priceLine } from "@/lib/luckyDraw/addonText";
 import { pluralEntries } from "@/lib/luckyDraw/clientApi";
+import { IS_DEMO } from "@/lib/demoMode";
 import { formatDay } from "@/lib/luckyDraw/display";
 import { ADDON_PATH, FailedScreen, LoadingScreen, NoticeScreen, Screen, USAGE_PATH } from "./AddonScreens";
 import { EntriesNoticeView } from "./EntriesNotice";
@@ -69,14 +70,14 @@ export function UsageView({ status, card }) {
         <div><h2 className={s.heading}>Plan &amp; Usage</h2><p className={s.lead}>Manage your Lucky Draw entries.</p></div>
         {state === "active" ? <span className={s.active}>Active</span> : <span className={u.none}>No entries left</span>}
       </div>
-      {message && <EntriesNoticeView message={message} action={SUPPORT} />}
+      {message && <EntriesNoticeView message={message} action={IS_DEMO ? null : SUPPORT} />}
       {free && <FreeCard free={free} />}
       <section className={u.paid} aria-label="Paid entries">
         <span className={s.icon}><Wallet size={22} aria-hidden="true" /></span>
         <div><strong>Paid entries</strong><span>Available balance</span></div>
         <strong className={u.paidCount}>{paidLeft}</strong>
         <p>{priceLine(pricing)}</p>
-        {!message && <Link className={s.secondary} href={SUPPORT.href}>{SUPPORT.label}</Link>}
+        {!message && !IS_DEMO && <Link className={s.secondary} href={SUPPORT.href}>{SUPPORT.label}</Link>}
       </section>
       <section className={u.draws}>
         <h3>Lucky Draw campaigns</h3>

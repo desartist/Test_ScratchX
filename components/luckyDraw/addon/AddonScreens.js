@@ -68,7 +68,7 @@ export function Problem({ message, support = false }) {
   return (
     <div className={s.problem} role="alert">
       <AlertCircle size={19} aria-hidden="true" />
-      <p>{message}{support && <> <Link href="/support">Contact support</Link></>}</p>
+      <p>{message}{support && !IS_DEMO && <> <Link href="/support">Contact support</Link></>}</p>
     </div>
   );
 }
@@ -147,7 +147,8 @@ export function NumberScreen({ phone, businessName, busy, error, onSend }) {
           <div>
             <strong>Can&rsquo;t access this number?</strong>
             <p>Contact support to update your registered mobile number.</p>
-            <Link className={s.link} href="/support">Contact Support<ChevronRight size={17} aria-hidden="true" /></Link>
+            {/* The demo has no Support page. */}
+            {!IS_DEMO && <Link className={s.link} href="/support">Contact Support<ChevronRight size={17} aria-hidden="true" /></Link>}
           </div>
         </div>
       )}
@@ -275,7 +276,7 @@ export function NoticeScreen({ state, untilDay = null }) {
       back={{ href: DASHBOARD, label: "Back to the dashboard" }}
       foot={<>
         <GoLink href={notice.action[0]}>{notice.action[1]}</GoLink>
-        {notice.support && <Link className={s.secondary} href="/support">Contact support</Link>}
+        {notice.support && !IS_DEMO && <Link className={s.secondary} href="/support">Contact support</Link>}
       </>}
     >
       <div className={s.notice}>
