@@ -13,6 +13,7 @@
     "test:unit": "jest __tests__/unit",
     "test:integration": "jest __tests__/integration",
     "db:sync-indexes": "node --env-file-if-exists=.env.local scripts/sync-indexes.mjs",
+    "lucky-draw:live-setup": "node --env-file-if-exists=.env.local scripts/lucky-draw-live-setup.mjs",
     "lucky-draw:active-check": "node --env-file-if-exists=.env.local scripts/lucky-draw-active-check.mjs",
     "lucky-draw:reset": "node --env-file-if-exists=.env.local scripts/lucky-draw-reset.mjs",
     "lucky-draw:credits-check": "node --env-file-if-exists=.env.local scripts/lucky-draw-credits-check.mjs",
