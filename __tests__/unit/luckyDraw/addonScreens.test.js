@@ -123,10 +123,10 @@ it('right after activating it shows what was added and until when', () => {
   expect(page).toMatch(/Lucky Draw Activated! .*Active 75 Free entries added Valid until 20 May 2027 20 days Use your free entries within 20 days\..*Create Your First Lucky Draw Go to Dashboard/);
 });
 
-it('the terms page says it is a draft until the owner approves the text', () => {
+it('the terms page shows the approved terms, no longer a draft', () => {
   show(status('eligible'));
   const page = text(<TermsPage />);
-  expect(page).toContain("Draft: these terms are waiting for ScratchX");
+  expect(page).not.toContain("Draft: these terms are waiting for ScratchX");
   expect(page).toMatch(/75 free entries.*20 days.*Version 2027-05/);
 });
 

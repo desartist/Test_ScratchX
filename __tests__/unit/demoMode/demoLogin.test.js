@@ -147,19 +147,8 @@ it('lets many people use the same demo account at once (no 3-device limit), with
 });
 
 describe('the Lucky Draw add-on on the demo', () => {
-  it('is switched on there and on the test site (beta_app), never on the live one (main)', () => {
-    const on = (env = {}) => {
-      Object.assign(process.env, env);
-      try {
-        return load(false).flags.LUCKY_DRAW_ADDON_ENABLED;
-      } finally {
-        for (const key of Object.keys(env)) delete process.env[key];
-      }
-    };
-    expect(demo.flags.LUCKY_DRAW_ADDON_ENABLED).toBe(true);
-    expect(on({ VERCEL_GIT_COMMIT_REF: 'beta_app' })).toBe(true);
-    expect(on({ LUCKY_DRAW_ADDON: 'true' })).toBe(true);
-    for (const env of [{}, { VERCEL_GIT_COMMIT_REF: 'main' }, { LUCKY_DRAW_ADDON: 'false' }]) expect(on(env)).toBe(false);
+  it('is switched on, there and on every other site', () => {
+    for (const isDemo of [true, false]) expect(load(isDemo).flags.LUCKY_DRAW_ADDON_ENABLED).toBe(true);
   });
 
   it('every Wholesaler demo starts with the activation card, without breaking one still going on', async () => {
