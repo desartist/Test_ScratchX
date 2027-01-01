@@ -147,9 +147,19 @@ it('lets many people use the same demo account at once (no 3-device limit), with
 });
 
 describe('the Lucky Draw add-on on the demo', () => {
-  it('is switched on there, and on no other deployed site', () => {
+  it('is switched on there and on the test site (beta_app), never on the live one (main)', () => {
+    const on = (env = {}) => {
+      Object.assign(process.env, env);
+      try {
+        return load(false).flags.LUCKY_DRAW_ADDON_ENABLED;
+      } finally {
+        for (const key of Object.keys(env)) delete process.env[key];
+      }
+    };
     expect(demo.flags.LUCKY_DRAW_ADDON_ENABLED).toBe(true);
-    expect(load(false).flags.LUCKY_DRAW_ADDON_ENABLED).toBe(false);
+    expect(on({ VERCEL_GIT_COMMIT_REF: 'beta_app' })).toBe(true);
+    expect(on({ LUCKY_DRAW_ADDON: 'true' })).toBe(true);
+    for (const env of [{}, { VERCEL_GIT_COMMIT_REF: 'main' }, { LUCKY_DRAW_ADDON: 'false' }]) expect(on(env)).toBe(false);
   });
 
   it('every Wholesaler demo starts with the activation card, without breaking one still going on', async () => {
@@ -175,8 +185,11 @@ describe('the Lucky Draw add-on on the demo', () => {
     expect(await left(wholesaler._id)).toEqual([1, 1, 1, 1]);
     expect((await login({ persona: 'wholesaler' })).status).toBe(200);
     expect(await left(wholesaler._id)).toEqual([0, 0, 0, 0]);
-    // The Retailer keeps the add-on and its draws.
+    // The Retailer keeps the add-on while it has draws, as they may be prepared for a demo.
     expect(await left(retailer._id)).toEqual([1, 1, 1, 1]);
     expect(await demo.Entry.countDocuments()).toBe(1);
+    await demo.Campaign.collection.deleteMany({ merchantId: retailer._id });
+    expect((await login({ persona: 'retailer' })).status).toBe(200);
+    expect(await left(retailer._id)).toEqual([0, 0, 0, 0]);
   });
 });

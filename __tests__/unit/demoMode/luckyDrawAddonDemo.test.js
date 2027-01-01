@@ -31,10 +31,9 @@ it('the full demo: 40 of the Retailer’s 100 used by the Diwali draw, the Whole
   expect(items[0]).toMatchObject({ change: -1, entry: { drawName: DEMO_NAMES.diwali } });
 }, 60000);
 
-it('the minimal demo: the Retailer has all 100, and a second seed leaves one offer', async () => {
+it('the minimal demo: both can activate, and a second seed leaves one offer', async () => {
   await seedDemo({ now: NOW });
   await seedDemo({ now: NOW });
-  expect(await addonStatus(await idOf('retailer'), NOW)).toMatchObject({ state: 'active', free: { used: 0, left: 100 } });
-  expect((await addonStatus(await idOf('wholesaler'), NOW)).state).toBe('eligible');
+  for (const persona of ['retailer', 'wholesaler']) expect((await addonStatus(await idOf(persona), NOW)).state).toBe('eligible');
   expect(await LuckyDrawOffer.countDocuments()).toBe(1);
 }, 60000);

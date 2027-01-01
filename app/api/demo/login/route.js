@@ -60,10 +60,8 @@ export async function POST(request) {
     });
     if (!account) return fail(503, "This demo isn't set up yet. Please try again later.");
 
-    // Every demo of the Wholesaler starts with the Lucky Draw activation card.
-    if (persona === 'wholesaler') {
-      await offerActivationAgain(account._id).catch((err) => console.error('[demo login] activation not reset:', err));
-    }
+    // A demo starts with the Lucky Draw activation card, also when an earlier one activated it.
+    await offerActivationAgain(account._id, { withDraws: persona === 'wholesaler' }).catch((err) => console.error('[demo login] activation not reset:', err));
 
     // Same session creation as password-login (device details + location), and the same
     // fallback: if that fails, setAuthSession creates a plain session itself.

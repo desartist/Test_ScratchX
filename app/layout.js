@@ -7,6 +7,7 @@ import { AuthProvider } from "@/components/auth/AuthProvider";
 import { SubscriptionProvider } from "@/components/subscription/SubscriptionContext";
 import QueryProvider from "@/components/providers/QueryProvider";
 import { IS_DEMO, DEMO_FLAG_GLOBAL } from "@/lib/demoMode";
+import { ADDON_FLAG_GLOBAL, LUCKY_DRAW_ADDON_ENABLED } from "@/lib/featureFlags";
 
 // Browser bar / installed-app title bar colour (matches app/manifest.js).
 export const viewport = {
@@ -105,6 +106,8 @@ export default function RootLayout({ children }) {
         {/* Demo Mode: DEMO_MODE is a server variable, so tell the browser before any app code runs
             (lib/demoMode.js reads this in client components). Only on the demo deployment. */}
         {IS_DEMO && <script dangerouslySetInnerHTML={{ __html: `window.${DEMO_FLAG_GLOBAL}=true;` }} />}
+        {/* The same for the Lucky Draw add-on, where it is switched on (lib/featureFlags.js). */}
+        {LUCKY_DRAW_ADDON_ENABLED && <script dangerouslySetInnerHTML={{ __html: `window.${ADDON_FLAG_GLOBAL}=true;` }} />}
       </head>
       <body suppressHydrationWarning>
         <QueryProvider>
