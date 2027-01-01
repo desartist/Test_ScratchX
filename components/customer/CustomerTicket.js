@@ -14,14 +14,3 @@ export function CustomerTicket({ top, stub, animate = false, className = "", ...
     </div>
   );
 }
-
-/** The row under the ticket, as wide as the ticket: something on the left, something on the right. */
-export function TicketMeta({ left = null, right = null }) {
-  if (!left && !right) return null;
-  return (
-    <div className={styles.meta}>
-      {left || <span />}
-      {right}
-    </div>
-  );
-}

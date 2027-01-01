@@ -300,7 +300,7 @@ export default function CampaignQrStudio({
 
         // Draw store name
         if (storeName) {
-          ctx.font = "bold 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+          ctx.font = "bold 24px poppins, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
           ctx.fillStyle = "#010f44";
           ctx.textAlign = "center";
           ctx.fillText(storeName, out.width / 2, currentY + 28);
@@ -332,7 +332,7 @@ export default function CampaignQrStudio({
 
           // Campaign name
           if (campaignName) {
-            ctx.font = "bold 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+            ctx.font = "bold 20px poppins, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
             ctx.fillStyle = "#010f44";
             ctx.textAlign = "center";
             ctx.fillText(campaignName, out.width / 2, detailsTextY);
@@ -341,7 +341,7 @@ export default function CampaignQrStudio({
 
           // Date range
           if (dateRange) {
-            ctx.font = "bold 16px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+            ctx.font = "bold 16px poppins, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
             ctx.fillStyle = "#ef9e1b";
             ctx.textAlign = "center";
             ctx.fillText(dateRange, out.width / 2, detailsTextY);

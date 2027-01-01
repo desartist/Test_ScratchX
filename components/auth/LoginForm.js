@@ -37,6 +37,8 @@ export default function LoginForm() {
   const [phone, setPhone] = useState('');
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerificationSent, setOtpVerificationSent] = useState(false);
+  // 'whatsapp' or 'sms': where the server sent the code (WhatsApp first, SMS as the fallback).
+  const [otpChannel, setOtpChannel] = useState('whatsapp');
   const [otpCode, setOtpCode] = useState('');
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [otpError, setOtpError] = useState('');
@@ -220,6 +222,7 @@ export default function LoginForm() {
       if (!response.ok) throw new Error(data.error || 'Failed to send OTP');
 
       setPhone(formattedPhone);
+      setOtpChannel(data.channel === 'sms' ? 'sms' : 'whatsapp');
       setOtpVerificationSent(true);
       setOtpCode('');
       setOtpError('');
@@ -450,7 +453,7 @@ export default function LoginForm() {
             <>
               <div className={styles.verificationBox}>
                 <h3>✓ OTP Sent!</h3>
-                <p>We've sent a 6-digit code to<br/><strong>{phone}</strong></p>
+                <p>We've sent a 6-digit code {otpChannel === 'whatsapp' ? 'on WhatsApp ' : 'by SMS '}to<br/><strong>{phone}</strong></p>
               </div>
 
               {otpError && (

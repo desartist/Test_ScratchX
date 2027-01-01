@@ -46,6 +46,7 @@ const notificationSchema = new mongoose.Schema(
         "retailer_activated",
         "team_seat_requested",
         "team_seat_resolved",
+        "lucky_draw",
         "other",
       ],
       required: true,
@@ -104,7 +105,6 @@ const notificationSchema = new mongoose.Schema(
     expiresAt: {
       type: Date,
       default: null,
-      index: true,
     },
 
     // ========== GROUPING ==========

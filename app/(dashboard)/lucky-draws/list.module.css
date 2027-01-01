@@ -1,0 +1,117 @@
+/* Lucky Draw list: the Campaigns list layout (app/(dashboard)/campaign/campaign.module.css). */
+.container {
+  padding: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-family: var(--font-afacad), system-ui, sans-serif;
+  color: #010f44;
+  min-width: 0;
+}
+
+/* The "LD_listpage" header: the title, then the calculator and search icons split by a thin line. */
+.header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.title { margin: 0; font-size: 2.1rem; font-weight: 800; color: #010f44; letter-spacing: -0.4px; line-height: 1.2; }
+.iconButton { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: #3d4250; cursor: pointer; text-decoration: none; transition: background 0.15s, color 0.15s; }
+.iconButton:hover { background: #eef0fb; color: #010f44; }
+.iconButton:focus-visible { outline: 2px solid #4f3fbf; outline-offset: 2px; }
+.iconButtonOn { background: #e6e7fb; color: #4f3fbf; }
+.headerDivider { width: 1px; height: 34px; background: #e1e3ea; margin: 0 6px; }
+
+.search { display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 16px; border: 1.5px solid #e0e4ff; border-radius: 14px; background: #fff; color: #9aa1b0; }
+.search:focus-within { border-color: #4f3fbf; box-shadow: 0 0 0 3px rgba(79, 63, 191, 0.12); }
+.search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: none; font: inherit; font-size: 1rem; color: #010f44; }
+
+/* Tabs as in the design: plain text, the selected one in a soft lavender pill. */
+.tabs { gap: 4px; }
+.tab { background: transparent; border-color: transparent; color: #4b5263; font-size: 1rem; font-weight: 500; padding: 10px 20px; }
+.tab:hover { background: #f0f1fb; }
+.tabs .tabActive, .tabs .tabActive:hover { background: #e3e5fb; border-color: transparent; color: #4f3fbf; font-weight: 700; }
+.subtitle { margin: 4px 0 0; font-size: 0.9rem; color: #637080; font-family: var(--font-afacad-flux), system-ui, sans-serif; }
+.headerActions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.newButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 20px;
+  background: linear-gradient(135deg, #ef9e1b, #f5b23a);
+  color: #fff;
+  border: none;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(239, 158, 27, 0.3);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.newButton:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(239, 158, 27, 0.4); }
+.newButton:focus-visible, .ghostButton:focus-visible { outline: 2px solid #01188e; outline-offset: 2px; }
+
+.ghostButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: #fff;
+  color: #637080;
+  border: 1.5px solid #e0e4ff;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.ghostButton:hover { background: #f0f2ff; border-color: #c5cbfa; color: #010f44; }
+
+.tabCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #fff;
+  color: #637080;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 20px; }
+
+.error { padding: 14px 16px; background: #fff0f0; border: 1.5px solid #ffc5c5; border-radius: 12px; color: #c0392b; font-size: 0.9rem; font-weight: 600; }
+.empty { padding: 48px 24px; text-align: center; color: #9ba8b8; font-size: 0.95rem; border: 1.5px dashed #e0e4ff; border-radius: 16px; background: #fafbff; }
+.empty p { margin: 0; }
+
+@media (max-width: 768px) {
+  .container { padding: 24px 18px; }
+  .title { font-size: 1.6rem; }
+}
+
+@media (max-width: 600px) {
+  .grid { grid-template-columns: 1fr; gap: 16px; }
+  .tab { padding: 9px 16px; font-size: 0.95rem; }
+}
+
+@media (max-width: 480px) {
+  .container { padding: 16px 14px; gap: 14px; }
+  .title { font-size: 1.75rem; }
+}
+
+/* No lucky draws yet (the LD_Empty_State design): centred illustration, title, one line, a
+   full-width orange button and an underlined calculator link. */
+.emptyState { flex: 1; min-height: calc(100dvh - 160px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 12px 8px 40px; text-align: center; }
+.emptyArt { width: 100%; max-width: 420px; height: auto; }
+.emptyTitle { margin: 28px 0 0; font-size: clamp(1.75rem, 6vw, 2.25rem); font-weight: 800; letter-spacing: -0.5px; line-height: 1.15; color: #010f44; }
+.emptyText { margin: 12px 0 0; max-width: 260px; font-size: 1.05rem; line-height: 1.45; color: #637080; font-family: var(--font-afacad-flux), system-ui, sans-serif; }
+.emptyCta { display: flex; align-items: center; justify-content: center; width: 100%; max-width: 360px; min-height: 58px; margin-top: 44px; border-radius: 12px; background: #ef9e1b; color: #fff; font-size: 1.15rem; font-weight: 700; text-decoration: none; box-shadow: 0 6px 18px rgba(239, 158, 27, 0.3); transition: background 0.15s, transform 0.15s, box-shadow 0.2s; }
+.emptyCta:hover { background: #d98e14; transform: translateY(-2px); box-shadow: 0 8px 22px rgba(239, 158, 27, 0.4); }
+.emptyLink { margin-top: 22px; font-size: 1.05rem; font-weight: 500; color: #010f44; text-decoration: underline; text-underline-offset: 4px; }
+.emptyLink:hover { color: #d98e14; }
+.emptyCta:focus-visible, .emptyLink:focus-visible { outline: 2px solid #01188e; outline-offset: 3px; }

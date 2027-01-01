@@ -7,6 +7,7 @@ import {
   PLATFORM_NOTICE_VERSION,
   getPlatformNoticeForRole,
 } from "@/lib/platformNoticeContent";
+import { IS_DEMO } from "@/lib/demoMode";
 import styles from "./PlatformNoticeModal.module.css";
 
 function PolicyBlock({ block, idx }) {
@@ -37,7 +38,8 @@ export default function PlatformNoticeModal() {
   const alreadyAccepted =
     account?.platformNotice?.accepted &&
     account?.platformNotice?.version === PLATFORM_NOTICE_VERSION;
-  const shouldShow = Boolean(policy) && !alreadyAccepted && !justAccepted;
+  // Never on the demo: its shared sample accounts can't accept anything, so the notice would lock everyone out.
+  const shouldShow = !IS_DEMO && Boolean(policy) && !alreadyAccepted && !justAccepted;
 
   useEffect(() => {
     if (!shouldShow) return;

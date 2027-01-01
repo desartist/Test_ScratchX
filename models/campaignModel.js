@@ -140,8 +140,7 @@ const campaignSchema = new mongoose.Schema(
             values: ['active', 'removed'],
             message: 'Status must be: active or removed'
           },
-          default: 'active',
-          index: true
+          default: 'active'
         },
 
         // Audit trail

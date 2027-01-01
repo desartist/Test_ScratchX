@@ -315,8 +315,8 @@ describe('GET /api/subscription/eligibility', () => {
       expect(data.success).toBe(false);
       expect(data.canCreateCampaign).toBe(false);
       expect(data.scratchesType).toBe('NONE');
-      expect(data.ctaText).toBe('Purchase Scratches');
-      expect(data.ctaUrl).toBe('/billing/scratch-packs');
+      expect(data.ctaText).toBe('Renew Plan');
+      expect(data.ctaUrl).toBe('/subscription');
     });
 
     it('should return canCreateCampaign: false when all scratch packs consumed', async () => {

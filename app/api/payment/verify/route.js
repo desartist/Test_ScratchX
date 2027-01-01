@@ -12,6 +12,32 @@ import { createHmac } from "crypto";
 import { cookies } from "next/headers";
 import { authCookieOptions } from '@/lib/authCookieOptions';
 
+/** The answer for a payment that was used before: the plan it gave, or "wait" while that is being saved. */
+async function alreadyUsed(payment) {
+  const subscription = payment.subscriptionId ? await Subscription.findById(payment.subscriptionId).lean() : null;
+  if (!subscription) {
+    return Response.json(
+      { success: false, error: "This payment is already being processed. Please refresh in a minute, or contact support." },
+      { status: 409 },
+    );
+  }
+  return Response.json(
+    {
+      success: true,
+      alreadyProcessed: true,
+      subscription: {
+        _id: subscription._id,
+        planType: subscription.planType,
+        status: subscription.status,
+        purchaseDate: subscription.purchaseDate,
+        lifetime: true,
+      },
+      payment: { _id: payment._id, status: payment.status, totalAmount: payment.totalAmount },
+    },
+    { status: 200 },
+  );
+}
+
 /**
  * POST /api/payment/verify
  *
@@ -20,8 +46,13 @@ import { authCookieOptions } from '@/lib/authCookieOptions';
  * and creates a commission record if a distributor is linked.
  *
  * Body: { razorpay_order_id, razorpay_payment_id, razorpay_signature }
+ *
+ * One payment activates one plan, once. The same payment sent again (a double click, a refresh, or on
+ * purpose) answers the plan it already gave and changes nothing.
  */
 export async function POST(request) {
+  // The payment this request took, until its plan is saved.
+  let takenPaymentId = null;
   try {
     await connectDB();
     const { account, error } = await requireAuth();
@@ -67,9 +98,11 @@ export async function POST(request) {
       );
     }
 
-    // — Find and update the Payment record —
+    // — Take the Payment record: only the first request with it gets past this —
+    // (gatewaySignature is only ever set here; the webhook may have set the status already.)
+    const mine = { gatewayOrderId: razorpay_order_id, merchantId: account._id };
     const payment = await Payment.findOneAndUpdate(
-      { gatewayOrderId: razorpay_order_id, merchantId: account._id },
+      { ...mine, gatewaySignature: null, subscriptionId: null, status: { $ne: "refunded" } },
       {
         status: "success",
         gatewayPaymentId: razorpay_payment_id,
@@ -79,12 +112,16 @@ export async function POST(request) {
     );
 
     if (!payment) {
+      const used = await Payment.findOne(mine).lean();
+      if (used) return alreadyUsed(used);
       console.error("[Payment Verify] Payment record not found for order:", razorpay_order_id);
       return Response.json(
         { success: false, error: "Payment record not found" },
         { status: 404 },
       );
     }
+
+    takenPaymentId = payment._id;
 
     // — Create subscription for one-time lifetime plan —
     const now = new Date();
@@ -100,6 +137,12 @@ export async function POST(request) {
         { status: 400 },
       );
     }
+
+    // Scratches still left in packs move to the new plan
+    const previous = await Subscription.findOne({ merchantId: account._id })
+      .sort({ purchaseDate: -1, _id: -1 })
+      .lean();
+    const packsLeft = (previous?.scratchPacks || []).filter((pack) => pack.remaining > 0);
 
     // Cancel any existing subscriptions
     await Subscription.updateMany(
@@ -117,12 +160,14 @@ export async function POST(request) {
       status: "active",
       billingCycle: "one-time",
       purchaseDate: now,
+      scratchPacks: packsLeft,
     });
 
     await subscription.save();
 
     // Link subscription to payment
     await Payment.findByIdAndUpdate(payment._id, { subscriptionId: subscription._id });
+    takenPaymentId = null;
 
     // Activate unlimited scratches for 365 days (yearly)
     await scratchEntitlementService.activateUnlimitedScratches(subscription._id);
@@ -193,6 +238,12 @@ export async function POST(request) {
     );
   } catch (err) {
     console.error("Payment verify error:", err);
+    // Paid, but the plan was not saved: let the customer try this payment again.
+    if (takenPaymentId) {
+      await Payment.updateOne({ _id: takenPaymentId, subscriptionId: null }, { $set: { gatewaySignature: null } }).catch((e) =>
+        console.error("[Payment Verify] Could not release payment", String(takenPaymentId), e.message),
+      );
+    }
     return Response.json({ success: false, error: "Verification failed" }, { status: 500 });
   }
 }

@@ -1,0 +1,322 @@
+/* The Lucky Draw ticket, in the look of the Instant Win screens
+   (app/customer/campaign/[campaignId]/coupons/[participationId]): a light scratch screen with the
+   golden card, then the light reward page (components/customer/CustomerPageShell) with the
+   orange entry ticket (components/customer/CustomerTicket). */
+
+/* ── Scratch view: page shell ── */
+.page {
+  min-height: 100dvh;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  font-family: var(--font-afacad, 'Segoe UI', sans-serif);
+  color: #010f44;
+  background: #fff;
+}
+
+/* ── Store header ── */
+.storeHeader {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  border-bottom: 1px solid #f0f1f5;
+}
+.storeAvatar {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ef9e1b, #ff9500);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.storeText { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.storeName { font-size: 14px; font-weight: 700; color: #010f44; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.campaignTag { font-size: 11px; color: #8a8fa3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Scratch view ── */
+.scratchBody { flex: 1 1 auto; width: 100%; display: flex; flex-direction: column; align-items: center; }
+
+.titleBlock {
+  width: 100%;
+  text-align: center;
+  padding: clamp(14px, 3dvh, 26px) 20px clamp(8px, 1.6dvh, 14px);
+  box-sizing: border-box;
+}
+.pageTitle { font-size: clamp(19px, 3dvh, 23px); font-weight: 800; color: #010f44; margin: 0 0 4px; line-height: 1.2; letter-spacing: -0.2px; }
+.pageSubtitle { font-size: 13px; color: #8a8fa3; margin: 0; }
+
+.scratchStage {
+  flex: 1 1 auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px clamp(16px, 3dvh, 28px);
+  box-sizing: border-box;
+}
+
+/* Keeps its 280×360 shape; as tall as the screen allows without scrolling. */
+.scratchCardWrap {
+  position: relative;
+  height: min(calc(100dvh - 340px), calc((100vw - 48px) * 360 / 280), 430px);
+  min-height: 300px;
+  max-width: 100%;
+  aspect-ratio: 280 / 360;
+  border-radius: 22px;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow:
+    0 18px 40px -14px rgba(255, 152, 0, 0.5),
+    0 0 60px rgba(255, 152, 0, 0.12);
+  animation: stageIn 0.45s cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
+}
+@keyframes stageIn { from { opacity: 0; transform: translateY(14px) scale(0.95); } }
+
+/* What's underneath the scratch layer. */
+.scratchRevealBg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background:
+    radial-gradient(circle at 50% 30%, #ffffff 0%, transparent 60%),
+    linear-gradient(160deg, #fffbf0 0%, #ffefc7 100%);
+}
+.scratchRevealBg::after {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border: 1.5px dashed rgba(239, 158, 27, 0.45);
+  border-radius: 14px;
+  pointer-events: none;
+}
+.wonPill { padding: 4px 12px; border-radius: 999px; background: #010f44; color: #ffc107; font-size: 11px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
+.scratchRevealLabel { margin-top: 8px; font-size: 12px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; color: #a0855a; }
+.scratchRevealCode { font-size: 25px; font-weight: 600; color: #e88a00; line-height: 1.1; white-space: nowrap; }
+
+.scratchCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 22px;
+}
+.scratchCanvas:active { cursor: grabbing; }
+
+.scratchHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: clamp(14px, 2.4dvh, 22px) 0 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #f4f5fb;
+  border: 1px solid #e6e8f0;
+  color: #4a4f63;
+  font-size: 13px;
+  font-weight: 600;
+  transition: opacity 0.3s ease;
+}
+.scratchHintDone { opacity: 0.35; }
+.scratchHintIcon { display: inline-block; animation: rub 1.4s ease-in-out infinite; }
+.scratchHintDone .scratchHintIcon { animation: none; }
+@keyframes rub {
+  0%, 100% { transform: translateX(-3px) rotate(-8deg); }
+  50% { transform: translateX(3px) rotate(8deg); }
+}
+
+.skip {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: #6b6f82;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.skip:hover { color: #4f46c8; }
+
+.scratchFooter { width: 100%; padding: 14px 20px; box-sizing: border-box; border-top: 1px solid #f0f1f5; text-align: center; font-size: 13px; color: #6b6f82; }
+.scratchFooter strong { color: #010f44; }
+
+/* ── Revealed view: what goes on and under the ticket ── */
+.ticketLabel { position: relative; font-size: 11px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: #fff; }
+/* Fits "SX-2K26-738234" on one line on the narrowest ticket (250px). 600: the number font's bold looks
+   as heavy as Poppins 600, so letters and digits match. */
+.ticketCode { position: relative; font-size: clamp(25px, 7.2vw, 31px); font-weight: 600; letter-spacing: 0.3px; color: #fff; text-shadow: 0 2px 12px rgba(150, 70, 0, 0.3); line-height: 1.1; white-space: nowrap; }
+.rewardName {
+  position: relative;
+  max-width: 100%;
+  font-size: 14px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stubRow { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.stubDate { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; }
+.stubDate strong { font-size: 14px; font-weight: 700; line-height: 1.3; color: #3a2a10; }
+.stubRow > .copyBtn:only-child { width: 100%; }
+.codeLabel { font-size: 10px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #8a6d3f; }
+.copyBtn {
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--cr-purple, #4f46c8);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--cr-purple, #4f46c8);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.copyBtn:hover { background: var(--cr-lavender, #ebe8fd); }
+
+/* Below the ticket: the confirmation, entry details and what happens next */
+.section {
+  display: flex;
+  flex-direction: column;
+  padding: 0 24px;
+  margin: 28px 0 40px;
+}
+
+.head { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.check {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  background: #e5f6ec;
+  color: #1f9d55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.title { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; color: var(--cr-navy, #0b1347); }
+.sub { margin: 4px 0 0; font-size: 14px; color: var(--cr-muted, #6b6f82); line-height: 1.4; }
+
+/* Entry details: one row per fact, icon on the left */
+.details {
+  margin: 22px 0 0;
+  padding: 4px 16px;
+  border: 1px solid #e4e7f0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 6px 20px rgba(11, 19, 71, 0.05);
+}
+.detail {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+}
+.detail + .detail { border-top: 1px solid #eef0f6; }
+.detailIcon {
+  grid-row: 1 / span 2;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--cr-lavender, #ebe8fd);
+  color: var(--cr-purple, #4f46c8);
+  display: grid;
+  place-items: center;
+}
+.detail dt { font-size: 12px; line-height: 1.4; color: var(--cr-muted, #6b6f82); }
+.detail dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 12px; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--cr-navy, #0b1347); overflow-wrap: anywhere; }
+.detail dd span { font-size: 13px; font-weight: 400; color: var(--cr-muted, #6b6f82); }
+
+/* What happens next: three numbered steps joined by a line */
+.next { margin-top: 16px; padding: 16px; border-radius: 16px; background: #f8f9fe; }
+.nextTitle { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 15px; font-weight: 700; color: var(--cr-navy, #0b1347); }
+.nextTitle svg { flex-shrink: 0; color: var(--cr-purple, #4f46c8); }
+.steps { list-style: none; counter-reset: step; margin: 0; padding: 0; }
+.steps li { position: relative; counter-increment: step; display: flex; flex-direction: column; gap: 2px; min-height: 24px; padding: 1px 0 16px 38px; }
+.steps li:last-child { padding-bottom: 0; }
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0; top: 0;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--cr-purple, #4f46c8);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: center;
+}
+.steps li:not(:last-child)::after { content: ''; position: absolute; left: 11px; top: 24px; bottom: 0; width: 2px; background: #dcdff2; }
+.steps strong { font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--cr-navy, #0b1347); }
+.steps span { font-size: 13px; line-height: 1.5; color: var(--cr-muted, #6b6f82); }
+
+.notWin {
+  margin: 16px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff6ea;
+  color: #a1520b;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.updates { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 18px 0 0; font-size: 13px; line-height: 1.5; color: var(--cr-muted, #6b6f82); }
+.updates svg { flex-shrink: 0; color: #1f9d55; }
+
+/* "View Draw Details": back to the draw page (ticket banner + countdown). Same as the claim button. */
+.viewDetails {
+  align-self: center;
+  width: calc(100% - 44px);
+  height: 54px;
+  margin-top: 20px;
+  border: none;
+  border-radius: 10px;
+  background: var(--cr-orange, #ee9c1c);
+  color: #fff;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+.viewDetails:hover { background: #dd8c10; box-shadow: 0 6px 18px rgba(238, 156, 28, 0.35); }
+
+.skip:focus-visible, .copyBtn:focus-visible, .viewDetails:focus-visible { outline: 2px solid #4f46c8; outline-offset: 2px; }
+
+@media (min-width: 540px) {
+  .page { border-left: 1px solid #f0f0f0; border-right: 1px solid #f0f0f0; box-shadow: 0 0 40px rgba(0, 0, 0, 0.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scratchCardWrap, .scratchHintIcon { animation: none; }
+}

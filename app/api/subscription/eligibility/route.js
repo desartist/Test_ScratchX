@@ -3,6 +3,7 @@ import { connectDB } from '@/lib/connectDB';
 import { requireAuth } from '@/lib/auth';
 import Subscription from '@/models/subscriptionModel';
 import platformAccessService from '@/lib/services/platformAccessService';
+import { DAYS_ENDED, RENEW_LABEL, RENEW_PATH } from '@/lib/planRenewal';
 
 /**
  * GET /api/subscription/eligibility
@@ -15,7 +16,7 @@ import platformAccessService from '@/lib/services/platformAccessService';
  * - User with no plan: { canCreateCampaign: false, reason: "...", planRequired: true }
  * - User with unlimited scratches: { canCreateCampaign: true, scratchesType: "UNLIMITED", daysRemaining: X }
  * - User with purchased scratches: { canCreateCampaign: true, scratchesType: "PURCHASED", scratchRemaining: X }
- * - User with no scratches: { canCreateCampaign: false, reason: "...", scratchesType: "NONE", ctaText: "Purchase Scratches" }
+ * - User with no scratches: { canCreateCampaign: false, reason: "...", scratchesType: "NONE", ctaText: "Renew Plan" }
  */
 export async function GET(request) {
   try {
@@ -121,11 +122,10 @@ export async function GET(request) {
       {
         success: false,
         canCreateCampaign: false,
-        reason:
-          'Your Unlimited Scratches period has ended. Please purchase a scratch pack to continue creating campaigns.',
+        reason: DAYS_ENDED,
         scratchesType: 'NONE',
-        ctaText: 'Purchase Scratches',
-        ctaUrl: '/billing/scratch-packs',
+        ctaText: RENEW_LABEL,
+        ctaUrl: RENEW_PATH,
       },
       { status: 200 }
     );

@@ -6,6 +6,7 @@ import { X, AlertCircle } from 'lucide-react';
 import MessageEditor from './MessageEditor';
 import ImageUploader from './ImageUploader';
 import { openWhatsApp } from '@/lib/utils/whatsapp';
+import { IS_DEMO } from '@/lib/demoMode';
 import { buildShareMessage } from '@/lib/utils/buildShareMessage';
 import { substituteTemplate } from '@/lib/utils/substituteTemplate';
 import { useWhatsAppTemplatesQuery } from '@/hooks/queries/useWhatsAppTemplatesQuery';
@@ -107,6 +108,11 @@ export default function WhatsAppModal({
     }
     if (!message.trim()) {
       setError('Message cannot be empty.');
+      return;
+    }
+
+    if (IS_DEMO) {
+      setError('Sharing on WhatsApp is turned off in the demo — nothing was sent.');
       return;
     }
 

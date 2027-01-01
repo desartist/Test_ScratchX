@@ -105,7 +105,9 @@ export async function POST(request, { params }) {
 
     // ===== GENERATE QR CODE =====
     // Generate redirect URL instead of JSON
-    const qrUrl = `${process.env.NEXT_PUBLIC_CLIENT_URL}/scan/${campaign._id.toString()}`;
+    // The public site's address (CLIENT_URL; the older NEXT_PUBLIC_CLIENT_URL name still works).
+    const clientUrl = process.env.CLIENT_URL || process.env.NEXT_PUBLIC_CLIENT_URL || process.env.APP_URL;
+    const qrUrl = `${clientUrl}/scan/${campaign._id.toString()}`;
 
     // Generate QR code as data URL
     const qrCodeDataUrl = await qrcode.toDataURL(qrUrl, {

@@ -3,7 +3,7 @@
   max-width: 1400px;
   margin: 0 auto;
   padding: 32px;
-  font-family: var(--font-inter), sans-serif;
+  font-family: var(--font-afacad), system-ui, sans-serif;
   display: flex;
   flex-direction: column;
   gap: 28px;
@@ -77,7 +77,7 @@
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
   flex-shrink: 0;
-  font-family: var(--font-inter), sans-serif;
+  font-family: var(--font-afacad), system-ui, sans-serif;
 }
 
 .addButton:hover {
@@ -218,7 +218,7 @@
   font-size: 14px;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
-  font-family: var(--font-inter), sans-serif;
+  font-family: var(--font-afacad), system-ui, sans-serif;
 }
 
 .emptyStateButton:hover {
@@ -249,7 +249,7 @@
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease, opacity 0.15s ease;
-  font-family: var(--font-inter), sans-serif;
+  font-family: var(--font-afacad), system-ui, sans-serif;
 }
 
 .previewButton:hover:not(:disabled) {

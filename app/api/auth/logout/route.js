@@ -33,6 +33,7 @@ export async function GET(request) {
 }
 import tokenBlacklist from '@/lib/tokenBlacklist';
 import jwtService from '@/lib/jwtService';
+import { getCookieSecret } from '@/lib/demoMode';
 
 export async function POST(request) {
   try {
@@ -67,7 +68,7 @@ export async function POST(request) {
       const sessions = await Session.find({});
 
       for (const session of sessions) {
-        const expectedHash = createHmac('sha256', process.env.COOKIE_SECRET)
+        const expectedHash = createHmac('sha256', getCookieSecret())
           .update(session._id.toString())
           .digest('hex');
 

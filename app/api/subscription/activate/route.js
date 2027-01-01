@@ -12,12 +12,21 @@ import { requireAuth } from "@/lib/auth";
 import razorpay from "@/lib/razorpay";
 import mockPaymentService from "@/lib/mockPaymentService";
 import Payment from "@/models/paymentModel";
+import Subscription from "@/models/subscriptionModel";
 import SubscriptionPlan from "@/models/subscriptionPlanModel";
 
 export async function POST(request) {
   await connectDB();
   const { account, error: authError } = await requireAuth();
   if (authError) return authError;
+
+  // The plan goes to the account that pays, so a manager paying would put it on the wrong account.
+  if (account.role !== "Merchant") {
+    return NextResponse.json(
+      { success: false, error: "Only the account owner can buy or renew a plan." },
+      { status: 403 },
+    );
+  }
 
   try {
     const body = await request.json();
@@ -88,9 +97,42 @@ export async function POST(request) {
       );
     }
 
-    // Use plan's price with GST as total
-    // Convert Mongoose subdocument to plain object if needed
-    const priceObj = plan.price?.toObject?.() || plan.price || {};
+    // Core or Smart — the only plans sold online
+    const upperName = plan.name?.toUpperCase() || "";
+    const planType = upperName.includes("SMART")
+      ? "SMART"
+      : upperName.includes("CORE") || upperName.includes("SINGLE")
+        ? "CORE"
+        : null;
+    if (!planType) {
+      return NextResponse.json(
+        { success: false, error: "Plan not found" },
+        { status: 404 },
+      );
+    }
+
+    // Don't take money for days the account already has (for example from a page left open after paying).
+    const running = await Subscription.findOne({
+      ownerType: "merchant",
+      ownerId: merchantId,
+      status: "active",
+      planType,
+      "unlimitedScratches.isActive": true,
+      "unlimitedScratches.validUntil": { $gt: new Date() },
+    }).lean();
+    if (running) {
+      const until = running.unlimitedScratches.validUntil.toLocaleDateString("en-IN", {
+        day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata",
+      });
+      return NextResponse.json(
+        { success: false, error: `Your ${plan.name} plan is active until ${until}. You can renew it after that.` },
+        { status: 409 },
+      );
+    }
+
+    // Always the price shown on the plan pages. A plan saved in the database keeps monthly/annual
+    // prices, which are not what is sold here.
+    const priceObj = HARDCODED_PLANS[`plan_${planType.toLowerCase()}`].price;
     const amount = priceObj["withGST"] || priceObj["base"] || 0;
     console.log(
       `[Activate] Plan found: ${plan.name}, withGST: ${priceObj["withGST"]}, base: ${priceObj["base"]}, Amount: ${amount}`,
@@ -145,17 +187,6 @@ export async function POST(request) {
           type: "subscription",
         },
       });
-    }
-
-    // Determine planType from plan name (CORE or SMART)
-    let planType = "CORE";
-    if (plan.name?.toUpperCase().includes("SMART")) {
-      planType = "SMART";
-    } else if (
-      plan.name?.toUpperCase().includes("CORE") ||
-      plan.name?.toUpperCase().includes("SINGLE")
-    ) {
-      planType = "CORE";
     }
 
     console.log('[Activate] Plan determination:', {

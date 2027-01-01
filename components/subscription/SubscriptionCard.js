@@ -78,7 +78,7 @@ export default function SubscriptionCard() {
             Choose a plan to unlock powerful features and grow your business with ScratchX.
           </p>
           <a
-            href="/billing/upgrade"
+            href="/subscription"
             style={{
               display: 'inline-block',
               padding: '12px 28px',
@@ -202,7 +202,7 @@ export default function SubscriptionCard() {
             <span>
               Trial expires in {subscription.daysRemaining} day
               {subscription.daysRemaining !== 1 ? 's' : ''}.
-              <a href="/billing/upgrade"> Upgrade now</a>
+              <a href="/subscription"> Upgrade now</a>
             </span>
           </div>
         )}

@@ -1,0 +1,57 @@
+/* Plan & Usage (screen 06 of the owner's design), the entry history, and the messages about entries. */
+
+/* ── The message, also on the dashboard and the draw pages ── */
+.message {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+  padding: 14px 18px; border: 1px solid #f2d9a8; border-radius: 14px; background: #fff6e4; color: #7a4500;
+  font-family: var(--font-afacad); font-size: 16px; line-height: 1.4; box-sizing: border-box;
+}
+.message > svg { flex: none; }
+.message strong { flex: 1 1 200px; font-weight: 700; }
+.message a { display: inline-flex; align-items: center; gap: 3px; padding: 6px 0; font-weight: 700; color: inherit; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.message a:focus-visible { outline: 3px solid #ef9e1b; outline-offset: 2px; }
+.messageNone { border-color: #f3c6c8; background: #fff3f3; color: #96191f; }
+
+/* ── Plan & Usage ── */
+.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.none { flex: none; padding: 5px 14px; border-radius: 999px; background: #fde8e8; color: #96191f; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.free { display: flex; flex-direction: column; gap: 8px; padding: 22px; border-radius: 22px; background: linear-gradient(135deg, #0a1f8f, #3b2cc4); color: #fff; }
+.freeTop { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.free .count { margin-top: 4px; font-size: 26px; font-weight: 700; color: #cdd2ff; }
+.count strong { font-size: 56px; line-height: 1.1; color: #fff; }
+.track { height: 9px; margin-top: 6px; border-radius: 9px; background: rgba(255, 255, 255, 0.24); overflow: hidden; }
+.track span { display: block; height: 100%; border-radius: 9px; background: #ffb547; }
+.split { display: flex; justify-content: space-between; font-size: 15px; color: #dfe2ff; }
+.free .valid { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.24); }
+.valid svg { flex: none; }
+.paid { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px 14px; padding: 16px; border: 1px solid #dfe3f3; border-radius: 18px; background: #fff; }
+.paid div strong, .paid div span { display: block; }
+.paid div span, .paid p { color: #5a6478; }
+.paid p, .paid a { grid-column: 1 / -1; }
+.paidCount { font-size: 28px; }
+.draws { display: flex; flex-direction: column; gap: 12px; }
+.draws h3 { margin: 6px 0 0; font-size: 20px; font-weight: 700; }
+.noDraw { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px 16px 16px; border: 1px solid #dfe3f3; border-radius: 18px; background: #fff; text-align: center; }
+.noDraw strong { margin-top: 6px; font-size: 18px; }
+.noDraw p { color: #5a6478; }
+.noDraw a { margin-top: 14px; }
+.draw { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 1px solid #dfe3f3; border-radius: 18px; background: #fff; color: inherit; text-decoration: none; }
+.draw:hover { border-color: #b9c0ea; }
+.draw > span:nth-child(2) { flex: 1; min-width: 0; }
+.draw strong, .draw strong + span { display: block; }
+.draw strong { overflow-wrap: anywhere; }
+.draw strong + span { color: #5a6478; }
+
+/* ── History ── */
+.lines { margin: 0; padding: 0; list-style: none; border: 1px solid #dfe3f3; border-radius: 18px; background: #fff; overflow: hidden; }
+.line { display: flex; gap: 14px; padding: 14px 16px; }
+.line + .line { border-top: 1px solid #eceef6; }
+.lineIcon { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: #eceeff; color: #0a1f8f; }
+.lineAdded { background: #e2f3e8; color: #176a38; }
+.line > div { flex: 1; min-width: 0; }
+.line > div > * { display: block; overflow-wrap: anywhere; }
+.line > div > span { font-size: 14.5px; color: #5a6478; }
+.line a { font-weight: 600; color: #0a1f8f; }
+.line > .change { flex: none; text-align: right; }
+.change strong { font-size: 18px; }
+.empty { padding: 40px 0; text-align: center; color: #5a6478; }

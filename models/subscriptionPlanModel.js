@@ -57,6 +57,12 @@ const subscriptionPlanSchema = new mongoose.Schema(
         default: 1,  // -1 = unlimited
         description: "Maximum concurrent active campaigns"
       },
+      // Lucky Draw has its own cap, separate from scratch campaigns (maxCampaigns).
+      maxLuckyDrawCampaigns: {
+        type: Number,
+        default: 1,  // -1 = unlimited; only applies when features.canUseLuckyDraw is on
+        description: "Maximum concurrent active Lucky Draw campaigns"
+      },
       maxCampaignsPerStore: {
         type: Number,
         default: 1,  // -1 = unlimited
@@ -120,6 +126,7 @@ const subscriptionPlanSchema = new mongoose.Schema(
       canDuplicateCampaign: { type: Boolean, default: false },
       canScheduleCampaign: { type: Boolean, default: false },
       canUseDynamicRewards: { type: Boolean, default: false },
+      canUseLuckyDraw: { type: Boolean, default: false },
 
       // Store Features
       canAddStore: { type: Boolean, default: true },

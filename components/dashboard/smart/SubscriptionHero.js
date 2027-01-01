@@ -3,6 +3,7 @@ import React from "react";
 import PropTypes from "prop-types";
 import Skeleton from "@/components/ui/Skeleton";
 import styles from "./SubscriptionHero.module.css";
+import { IS_DEMO } from "@/lib/demoMode";
 
 function fallback(value) {
   if (value === null || value === undefined || value === "") return "—";
@@ -18,15 +19,18 @@ export default function SubscriptionHero({
   validUntil,
   used,
   daysRemaining,
+  ended: daysEnded = false,
   trend,
   onViewUsage,
   onChoosePlans,
 }) {
   // While loading we still render the pill/label slots so the card's layout is
   // final from the first paint — only their contents shimmer.
-  const showDayPill = loading || (dayOf != null && totalDays != null);
+  const ended = !loading && daysEnded;
+  const showDayPill = loading || (!ended && dayOf != null && totalDays != null);
   const expiringSoon =
     !loading &&
+    !ended &&
     daysRemaining != null &&
     Number.isFinite(daysRemaining) &&
     daysRemaining <= 7;
@@ -57,7 +61,7 @@ export default function SubscriptionHero({
 
       <h2 className={styles.bigLabel}>Unlimited Scratches</h2>
       <p className={styles.validUntil}>
-        Valid until {loading ? <Skeleton w="11ch" onDark /> : fallback(validUntil)}
+        {ended ? "Ended on" : "Valid until"} {loading ? <Skeleton w="11ch" onDark /> : fallback(validUntil)}
       </p>
 
       <div className={styles.stats}>
@@ -70,7 +74,7 @@ export default function SubscriptionHero({
         <div className={styles.statDivider} />
         <div className={styles.statCol}>
           <span className={styles.statValue}>
-            {loading ? <Skeleton w="3ch" h="0.8em" onDark /> : fallback(daysRemaining)}
+            {loading ? <Skeleton w="3ch" h="0.8em" onDark /> : ended ? 0 : fallback(daysRemaining)}
           </span>
           <span className={styles.statLabel}>Days Access left</span>
         </div>
@@ -78,11 +82,13 @@ export default function SubscriptionHero({
 
       {expiringSoon && (
         <div className={styles.warning}>
-          ⚠ Unlimited scratch cards / year expire in {daysRemaining} days.
+          ⚠ Your unlimited scratch cards end in {daysRemaining} {daysRemaining === 1 ? "day" : "days"}.
         </div>
       )}
+      {ended && <div className={styles.warning}>Renew your plan to continue with unlimited scratch cards.</div>}
 
-      <div className={styles.actions}>
+      {/* Nothing can be bought in the demo (demo.thescratchx.com), so no plan buttons there. */}
+      {!IS_DEMO && <div className={styles.actions}>
         <button
           type="button"
           className={`${styles.btn} ${styles.btnLight}`}
@@ -95,9 +101,9 @@ export default function SubscriptionHero({
           className={`${styles.btn} ${styles.btnSolid}`}
           onClick={onChoosePlans}
         >
-          Choose Plans
+          {ended ? "Renew Plan" : "Choose Plans"}
         </button>
-      </div>
+      </div>}
 
       {status && <span className={styles.srOnly}>Status: {status}</span>}
     </section>
@@ -113,6 +119,7 @@ SubscriptionHero.propTypes = {
   validUntil: PropTypes.string,
   used: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   daysRemaining: PropTypes.number,
+  ended: PropTypes.bool,
   trend: PropTypes.string,
   onViewUsage: PropTypes.func,
   onChoosePlans: PropTypes.func,

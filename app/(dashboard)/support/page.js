@@ -41,15 +41,15 @@ const FAQS = [
   },
   {
     q: "What happens after my 365-day unlimited scratch cards period?",
-    a: "After the 365-day unlimited period expires, you can purchase scratch packs from the Billing section. Packs come in sizes of 1 000, 5 000, 10 000 and 50 000 scratches.",
+    a: "Renew your plan on the Subscription page for another 365 days of unlimited scratch cards. The Renew button appears there once your days have ended. Your plan, stores and customer data stay.",
   },
   {
     q: "How do I add more stores to my account?",
-    a: "Navigate to Stores → Create Store. The Core plan supports 1 store and the Smart plan supports up to 5 stores. Upgrade your plan under Billing if you need more.",
+    a: "Navigate to Stores → Create Store. The Core plan supports 1 store and the Smart plan supports up to 5 stores. Upgrade your plan on the Subscription page if you need more.",
   },
   {
     q: "Can I upgrade from Core to Smart plan?",
-    a: "Yes. Go to Billing → Plans, choose the Smart plan and complete the one-time payment. Your plan upgrades instantly.",
+    a: "Yes. Go to Subscription, choose the Smart plan and complete the one-time payment. Your plan upgrades instantly.",
   },
   {
     q: "How does the QR scratch card work for customers?",

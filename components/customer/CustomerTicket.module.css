@@ -63,16 +63,3 @@
     radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) left / 51% 100% no-repeat,
     radial-gradient(circle var(--notch) at 100% 0, #0000 98%, #000) right / 51% 100% no-repeat;
 }
-
-/* Row under the ticket, same width as the ticket */
-.meta {
-  align-self: center;
-  width: calc(100% - 112px);
-  max-width: 340px;
-  min-width: 250px;
-  margin-top: 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}

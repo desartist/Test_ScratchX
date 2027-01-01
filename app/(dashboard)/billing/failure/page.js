@@ -28,7 +28,7 @@ export default function PaymentFailurePage() {
   }, [plan, reason]);
 
   const handleRetry = () => {
-    router.push('/billing/upgrade');
+    router.push('/subscription');
   };
 
   const handleDashboard = () => {

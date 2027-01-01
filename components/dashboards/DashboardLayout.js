@@ -25,7 +25,9 @@ import {
   IconWallet,
 } from "./shared/NavIcons";
 import styles from "./DashboardLayout.module.css";
-import { SALES_EXECUTIVE_ENABLED } from "@/lib/featureFlags";
+import { SALES_EXECUTIVE_ENABLED, LUCKY_DRAW_ADDON_ENABLED, LUCKY_DRAW_ENABLED } from "@/lib/featureFlags";
+import { IS_DEMO, demoNavItems } from "@/lib/demoMode";
+import ExitDemoButton from "@/components/demo/ExitDemoButton";
 
 const NAV_ICONS = {
   dashboard: IconDashboard,
@@ -51,6 +53,14 @@ function isNavItemActive(pathname, href) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
+/** The href of the sub-item that best matches the page (the longest one that matches), or null. */
+function activeChildHref(pathname, children = []) {
+  return children
+    .map((child) => child.href)
+    .filter((href) => isNavItemActive(pathname, href))
+    .sort((a, b) => b.length - a.length)[0] ?? null;
+}
+
 function isNavGroupDefaultExpanded(pathname, item) {
   return (
     isNavItemActive(pathname, item.href) ||
@@ -73,6 +83,10 @@ export default function DashboardLayout({ children, role }) {
   // hydration mismatch. It also meant the merchant dashboard chrome was never
   // server-rendered at all.
   const pathname = usePathname();
+  // The header's create button shows only on the campaign list pages: "Create Campaign" on the
+  // Instant Win list, "Create Lucky Draw" on the Lucky Draw list.
+  const onCampaignList = pathname === "/campaign";
+  const onLuckyDrawList = pathname === "/lucky-draws";
   const { account, logout } = useAuthContext();
   const { data: notificationsData } = useNotificationsQuery();
   const unreadNotifications = notificationsData?.unread || 0;
@@ -83,6 +97,12 @@ export default function DashboardLayout({ children, role }) {
   // must match the server) would throw a hydration mismatch.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // A new page starts at its top. Next.js leaves the scroll alone when the page's top is still inside the
+  // window, but on phones the fixed top bar (57px) covers it, hiding the title and the Back arrow.
+  // Further down it is a place the browser restored (Back), so that stays.
+  useEffect(() => {
+    if (window.scrollY > 0 && window.scrollY <= 60 && !window.location.hash) window.scrollTo(0, 0);
+  }, [pathname]);
   // Explicit expand/collapse overrides for nav items with sub-items — when a
   // href isn't in here, expansion falls back to whether the user is
   // currently on that item or one of its children (see isNavGroupExpanded).
@@ -161,6 +181,7 @@ export default function DashboardLayout({ children, role }) {
               href: "/admin-redemptions",
               iconKey: "sales",
             },
+            ...(LUCKY_DRAW_ENABLED ? [{ label: "Lucky Draws", href: "/admin-lucky-draws", iconKey: "campaigns" }] : []),
             {
               label: "Support & Operations",
               href: "/admin-support",
@@ -279,7 +300,24 @@ export default function DashboardLayout({ children, role }) {
         return {
           primary: [
             ...baseItems,
-            { label: "Campaigns", href: "/campaign", iconKey: "campaigns" },
+            {
+              label: "Campaigns",
+              href: "/campaign",
+              iconKey: "campaigns",
+              // Both campaign kinds sit under Campaigns: Instant Win (the scratch campaigns) and Lucky
+              // Draw, plus the Lucky Draw prize redemption the retailer runs at the counter. Customer
+              // codes and the live QR screen are on each draw's page.
+              ...(LUCKY_DRAW_ENABLED
+                ? {
+                    children: [
+                      { label: "Instant Win", href: "/campaign" },
+                      { label: "Lucky Draw", href: "/lucky-draws" },
+                      { label: "Redeem prizes", href: "/lucky-draws/redeem" },
+                      ...(LUCKY_DRAW_ADDON_ENABLED === true ? [{ label: "Plan & Usage", href: "/lucky-draws/usage" }] : []),
+                    ],
+                  }
+                : {}),
+            },
             { label: "Customers", href: "/customers", iconKey: "customers" },
             { label: "Analytics", href: "/analytics", iconKey: "analytics" },
             { label: "Stores", href: "/stores", iconKey: "stores" },
@@ -314,6 +352,7 @@ export default function DashboardLayout({ children, role }) {
           primary: [
             ...baseItems,
             { label: "Campaigns", href: "/campaign", iconKey: "campaigns" },
+            // Lucky Draw lives in the retailer panel only (under Campaigns there).
             { label: "Customers", href: "/customers", iconKey: "customers" },
             {
               label: "Stores Analytics",
@@ -360,6 +399,7 @@ export default function DashboardLayout({ children, role }) {
           primary: [
             ...baseItems,
             { label: "Campaigns", href: "/store-campaigns", iconKey: "campaigns" },
+            // Lucky Draw lives in the retailer panel only (under Campaigns there).
             // { label: "Redemptions", href: "/redemptions", iconKey: "operations" },
             // { label: "Inventory", href: "/store-inventory", iconKey: "commission" },
             { label: "Analytics", href: "/store-analytics", iconKey: "analytics" },
@@ -391,10 +431,14 @@ export default function DashboardLayout({ children, role }) {
     return roleMap[role] || role;
   };
 
-  const navItems = getNavItems();
+  // On demo.thescratchx.com the sidebar lists only what the demo can open (middleware refuses the rest).
+  const navItems = IS_DEMO ? demoNavItems(getNavItems()) : getNavItems();
   const displayName = account ? getAccountDisplayName(account) : "";
   const initials = account ? getAccountInitials(account) : "?";
   const canManageSubscription = role === "Merchant" || role === "Manager";
+  // No plan card in the demo (nothing there can be bought). The create buttons below stay: they
+  // are what the Campaign and Lucky Draw demos are for.
+  const showPlanStatus = canManageSubscription && !IS_DEMO;
 
   // Renders one flat nav item (with its optional expand/collapse children) —
   // shared by both plain top-level items and items nested under a group
@@ -443,7 +487,8 @@ export default function DashboardLayout({ children, role }) {
         {hasChildren && isExpanded && (
           <div className={styles.navSubItems}>
             {item.children.map((child) => {
-              const childActive = isNavItemActive(pathname, child.href);
+              // Only the closest match is highlighted: on /lucky-draws/redeem that is "Redeem prizes", not "Lucky Draw".
+              const childActive = child.href === activeChildHref(pathname, item.children);
               return (
                 <Link
                   key={child.href}
@@ -519,7 +564,7 @@ export default function DashboardLayout({ children, role }) {
                 </span>
               </div>
             </div>
-            {canManageSubscription && (
+            {showPlanStatus && (
               <PlanStatusCard onNavigate={() => setSidebarOpen(false)} />
             )}
           </div>
@@ -603,14 +648,15 @@ export default function DashboardLayout({ children, role }) {
               <h1 className={styles.roleTitle}>{displayName || account?.email}</h1>
             </div>
             <div className={styles.userInfo}>
-              {canManageSubscription && (
-                <Link href="/campaign/new" className={styles.createCampaignBtn}>
+              {canManageSubscription && (onCampaignList || onLuckyDrawList) && (
+                <Link href={onLuckyDrawList ? "/lucky-draws/new" : "/campaign/new"} className={styles.createCampaignBtn}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                     <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
                   </svg>
-                  Create Campaign
+                  {onLuckyDrawList ? "Create Lucky Draw" : "Create Campaign"}
                 </Link>
               )}
+              {IS_DEMO && <ExitDemoButton onExit={logout} />}
               <Link href="/notifications" className={styles.notificationBtn} aria-label="Notifications">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
@@ -639,7 +685,9 @@ export default function DashboardLayout({ children, role }) {
           </div>
         </header>
 
-        <div className={styles.content}>{children}</div>
+        <div className={styles.content}>
+          {children}
+        </div>
       </main>
     </div>
   );

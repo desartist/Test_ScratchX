@@ -571,9 +571,9 @@
 }
 
 
-/* ── SCRATCHES ALERT ───────────────────────────────────────────── */
+/* ── RENEW NOTICE ───────────────────────────────────────────── */
 
-.scratchesSection {
+.renewSection {
   background: #fff;
   border: 1.5px solid #fde8ba;
   border-radius: 16px;
@@ -584,14 +584,14 @@
   box-shadow: 0 2px 12px rgba(239, 158, 27, 0.07);
 }
 
-.scratchesAlert {
+.renewAlert {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   flex: 1;
 }
 
-.scratchesAlert svg {
+.renewAlert svg {
   color: #ef9e1b;
   flex-shrink: 0;
   margin-top: 2px;
@@ -617,7 +617,7 @@
   font-family: var(--font-afacad-flux), system-ui, sans-serif;
 }
 
-.purchaseScratchButton {
+.renewButton {
   background: #ef9e1b;
   color: white;
   border: none;
@@ -633,7 +633,7 @@
   box-shadow: 0 4px 12px rgba(239, 158, 27, 0.28);
 }
 
-.purchaseScratchButton:hover {
+.renewButton:hover {
   background: #d98d14;
   box-shadow: 0 6px 18px rgba(239, 158, 27, 0.35);
   transform: translateY(-1px);
@@ -690,8 +690,8 @@
   .container { padding: 20px 16px 60px; gap: 20px; }
   .title { font-size: 1.4rem; }
   .plansGrid { grid-template-columns: 1fr; gap: 14px; }
-  .scratchesSection { flex-direction: column; align-items: flex-start; }
-  .purchaseScratchButton { width: 100%; text-align: center; }
+  .renewSection { flex-direction: column; align-items: flex-start; }
+  .renewButton { width: 100%; text-align: center; }
   .currentSubscriptionCard { padding: 20px; }
   .priceAmount { font-size: 1.8rem; }
 }

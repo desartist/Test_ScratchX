@@ -18,6 +18,7 @@ import {
   findResumableForDevice,
 } from "@/lib/participationCooldown";
 import { enforce, clientIp } from "@/lib/rateLimit";
+import { IS_DEMO } from "@/lib/demoMode";
 import {
   pickEligibleReward,
   MESSAGES as REWARD_MESSAGES,
@@ -126,8 +127,9 @@ export async function POST(request) {
     const isWholesale =
       merchantForLocationCheck?.profile?.businessModel === "Wholesale";
     // Whether being too far from the store turns the customer away — off
-    // for now (lib/featureFlags.js CUSTOMER_LOCATION_VALIDATION_ENABLED).
-    const enforceStoreDistance = !isWholesale && CUSTOMER_LOCATION_VALIDATION_ENABLED;
+    // for now (lib/featureFlags.js CUSTOMER_LOCATION_VALIDATION_ENABLED), and never on
+    // demo.thescratchx.com (its stores are sample addresses; prospects play from anywhere).
+    const enforceStoreDistance = !isWholesale && !IS_DEMO && CUSTOMER_LOCATION_VALIDATION_ENABLED;
 
     // ===== CUSTOMER LOCATION =====
     // GPS from the scan page when it sent one; otherwise (the GPS popup is
@@ -161,7 +163,7 @@ export async function POST(request) {
       custLat = customerLatitude;
       custLng = customerLongitude;
       locationSource = "gps";
-    } else if (!isWholesale && CUSTOMER_GPS_REQUIRED) {
+    } else if (!isWholesale && !IS_DEMO && CUSTOMER_GPS_REQUIRED) {
       // A precise position is needed (distance check / GPS prompt on).
       return reply(
         {

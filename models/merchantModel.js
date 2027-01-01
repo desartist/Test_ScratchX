@@ -51,8 +51,5 @@ merchantSchema.pre('validate', function() {
   }
 });
 
-// Index for email-based lookups
-merchantSchema.index({ email: 1 });
-
 export default mongoose.models.Merchant ||
   mongoose.model("Merchant", merchantSchema);
